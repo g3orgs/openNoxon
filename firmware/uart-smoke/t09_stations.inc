@@ -1,0 +1,6 @@
+STATION("Groove Salad", "http://ice1.somafm.com/groovesalad-128-mp3")
+STATION("Secret Agent", "http://ice1.somafm.com/secretagent-128-mp3")
+STATION("Indie Pop Rocks", "http://ice1.somafm.com/indiepop-128-mp3")
+STATION("Drone Zone", "http://ice1.somafm.com/dronezone-128-mp3")
+STATION("The Trip", "http://ice1.somafm.com/thetrip-128-mp3")
+STATION("Sunshine Live", "http://stream.sunshine-live.de/live/mp3-192")

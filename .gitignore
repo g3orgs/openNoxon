@@ -1,0 +1,13 @@
+**/build/
+**/__pycache__/
+.codex*/
+.agents/
+.aws/
+firmware/original/
+evidence/
+*.bcd
+*.elf
+*.map
+*.pyc
+*.zip
+.__smb*

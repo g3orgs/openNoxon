@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="control-token" content="{{LOCAL_TOKEN}}">
+<title>openNoxon</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#15283a;background:#edf2f7;font:16px/1.45 system-ui,sans-serif}
+body,ul{margin:0}
+header{background:#183964;color:white}
+header div,main{max-width:52rem;margin:auto;padding:1.15rem}
+h1,h2,p{margin:0}
+h1{font-size:1.75rem;line-height:1.2}
+h2{font-size:1.18rem;margin-bottom:.75rem}
+main{display:grid;grid-template-columns:1fr 1.25fr;gap:1rem}
+section{min-width:0;background:white;border:1px solid #c9d6e3;border-radius:.65rem;padding:1.1rem}
+[hidden]{display:none!important}
+.wide{grid-column:1/-1}
+.status{color:#445a70;font-size:.94rem}
+header .status{color:#d9e8f8;margin-top:.25rem}
+ul{list-style:none;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:2.55rem;border-bottom:1px solid #e1e9f1}
+li span{overflow-wrap:anywhere}
+li:last-child{border-bottom:0}
+label{display:block;font-weight:600}
+input,select,button,a.action{font:inherit}
+input:not([type=checkbox]),select{display:block;width:100%;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #899eb3;border-radius:.35rem;background:#fff;color:inherit}
+fieldset{padding:0;border:0;margin:.9rem 0 0;min-width:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.row{margin-top:.75rem}
+label.check{font-weight:400;font-size:.94rem}
+button,a.action{min-height:2.5rem;display:inline-flex;align-items:center;border:1px solid transparent;border-radius:.35rem;background:#205199;color:#fff;text-decoration:none;padding:.35rem .7rem;cursor:pointer}
+button:hover,a.action:hover{background:#163b70}
+button.alt{background:#edf4fd;border-color:#aec6df;color:#163b70}
+button.alt:hover{background:#dcebf9}
+button:disabled,fieldset:disabled{opacity:.62;cursor:default}
+small{display:block;font-weight:normal;color:#445a70;margin-top:.25rem}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.notice{color:#184b33;margin-top:.6rem;font-size:.94rem}
+.notice[data-error=true]{color:#a22418}
+:focus-visible{outline:2px solid #1666ba;outline-offset:3px}
+@media(max-width:40rem){main{grid-template-columns:1fr}}
+@media(max-width:25rem){.fields{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div>
+  <h1>openNoxon</h1>
+  <p class="status" id="status" role="status">Gerätestatus wird geladen …</p>
+</div></header>
+<main>
+<section>
+  <h2>Senderliste</h2>
+  <ul id="stations">
+    <li><span>Groove Salad</span></li>
+    <li><span>Secret Agent</span></li>
+    <li><span>Indie Pop Rocks</span></li>
+    <li><span>Drone Zone</span></li>
+    <li><span>The Trip</span></li>
+  </ul>
+  <div id="player" class="controls row" hidden>
+    <span id="playing" class="status" role="status"></span>
+    <button id="stop" type="button" class="alt">Stopp</button>
+  </div>
+  <p id="playerMessage" class="notice" role="status"></p>
+</section>
+<section>
+  <div class="controls"><h2>Netzwerk</h2><button type="button" class="alt" id="refresh">Aktualisieren</button></div>
+  <p id="legacySummary" class="status" hidden></p>
+  <p id="legacyNetwork" class="row"><a class="action" href="/1003/wireless_network_config.asp?dlang=1003/">Netzwerkeinstellungen öffnen</a></p>
+  <form id="network" method="post" autocomplete="off" hidden>
+    <fieldset id="networkFields" disabled>
+      <div class="fields">
+        <label>Verbindung<select id="mode"><option value="lan">LAN</option><option value="wlan">WLAN</option></select></label>
+        <label>IP-Konfiguration<select id="addressing"><option value="dhcp">DHCP</option><option value="static">Manuell</option></select></label>
+      </div>
+      <div id="wifi" class="row" hidden>
+        <label>WLAN-Name (SSID)<input id="ssid" maxlength="32" spellcheck="false"></label>
+        <label class="row">WPA-Schlüssel<input type="password" id="psk" maxlength="64" autocomplete="new-password">
+          <small>Leer lassen, um den vorhandenen Schlüssel für dasselbe WLAN zu behalten.</small>
+        </label>
+        <label class="check row"><input type="checkbox" id="clearPsk"> Gespeicherten Schlüssel löschen</label>
+      </div>
+      <div id="static" class="fields row" hidden>
+        <label>IPv4-Adresse<input id="ip" inputmode="decimal" maxlength="15"></label>
+        <label>Netzmaske<input id="mask" inputmode="decimal" maxlength="15"></label>
+        <label>Gateway<input id="gateway" inputmode="decimal" maxlength="15"></label>
+        <label>DNS-Server<input id="dns" inputmode="decimal" maxlength="15"></label>
+      </div>
+      <button type="submit" class="row">Netzwerk speichern</button>
+    </fieldset>
+  </form>
+  <p id="networkMessage" class="notice" role="status"></p>
+</section>
+<section class="wide">
+  <h2>Firmware</h2>
+  <a class="action" href="/1003/firmware_update_prepare.asp?dlang=1003/">Firmware und Wiederherstellung öffnen</a>
+</section>
+</main>
+<script>
+"use strict";
+const by = id => document.getElementById(id);
+const form = by("network");
+const settings = by("networkFields");
+const list = by("stations");
+const controlToken = document.querySelector("meta[name=control-token]").content;
+const fallback = Array.from(list.children, row => row.textContent.trim());
+const addresses = ["ip", "mask", "gateway", "dns"];
+let editing = false, saving = false, loading = 0, playerBusy = false;
+let currentStations = "", playback = false, networkEnabled = false;
+
+function message(id, text, error = false) {
+  const box = by(id);
+  box.textContent = text;
+  box.dataset.error = String(error);
+}
+function visibility() {
+  const wifi = by("mode").value === "wlan";
+  const fixed = by("addressing").value === "static";
+  by("wifi").hidden = !wifi;
+  by("static").hidden = !fixed;
+  by("ssid").required = wifi;
+  by("ip").required = by("mask").required = fixed;
+  by("psk").disabled = by("clearPsk").checked;
+}
+function networkAccess(enabled) {
+  networkEnabled = enabled;
+  settings.disabled = !enabled || saving;
+  form.hidden = !enabled;
+  by("legacyNetwork").hidden = enabled;
+  if (enabled) by("legacySummary").hidden = true;
+}
+async function stockValue(path, label) {
+  const response = await fetch(path, {cache:"no-store", signal:AbortSignal.timeout(2500)});
+  if (!response.ok) throw new Error();
+  const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+  return Array.from(doc.querySelectorAll("tr")).find(row =>
+    label.test(row.cells[0]?.textContent.trim()))?.cells[1]?.textContent.trim();
+}
+async function api(path, data) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const headers = {"Accept":"application/json"};
+    if (data !== undefined) {
+      headers["Content-Type"] = "application/json";
+      if (/^[A-Za-z0-9_-]+$/.test(controlToken)) headers["X-OpenNoxon-Simulator"] = controlToken;
+    }
+    const response = await fetch(path, {
+      method: data === undefined ? "GET" : "POST", headers,
+      body: data === undefined ? undefined : JSON.stringify(data),
+      signal: controller.signal, cache: "no-store"
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body && typeof body.error === "string" ? body.error : "Anfrage fehlgeschlagen.");
+    return body;
+  } finally { clearTimeout(timer); }
+}
+function stationList(input) {
+  const names = Array.isArray(input) ? input.slice(0, 32).map(station =>
+    typeof station === "string" ? station : station && station.name
+  ) : fallback;
+  const valid = names.length && names.every(name => typeof name === "string" && name.length && name.length <= 60);
+  const stations = valid ? names : fallback;
+  const next = JSON.stringify([stations, playback]);
+  if (next === currentStations) return stations;
+  const rows = stations.map((name, station) => {
+    const row = document.createElement("li"), text = document.createElement("span");
+    text.textContent = name;
+    row.append(text);
+    if (playback) {
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "alt";
+      play.textContent = "Abspielen";
+      play.setAttribute("aria-label", name + " abspielen");
+      play.addEventListener("click", () => control({action:"play", station}));
+      row.append(play);
+    }
+    return row;
+  });
+  list.replaceChildren(...rows);
+  currentStations = next;
+  return stations;
+}
+function state(data) {
+  if (!data || typeof data !== "object") throw new Error("Gerätestatus ist nicht verfügbar.");
+  const network = data.network, flags = data.capabilities || {};
+  playback = flags.playback === true;
+  const names = stationList(data.stations);
+  by("player").hidden = !playback;
+  if (playback) {
+    const player = data.player || {};
+    const station = Number.isInteger(player.station) ? names[player.station] : "";
+    const fields = [typeof player.status === "string" ? player.status : "", station || ""];
+    by("playing").textContent = fields.filter(Boolean).join(" · ");
+  }
+  networkAccess(flags.network !== false && !!network &&
+    ["lan","wlan"].includes(network.mode) && typeof network.dhcp === "boolean");
+  if (networkEnabled && !editing) {
+    by("mode").value = network.mode;
+    by("addressing").value = network.dhcp ? "dhcp" : "static";
+    ["ssid", ...addresses].forEach(id => { by(id).value = typeof network[id] === "string" ? network[id] : ""; });
+  }
+  visibility();
+  const summary = [typeof data.network_status === "string" ? data.network_status : "Gerät erreichbar"];
+  if (typeof data.connected_ip === "string" && data.connected_ip) summary.push(data.connected_ip);
+  by("status").textContent = summary.join(" · ");
+}
+async function reload() {
+  if (saving) return;
+  const attempt = ++loading;
+  try {
+    const payload = await api("/api/state");
+    if (attempt === loading) state(payload);
+  } catch {
+    if (attempt !== loading) return;
+    networkAccess(false);
+    playback = false;
+    stationList(fallback);
+    by("player").hidden = true;
+    by("status").textContent = "Gerätestatus wird geladen …";
+    try {
+      const value = await stockValue("/1003/status_information.asp?dlang=1003/",
+        /^(Verbindungsstatus|Connection status)$/i);
+      if (!/^(connected(?:, I?BSS)?|disconnected)$/.test(value || "")) throw new Error();
+      if (attempt === loading) by("status").textContent =
+        (value === "disconnected" ? "Getrennt" : "Verbunden") + " · " + location.hostname;
+    } catch {
+      if (attempt === loading) by("status").textContent = "Gerätestatus ist nicht verfügbar.";
+    }
+    try {
+      const dhcp = await stockValue("/1003/wireless_network_config_current.asp", /^DHCP Status:?$/i);
+      const active = /^(on|enabled|Got IP address from a DHCP server)$/i.test(dhcp || "");
+      if (attempt === loading && (active || /^(off|disabled)$/i.test(dhcp || ""))) {
+        by("legacySummary").textContent = "DHCP " + (active ? "aktiv" : "inaktiv");
+        by("legacySummary").hidden = false;
+      }
+    } catch { if (attempt === loading) by("legacySummary").hidden = true; }
+  }
+}
+function ipv4(value) {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(value) && value.split(".").every(part => Number(part) <= 255);
+}
+form.addEventListener("input", () => { editing = true; visibility(); });
+form.addEventListener("change", visibility);
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (settings.disabled || saving) return;
+  const mode = by("mode").value, dhcp = by("addressing").value === "dhcp";
+  const config = {mode, dhcp};
+  for (const id of dhcp ? [] : addresses) {
+    const value = by(id).value.trim();
+    if (value && !ipv4(value)) {
+      message("networkMessage", "Bitte gültige IPv4-Adressen eingeben.", true);
+      by(id).focus();
+      return;
+    }
+    config[id] = value;
+  }
+  if (mode === "wlan") {
+    config.ssid = by("ssid").value;
+    if (by("clearPsk").checked) config.psk = "";
+    else if (by("psk").value) config.psk = by("psk").value;
+  }
+  saving = true;
+  ++loading;
+  settings.disabled = true;
+  message("networkMessage", "Netzwerk wird gespeichert …");
+  try {
+    const result = await api("/api/network", config);
+    by("psk").value = "";
+    by("clearPsk").checked = false;
+    editing = false;
+    message("networkMessage", result && typeof result.message === "string" ? result.message : "Netzwerkdaten gespeichert.");
+    if (result && result.state) state(result.state);
+    else if (result && result.network) state(result);
+  } catch (error) {
+    const connectionLost = error.name === "AbortError" || error instanceof TypeError;
+    const detail = config.psk && error.message.includes(config.psk) ?
+      "Einstellungen konnten nicht gespeichert werden." : error.message;
+    message("networkMessage", connectionLost ?
+      "Keine Antwort. Die Adresse des Radios kann sich geändert haben." : detail, true);
+  } finally {
+    saving = false;
+    settings.disabled = !networkEnabled;
+    visibility();
+  }
+  if (!editing) {
+    reload();
+    setTimeout(() => { if (!editing && !saving) reload(); }, 750);
+  }
+});
+async function control(data) {
+  if (!playback || playerBusy) return;
+  playerBusy = true;
+  message("playerMessage", "");
+  try {
+    await api("/api/player", data);
+    await reload();
+  } catch (error) {
+    message("playerMessage", error.message, true);
+  } finally { playerBusy = false; }
+}
+by("stop").addEventListener("click", () => control({action:"stop"}));
+by("refresh").addEventListener("click", reload);
+reload();
+</script>
+</body>
+</html>

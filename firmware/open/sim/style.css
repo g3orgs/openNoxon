@@ -1,0 +1,73 @@
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #172a26;
+  background: #e8eee8;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { width: min(1120px, calc(100% - 40px)); margin: 32px auto 50px; }
+header { margin-bottom: 20px; }
+header p { margin: 2px 0; }
+header .eyebrow { font-size: .75rem; text-transform: uppercase; letter-spacing: .15em; font-weight: 750; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.35rem); line-height: 1.15; letter-spacing: -.04em; }
+h2 { margin: 0 0 12px; font-size: 1.1rem; }
+#message { min-height: 1.5em; margin: 0 0 8px; color: #854619; }
+.workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 24px; }
+.radio { padding: clamp(16px, 3vw, 28px); background: #213731; color: #e2efe7; border-radius: 20px; box-shadow: 0 10px 24px #172a2620; }
+#lcd {
+  font: 650 clamp(.87rem, 2.8vw, 1.27rem)/1.20 ui-monospace, monospace;
+  min-height: 10.25em; padding: 18px 15px; margin: 0; border-radius: 10px;
+  background: #b7d6a5; color: #1c3220; box-shadow: inset 0 1px 3px #14281c60;
+}
+#lcd.accessible { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+#lcd-frame {
+  display: block; width: min(100%, 432px); height: auto; margin: auto;
+  padding: clamp(10px, 2.1vw, 24px); background: #cce9ae; border-radius: 10px;
+  box-shadow: inset 0 1px 3px #14281c60; image-rendering: pixelated;
+}
+#lcd-toggle { display: block; width: fit-content; margin: 0 auto 14px; color: #c5dbcf; font-size: .83rem; text-underline-offset: .2em; }
+.indicators { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 14px 0; }
+.indicators dt { font-size: .72rem; color: #b8cabe; }
+.indicators dd { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.keys { display: flex; justify-content: center; gap: 6px; margin-top: 9px; }
+.radio button { color: #eaf3ed; background: #304941; border-color: #567365; min-width: 42px; }
+.radio button:hover, .radio button:focus-visible { background: #48665b; }
+.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 94px)); }
+.keypad button { padding: 3px; touch-action: manipulation; line-height: 1.2; min-height: 44px; }
+.keypad button[data-key="0"] { grid-column: 2; }
+.keypad small { display: block; color: #c5dbcf; font-size: .79rem; }
+#remote p { max-width: 39ch; margin: 10px auto 0; color: #c5dbcf; font-size: .85rem; }
+.navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 74px)); }
+.home { grid-area: 1 / 1; }.up { grid-area: 1 / 2; }.back { grid-area: 1 / 3; }
+.left { grid-area: 2 / 1; }.ok { grid-area: 2 / 2; }.right { grid-area: 2 / 3; }.down { grid-area: 3 / 2; }
+.tools { display: grid; gap: 14px; }
+.tools section, details { padding: 17px 20px; background: #fcfdf9; border-radius: 12px; border: 1px solid #cad7cc; }
+.tools p { margin: 0 0 9px; max-width: 59ch; }
+form { display: grid; gap: 10px; }
+form button { justify-self: start; }
+label { display: grid; font-size: .9rem; gap: 3px; }
+.checkbox { display: flex; align-items: center; gap: 7px; }
+input, select, button { font: inherit; max-width: 100%; }
+input:not([type=checkbox],[type=range]), select { padding: 5px 8px; border: 1px solid #9db1a4; border-radius: 6px; }
+button { min-height: 36px; border-radius: 7px; padding: 4px 10px; border: 1px solid #92aa9b; background: #e5eee7; color: #152c21; cursor: pointer; }
+button:disabled { opacity: .60; cursor: progress; }
+button:hover, button:focus-visible { background: #cde2d2; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-grid input { width: 100%; }
+.brightness { display: block; margin-top: 12px; }
+#brightness { width: min(310px, 100%); }
+#confirm { margin-top: 12px; }
+.model-package { margin-top: 8px; }
+#package-info { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.conditions { display: grid; gap: 7px; padding-top: 10px; }
+summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 770px) {
+  main { width: min(540px, calc(100% - 24px)); margin-top: 20px; }
+  .workspace { grid-template-columns: 1fr; gap: 16px; }
+  #lcd { width: 100%; min-height: 10.4em; font-size: clamp(.85rem, 3.5vw, 1.25rem); }
+}
+@media (max-width: 380px) {
+  .radio .presets button { min-width: 30px; padding: 4px 5px; }
+}

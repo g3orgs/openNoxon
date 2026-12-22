@@ -1,0 +1,1572 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="control-token" content="{{LOCAL_TOKEN}}">
+<title>openNoxon · Radio</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#15283a;background:#edf2f7;font:16px/1.45 system-ui,sans-serif;accent-color:#205199}
+body,h1,h2,h3,p,dl,dd,ul,ol{margin:0}
+header{background:#183964;color:#fff}
+header .wrap,main{max-width:62rem;margin:auto;padding:1.15rem}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font-size:1.6rem;line-height:1.15}
+h1 img{display:block;width:8rem;height:auto;image-rendering:pixelated}
+h2{font-size:1.18rem;margin-bottom:.75rem}
+h3{font-size:1rem;margin-bottom:.6rem}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.column{display:grid;gap:1rem;min-width:0}
+section{min-width:0;background:#fff;border:1px solid #c9d6e3;border-radius:.65rem;padding:1.1rem}
+[hidden]{display:none!important}
+.wide{grid-column:1/-1}
+.status,small{color:#445a70;font-size:.94rem}
+header .status{color:#d9e8f8;overflow-wrap:anywhere}
+.player-name{font-size:clamp(1.35rem,4vw,2rem);font-weight:680;line-height:1.15;color:#183964;overflow-wrap:anywhere}
+.lcd{margin:0;border-radius:.35rem;white-space:pre;overflow:auto;background:#182e49;color:#e3efff;padding:.65rem .85rem;font:1rem/1.23 ui-monospace,monospace}
+.row{margin-top:.75rem}
+.subsection{border-top:1px solid #e1e9f1;margin-top:1rem;padding-top:1rem}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.controls,.between{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.between{justify-content:space-between}
+nav{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:.35rem}
+nav a{color:#fff;text-underline-offset:.2em}
+fieldset{padding:0;border:0;margin:0;min-width:0}
+label{display:block;font-weight:600;min-width:0}
+label.check{font-weight:400;font-size:.94rem}
+input,select,button{font:inherit}
+input:not([type=checkbox]),select{display:block;width:100%;min-width:0;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #899eb3;border-radius:.35rem;background:#fff;color:inherit}
+.secret-field{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.45rem;align-items:end}
+.secret-field input{min-width:0}
+input[type=range]{padding:0;border:0;min-height:1.5rem}
+button{display:inline-flex;align-items:center;justify-content:center;min-height:2.55rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:.35rem;background:#205199;color:#fff;cursor:pointer}
+button:hover{background:#163b70}
+button.alt{background:#edf4fd;border-color:#aec6df;color:#163b70}
+button.alt:hover,button[aria-pressed=true]{background:#dcebf9;border-color:#6790ba}
+button:disabled,fieldset:disabled{opacity:.62;cursor:default}
+small{display:block;font-weight:400;margin-top:.25rem}
+output{font-variant-numeric:tabular-nums}
+ul,ol{list-style:none;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.4rem 0;border-bottom:1px solid #e1e9f1}
+li:last-child{border-bottom:0}
+li span,dd{overflow-wrap:anywhere;min-width:0}
+li button{flex:none}
+li[aria-current=true] span{font-weight:700;color:#183964}
+.preset{display:grid;grid-template-columns:1.1rem minmax(0,1fr) auto;gap:.5rem}
+.preset b{color:#445a70;font-variant-numeric:tabular-nums}
+.notice{color:#184b33;margin-top:.65rem;font-size:.94rem;overflow-wrap:anywhere}
+.notice:empty{margin-top:0}
+.notice[data-error=true]{color:#a22418}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.4rem .8rem}
+dt{color:#445a70}
+dd ol{margin-top:.2rem}
+dd li{display:block;padding:.1rem 0;border:0}
+summary{cursor:pointer;font-weight:600}
+:focus-visible{outline:2px solid #1666ba;outline-offset:3px}
+header :focus-visible{outline-color:#fff}
+.header-actions{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.header-actions select{width:auto;margin:0;min-height:2.55rem;background:#183964;color:white;border-color:#99b5d7}
+#languageMessage{color:white;flex-basis:100%}
+#languageMessage:empty{display:none}
+#stationTitle,#clockTitle,#mqttTitle{margin:0}
+#clockTime{font-weight:680;font-size:1.55rem;color:#183964}
+#mqttTopic{overflow-wrap:anywhere}
+#stationCount{font-variant-numeric:tabular-nums;color:#445a70;font-size:.95rem}
+#stations{margin-top:.45rem}
+#stations li{gap:.15rem}
+#stations button{color:#224e84;background:transparent;padding:.42rem;min-height:2.65rem;min-width:2.4rem}
+#stations button:hover:not(:disabled){background:#edf4fd}
+#stations button:disabled{opacity:.3}
+#stations [data-action=play]{flex:1;min-width:0;justify-content:start;gap:.55rem;text-align:left;color:#15283a;padding-left:.2rem}
+#stations [data-action=play] span{font-weight:600;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#stations [data-action=play] small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:.81rem}
+#stations li[aria-current=true]{background:#edf4fd}
+#stations [data-action=play]{border-color:transparent}
+#stations .favorite{color:#7b4700;font-size:1.25rem}
+#favoriteList{margin-top:.65rem}
+#favoriteStations li button{flex:1;text-align:left;overflow-wrap:anywhere}
+.radio-clock{display:grid;gap:.45rem}
+.radio-clock .clock-alarms{white-space:normal;font-size:.875rem;font-variant-numeric:tabular-nums}
+.radio-clock strong{display:block;text-align:center;font-size:clamp(2rem,14vw,4rem);line-height:1.2;font-variant-numeric:tabular-nums}
+.radio-clock footer{display:flex;justify-content:space-between;gap:.65rem;overflow:hidden;padding:.15rem 0 0;background:none;color:inherit}
+.clock-player{display:flex;align-items:center;gap:.45rem;min-width:0}
+#screenClockStation{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#screenClockVolume{flex:none}
+.remote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;max-width:22rem;margin:.5rem auto}
+.remote-grid button,.remote-presets button{min-height:2.75rem;padding-inline:.35rem;overflow-wrap:anywhere}
+.remote-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;max-width:22rem;margin:.5rem auto}
+.remote-presets button{touch-action:manipulation;user-select:none;-webkit-touch-callout:none}
+#stations svg{width:1.15rem;height:1.15rem;flex:none}
+#stations [data-action=play] svg{color:#205199}
+#stations li[aria-current=true] svg{color:#127453}
+#stationTools{display:flex;flex-wrap:wrap;gap:.5rem}
+#stationTools button{padding-inline:.6rem;font-size:.94rem}
+dialog{background:white;color:inherit;border:0;border-radius:.75rem;padding:1.25rem;width:min(30rem,95%);box-shadow:0 12px 45px #06182842}
+dialog::backdrop{background:#0b1c34aa}
+dialog .controls{justify-content:end}
+button.danger{margin-right:auto;background:#fff2ef;border-color:#ebbbb5;color:#922c20}
+button.danger:hover{background:#fee1dc}
+#csvRows{max-height:44vh;overflow:auto;list-style:decimal inside}
+#csvRows li{display:list-item;overflow-wrap:anywhere}
+#csvRows li::marker{font-variant-numeric:tabular-nums;color:#445a70}
+#csvRows small{font-size:.84rem;margin-top:.05rem}
+#settingsLifetime{margin-top:.75rem}
+@media(max-width:57rem){.preset{grid-template-columns:1.1rem minmax(0,1fr)}.preset .controls{grid-column:2}}
+@media(max-width:44rem){main{grid-template-columns:1fr}}
+@media(max-width:25rem){.fields{grid-template-columns:1fr}section{padding:.85rem}header .wrap,main{padding:.8rem}.preset .controls{gap:.3rem}.preset button{padding-inline:.4rem}#stationTools button{font-size:.88rem}#stationTools #newStation{flex-basis:100%}#stationTools button{flex:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAAA1CAYAAACJOeMNAAAB90lEQVR42u2c2bKDIAxAkeH/f7n35XbG6bCYKDGQc97aqtEkZAFqShvy+cfr9WAh4+MEixtfa7gnr+WZvLtDpJTScRyHdFR/z9l91Ocoxm4dLzHyjk6xdQQAHACiOIA0PJ9ThTRtXD0eB1jMKXY3NvMARscSARYY9ZIuYOdocESOFK2aAIKlicjTvLSBAAAAMQlR+dYKvFrVfz4uSldAERicsA7A7h4iAKSUinaU/ObI3/x5Ne9ayqnJ1Wwgkd6jpNaw1kXWhsje763fat9bydEofMY9ap5nli6aDiBZIbuTe63kWNQKVzqI3vrDW7oowz5xEMJWO6cWLq+mAom8swxpaLbUBUXgzEmWhpE9zTEULzdi3ZbVooCFHG8TTJkRShuIMQwjm6T1JAIs7nja1sxVBLBqwSS9+wp1Si3vX+08LB0k31G4xjCa/fhvRgGNLkb/N5TMHcweDFkrSKO02vd35HhxAsm5s+Son3tGeKS6XgcmgnAAwAEAAAAAAAAAAF5i5qteW28AHcnvLe1qrwnGDtD6fDag5BWxo2uuYPzs2QksR9Z3755mxXL0HJ4Xx8pbI1Oy9OldiU8Y31K3agfYfZn36efrRRUvumUxyMCpPNcAxeuNtTaY3FGodtPKuUDs3UtvJ9SqaSxkxxAqQq1udEbVPf4AZMqXcRcoOKEAAAAASUVORK5CYII=" width="128" height="53" alt="openNoxon by DM1OK"></h1>
+  <div>
+    <p id="status" class="status" role="status">…</p>
+    <nav aria-label="Seitenabschnitte" data-label="sections"><a href="#player" data-i18n="radio">Radio</a><a href="#sender" data-i18n="stations">Sender</a><a href="#netzwerk" data-i18n="network">Netzwerk</a><a href="#uhrzeit" id="clockLink" data-i18n="clock" hidden>Uhrzeit</a><a href="#alarme" id="alarmLink" data-i18n="alarms" hidden>Alarme</a><a href="#mqtt" id="mqttLink" hidden>MQTT</a><a href="#info" data-i18n="info">Geräteinfo</a></nav>
+  </div>
+  <div class="header-actions">
+    <select id="language" data-label="language" aria-label="Sprache" disabled>
+      <option lang="de" value="de">Deutsch</option>
+      <option lang="en" value="en">English</option>
+      <option lang="es" value="es">Español</option>
+      <option lang="fr" value="fr">Français</option>
+    </select>
+    <button type="button" class="alt" id="refresh" data-i18n="refresh">Aktualisieren</button>
+  </div>
+  <p id="languageMessage" role="status" class="notice"></p>
+</div></header>
+<main>
+<noscript class="wide">Für die Steuerung des Radios muss JavaScript aktiviert sein.</noscript>
+<div class="column">
+  <section id="player" aria-labelledby="playerTitle">
+    <h2 id="playerTitle" data-i18n="playback">Wiedergabe</h2>
+    <p class="player-name" id="playing">–</p>
+    <p class="status" id="playbackStatus">…</p>
+    <fieldset id="playerFields" class="row" disabled>
+      <div class="controls">
+        <button id="stop" type="button" data-i18n="stop">Stopp</button>
+        <button id="mute" type="button" class="alt" aria-pressed="false" data-i18n="mute">Stumm</button>
+      </div>
+      <div class="row">
+        <div class="between"><label for="volume" data-i18n="volume">Lautstärke</label><output id="volumeValue" for="volume">–</output></div>
+        <input id="volume" type="range" min="-60" max="-15" value="-40" step="1">
+      </div>
+    </fieldset>
+    <p id="playerMessage" class="notice" role="status"></p>
+  </section>
+  <section id="sender" aria-labelledby="stationTitle">
+    <div class="between"><h2 id="stationTitle" data-i18n="stations">Sender</h2><span id="stationCount"></span></div>
+    <p id="noStations" class="status">…</p>
+    <fieldset id="stationFields" disabled>
+      <details id="favoriteList">
+        <summary><span data-i18n="favorites">Favoriten</span> <span id="favoriteCount"></span></summary>
+        <ul id="favoriteStations"></ul>
+        <p id="noFavorites" class="status" data-i18n="noFavorites">Keine Favoriten gespeichert.</p>
+      </details>
+      <ol id="stations"></ol>
+      <div id="stationTools" class="row">
+        <button type="button" id="newStation" data-i18n="add">Sender hinzufügen</button>
+        <button type="button" class="alt" id="importCsv" data-i18n="importCsv">CSV importieren</button>
+        <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+        <button type="button" class="alt" id="exportCsv" data-i18n="exportCsv">CSV exportieren</button>
+      </div>
+    </fieldset>
+    <p id="stationMessage" class="notice" role="status"></p>
+    <dialog id="stationEditor" aria-labelledby="editTitle">
+      <h2 id="editTitle"></h2>
+      <form id="addStation" autocomplete="off">
+        <fieldset id="addFields" disabled>
+          <label for="stationName" data-i18n="name">Anzeigename</label>
+          <input id="stationName" maxlength="32" required autofocus>
+          <label class="row" for="stationUrl" data-i18n="stream">HTTP-Adresse des MP3-Streams</label>
+          <input id="stationUrl" type="url" maxlength="191" placeholder="http://…" spellcheck="false" autocapitalize="none" required>
+          <small data-i18n="limits">Maximal 32 ASCII-Zeichen für den Namen und 191 für die URL.</small>
+          <div class="controls subsection">
+            <button type="button" id="stationDelete" class="danger" data-i18n="remove">Löschen</button>
+            <button type="button" id="stationCancel" class="alt" data-i18n="cancel">Abbrechen</button>
+            <button type="submit" id="stationSave" data-i18n="save">Speichern</button>
+          </div>
+        </fieldset>
+        <p id="editMessage" class="notice" role="status"></p>
+      </form>
+    </dialog>
+    <dialog id="csvPreview" aria-labelledby="csvTitle">
+      <h2 id="csvTitle" data-i18n="importCsv">CSV importieren</h2>
+      <p class="status" data-i18n="review">Der Import ersetzt die gesamte Senderliste. Prüfe vor dem Speichern die Reihenfolge und die Adressen.</p>
+      <ol id="csvRows" class="row"></ol>
+      <p id="csvMessage" class="notice" role="status"></p>
+      <div class="controls subsection">
+        <button type="button" id="csvCancel" class="alt" data-i18n="cancel">Abbrechen</button>
+        <button type="button" id="csvConfirm" data-i18n="replace">Liste ersetzen</button>
+      </div>
+    </dialog>
+  </section>
+  <section aria-labelledby="presetTitle">
+    <h2 id="presetTitle" data-i18n="presets">Speicherplätze</h2>
+    <fieldset id="presetFields" disabled>
+      <label for="presetStation" data-i18n="toSave">Sender zum Speichern</label>
+      <select id="presetStation"></select>
+      <ol id="presets" class="row"></ol>
+    </fieldset>
+    <p id="presetMessage" class="notice" role="status"></p>
+  </section>
+</div>
+<div class="column">
+  <section id="netzwerk" aria-labelledby="networkTitle">
+    <h2 id="networkTitle" data-i18n="network">Netzwerk</h2>
+    <p id="networkAvailable" class="status">…</p>
+    <form id="network" method="post" autocomplete="off" hidden>
+      <fieldset id="networkFields" disabled>
+        <div class="fields">
+          <label><span data-i18n="connection">Verbindung</span><select id="mode"><option value="lan">LAN</option><option value="wlan" data-i18n="wifi">WiFi</option><option value="profile" data-i18n="profile">WiFi-Profil vorbereiten</option></select></label>
+          <label><span data-i18n="addressing">IP-Konfiguration</span><select id="addressing"><option value="dhcp">DHCP</option><option value="static" data-i18n="manual">Manuell</option></select></label>
+        </div>
+        <p id="profileNote" class="status row" hidden data-i18n="profileNote">Das WiFi-Profil wird gespeichert. Die aktive LAN-Verbindung bleibt bestehen.</p>
+        <p id="wlanAddressNote" class="status row" hidden data-i18n="wlanNote">Nach dem Verbinden zeigt das Radio seine WiFi-IP an.</p>
+        <div id="wifi" class="row" hidden>
+          <div id="wifiScan" hidden>
+            <button type="button" class="alt" id="scanStart" data-i18n="scan">WiFi suchen</button>
+            <small id="scanHint" hidden></small>
+            <p id="scanMessage" class="notice" role="status"></p>
+            <label id="scanList" hidden><span data-i18n="found">Gefundene WiFi-Netze</span><select id="scanResults"></select></label>
+          </div>
+          <label><span data-i18n="ssid">WiFi-Name (SSID)</span><input id="ssid" maxlength="32" spellcheck="false" autocapitalize="none"></label>
+          <div class="row">
+            <label for="psk" data-i18n="psk">WiFi-Schlüssel</label>
+            <div class="secret-field">
+              <input type="password" id="psk" maxlength="64" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="pskHelp">
+              <button type="button" class="alt" id="showPsk" aria-controls="psk" aria-label="WiFi-Schlüssel anzeigen">Anzeigen</button>
+            </div>
+            <small id="pskHelp">Leeres Feld behält den Schlüssel für dieselbe SSID.</small>
+          </div>
+          <label class="check row" id="clearPskLabel"><input type="checkbox" id="clearPsk"> <span data-i18n="clear">Gespeicherten Schlüssel löschen</span></label>
+        </div>
+        <div id="static" class="fields row" hidden>
+          <label><span data-i18n="ipv4">IPv4-Adresse</span><input id="ip" inputmode="decimal" maxlength="15"></label>
+          <label><span data-i18n="mask">Netzmaske</span><input id="mask" inputmode="decimal" maxlength="15"></label>
+          <label><span data-i18n="gateway">Gateway</span><input id="gateway" inputmode="decimal" maxlength="15"></label>
+          <label><span data-i18n="dns">DNS-Server</span><input id="dns" inputmode="decimal" maxlength="15"></label>
+        </div>
+        <button type="submit" id="networkSave" class="row">Netzwerk speichern</button>
+      </fieldset>
+    </form>
+    <p id="networkMessage" class="notice" role="status"></p>
+    <p id="wlanProgress" class="notice" role="status"></p>
+  </section>
+  <section aria-labelledby="displayTitle">
+    <h2 id="displayTitle" data-i18n="display">Anzeige</h2>
+    <fieldset id="brightnessFields" disabled>
+      <div id="brightnessSteps" class="controls" aria-label="Display-Helligkeit" data-label="brightness" role="group">
+        <button type="button" class="alt" data-brightness="0" aria-pressed="false" data-i18n="off">Aus</button>
+        <button type="button" class="alt" data-brightness="50" aria-pressed="false" data-i18n="dim">Gedimmt</button>
+        <button type="button" class="alt" data-brightness="100" aria-pressed="false" data-i18n="bright">Hell</button>
+      </div>
+      <div id="brightnessSlider" hidden>
+        <div class="between"><label for="brightness" data-i18n="brightness">Display-Helligkeit</label><output id="brightnessValue" for="brightness">–</output></div>
+        <input id="brightness" type="range" min="0" max="100" value="50" step="10">
+      </div>
+    </fieldset>
+    <p id="brightnessMessage" class="notice" role="status"></p>
+    <div id="displayPreview" class="subsection" hidden>
+      <h3 id="displayPreviewTitle" data-i18n="screen">Geräteanzeige</h3>
+      <pre class="lcd" id="screen" aria-labelledby="displayPreviewTitle"></pre>
+      <div class="lcd radio-clock" id="screenClock" aria-labelledby="displayPreviewTitle" hidden>
+        <div class="clock-alarms" id="screenClockAlarms" hidden></div>
+        <strong id="screenClockTime">--:--</strong>
+        <footer>
+          <span class="clock-player"><span id="screenClockIcon" role="img"></span><span id="screenClockStation"></span></span>
+          <span id="screenClockVolume"></span>
+        </footer>
+      </div>
+      <fieldset id="remoteFields" disabled>
+        <legend data-i18n="remote">Fernbedienung</legend>
+        <div class="remote-grid">
+          <button type="button" class="alt" data-key="7" data-i18n="remoteHome">Menü</button>
+          <button type="button" class="alt" data-key="1" data-label="up" aria-label="Hoch">↑</button>
+          <button type="button" class="alt" data-key="9" data-i18n="remoteStop">Stop</button>
+          <button type="button" class="alt" data-key="3" data-label="remoteLeft" aria-label="Links oder zurück">←</button>
+          <button type="button" data-key="8">▶ OK</button>
+          <button type="button" class="alt" data-key="4" data-label="remoteRight" aria-label="Rechts">→</button>
+          <button type="button" class="alt" data-key="11" data-label="remoteQuieter" aria-label="Leiser">−</button>
+          <button type="button" class="alt" data-key="2" data-label="down" aria-label="Runter">↓</button>
+          <button type="button" class="alt" data-key="10" data-label="remoteLouder" aria-label="Lauter">+</button>
+          <button type="button" class="alt" data-key="31" data-i18n="stations">Sender</button>
+          <button type="button" class="alt" data-key="33" data-i18n="favorites">Favoriten</button>
+          <button type="button" class="alt" data-key="32" data-i18n="remoteSettings">Einstellungen</button>
+          <button type="button" class="alt" data-key="34" data-label="favoriteToggle" aria-label="Favorit umschalten">☺</button>
+          <button type="button" class="alt" data-key="19" data-i18n="remoteMute">Stumm</button>
+          <button type="button" class="alt" data-key="36" data-i18n="clock">Uhrzeit</button>
+        </div>
+        <div class="remote-presets">
+          <button type="button" class="alt" data-key="22" aria-describedby="remotePresetsHint">1</button>
+          <button type="button" class="alt" data-key="23" aria-describedby="remotePresetsHint">2</button>
+          <button type="button" class="alt" data-key="24" aria-describedby="remotePresetsHint">3</button>
+          <button type="button" class="alt" data-key="25" aria-describedby="remotePresetsHint">4</button>
+          <button type="button" class="alt" data-key="26" aria-describedby="remotePresetsHint">5</button>
+          <button type="button" class="alt" data-key="27">6</button>
+          <button type="button" class="alt" data-key="28">7</button>
+          <button type="button" class="alt" data-key="29">8</button>
+          <button type="button" class="alt" data-key="30">9</button>
+        </div>
+        <small id="remotePresetsHint" data-i18n="remotePresets">Halte im Alarmmenü 1 bis 5 gedrückt, um den Alarm umzuschalten.</small>
+        <p id="remoteStatus" class="notice" role="status"></p>
+      </fieldset>
+    </div>
+  </section>
+  <section id="uhrzeit" aria-labelledby="clockTitle" hidden>
+    <div class="between">
+      <h2 id="clockTitle" data-i18n="clock">Uhrzeit</h2>
+      <output id="clockTime" aria-labelledby="clockTitle">--:--</output>
+    </div>
+    <p class="status" id="clockStatus" role="status"></p>
+    <form id="clockForm" class="row" autocomplete="off">
+      <fieldset id="clockFields" disabled>
+        <label><span data-i18n="source">Zeitquelle</span>
+          <select id="clockMode">
+            <option value="manual" data-i18n="manual">Manuell</option>
+            <option value="ntp" data-i18n="automatic">Automatisch (NTP)</option>
+          </select>
+        </label>
+        <div id="clockManual" class="row">
+          <label><span data-i18n="localTime">Ortszeit</span><input id="clockInput" type="time" required></label>
+        </div>
+        <fieldset id="clockNtp" class="row" hidden disabled>
+          <div class="fields">
+            <label><span data-i18n="ntpServer">NTP-Server</span><input id="clockServer" placeholder="ntp://pool.ntp.org" spellcheck="false" autocapitalize="none" inputmode="url" required></label>
+            <label><span data-i18n="zone">Standardzeit</span><select id="clockOffset"></select></label>
+          </div>
+          <label class="check row"><input type="checkbox" id="clockDst"> <span data-i18n="dst">Automatische Sommerzeit (EU)</span></label>
+        </fieldset>
+        <button id="clockSave" type="submit" class="row" data-i18n="saveClock">Uhrzeit übernehmen</button>
+      </fieldset>
+    </form>
+    <p id="clockMessage" class="notice" role="status"></p>
+    <form id="saverForm" class="row" hidden>
+      <fieldset id="saverFields" disabled>
+        <label><span data-i18n="saverDelay">Bildschirmschoner in Sekunden</span>
+          <input id="saverSeconds" type="number" min="0" max="3600" step="1" inputmode="numeric"
+                 required aria-describedby="saverHelp"></label>
+        <p id="saverHelp" class="status" data-i18n="saverOff">0 deaktiviert die automatische Uhransicht.</p>
+        <button id="saverSave" type="submit" class="row" data-i18n="saverApply">Wartezeit übernehmen</button>
+      </fieldset>
+      <p id="saverMessage" class="notice" role="status"></p>
+    </form>
+  </section>
+  <section id="alarme" aria-labelledby="alarmTitle" hidden>
+    <h2 id="alarmTitle" data-i18n="alarms">Alarme</h2>
+    <form id="alarmForm" class="row">
+      <fieldset id="alarmFields" disabled>
+        <label><span data-i18n="alarmSlot">Alarm</span><select id="alarmSlot"></select></label>
+        <label class="check"><input type="checkbox" id="alarmEnabled"> <span data-i18n="alarmEnabled">Täglich aktiv</span></label>
+        <div class="grid">
+          <label><span data-i18n="clock">Uhrzeit</span><input id="alarmTime" type="time" required></label>
+          <label><span data-i18n="stations">Sender</span><select id="alarmStation"></select></label>
+          <label><span data-i18n="volume">Lautstärke</span> (%)<input id="alarmVolume" type="number" min="0" max="100" step="1" required></label>
+          <label><span data-i18n="brightness">Helligkeit</span> (%)<input id="alarmLight" type="number" min="0" max="100" step="1" required></label>
+        </div>
+        <button id="alarmSave" type="submit" class="row" data-i18n="alarmSave">Alarm übernehmen</button>
+      </fieldset>
+    </form>
+    <p id="alarmMessage" class="notice" role="status"></p>
+  </section>
+  <section id="mqtt" aria-labelledby="mqttTitle" hidden>
+    <div class="between">
+      <h2 id="mqttTitle">MQTT</h2>
+      <output id="mqttStatus" class="status" role="status"></output>
+    </div>
+    <form id="mqttForm" class="row" autocomplete="off">
+      <fieldset id="mqttFields" disabled>
+        <label class="check"><input type="checkbox" id="mqttEnabled"> <span data-i18n="mqttEnable">MQTT aktivieren</span></label>
+        <div class="fields row">
+          <label><span data-i18n="mqttHost">Broker-Adresse</span><input id="mqttHost" maxlength="63" placeholder="192.168.1.10" spellcheck="false" autocapitalize="none" inputmode="url"></label>
+          <label><span data-i18n="mqttPort">Port (optional)</span><input id="mqttPort" type="number" min="1" max="65535" step="1" placeholder="1883" inputmode="numeric"></label>
+          <label><span data-i18n="mqttUser">Benutzername</span><input id="mqttUser" maxlength="32" spellcheck="false" autocapitalize="none"></label>
+          <label><span data-i18n="mqttPassword">Kennwort</span><input id="mqttPassword" type="password" maxlength="64" autocomplete="new-password" aria-describedby="mqttPasswordHelp"></label>
+          <label><span data-i18n="mqttBaseTopic">Topic-Pfad</span><input id="mqttBaseTopic" maxlength="62" placeholder="opennoxon/…" spellcheck="false" autocapitalize="none" inputmode="url"></label>
+        </div>
+        <label class="check row"><input type="checkbox" id="mqttDiscovery"> <span data-i18n="mqttDiscovery">Home Assistant Discovery</span></label>
+        <small id="mqttPasswordHelp"></small>
+        <label class="check row" id="mqttClearLabel" hidden><input type="checkbox" id="mqttClear"> <span data-i18n="mqttClear">Hinterlegtes Kennwort löschen</span></label>
+        <button id="mqttSave" type="submit" class="row" data-i18n="mqttSave">MQTT-Einstellungen übernehmen</button>
+      </fieldset>
+    </form>
+    <p id="mqttMessage" class="notice" role="status"></p>
+    <p class="status"><span data-i18n="mqttTopic">Befehls-Topic</span> · <code id="mqttTopic"></code></p>
+    <small data-i18n="mqttLocal">Die Verbindung nutzt MQTT ohne TLS. Verwende sie im vertrauenswürdigen Heimnetz.</small>
+  </section>
+  <section id="info" aria-labelledby="infoTitle">
+    <h2 id="infoTitle" data-i18n="info">Geräteinfo</h2>
+    <dl>
+      <dt data-i18n="connection">Verbindung</dt><dd id="infoNetwork">–</dd>
+      <dt>DHCP</dt><dd id="infoDhcp">–</dd>
+      <dt data-i18n="address">IP-Adresse</dt><dd id="infoIp">–</dd>
+      <dt data-i18n="playback">Wiedergabe</dt><dd id="infoPlayer">–</dd>
+      <dt data-i18n="volume">Lautstärke</dt><dd id="infoVolume">–</dd>
+      <dt data-i18n="presets">Speicherplätze</dt><dd><span id="infoPresets">–</span><ol id="infoPresetNames"></ol></dd>
+    </dl>
+    <p id="settingsLifetime" class="status" hidden></p>
+    <div class="subsection" aria-labelledby="aboutTitle">
+      <h3 id="aboutTitle" data-i18n="about">About</h3>
+      <dl>
+        <dt data-i18n="firmware">Firmware</dt><dd id="firmware">–</dd>
+        <dt data-i18n="author">Autor</dt><dd id="aboutAuthor">DM1OK</dd>
+        <dt data-i18n="buildStand">Build-Stand</dt><dd id="aboutBuild">–</dd>
+        <dt>GitHub</dt><dd><a id="aboutProject" href="https://github.com/g3orgs/openNoxon">g3orgs/openNoxon</a></dd>
+      </dl>
+    </div>
+    <div class="subsection">
+      <button id="exportSettings" type="button" class="alt" disabled data-i18n="settings">Einstellungen exportieren</button>
+      <small data-i18n="excludes"></small>
+    </div>
+    <p class="subsection"><a href="/1003/firmware_update_prepare.asp?dlang=1003/" data-i18n="recovery">Firmware und Wiederherstellung</a></p>
+  </section>
+</div>
+</main>
+<script>
+"use strict";
+const by = id => document.getElementById(id);
+const form = by("network");
+const addresses = ["ip", "mask", "gateway", "dns"];
+const brightnessButtons = [...document.querySelectorAll("[data-brightness]")];
+const token = document.querySelector("meta[name=control-token]").content;
+const apiRoot = location.pathname === "/geraet" || location.pathname.startsWith("/geraet/") ? "/geraet" : "";
+const empty = "–";
+let data = null;
+let online = false;
+let busy = false;
+let fetching = 0;
+let editingNetwork = false;
+let editingClock = false;
+let editingMqtt = false;
+let joiningNetwork = false;
+let loading = 0;
+let names = [];
+let renderedStations = "";
+let renderedPresets = "";
+let renderedScan = "";
+
+const languages = ["de","en","es","fr"];
+const labels = {
+  language:["Sprache","Language","Idioma","Langue"],
+  sections:["Seitenabschnitte","Page sections","Secciones","Rubriques"],
+  radio:["Radio","Radio","Radio","Radio"],
+  refresh:["Aktualisieren","Refresh","Actualizar","Actualiser"],
+  playback:["Wiedergabe","Playback","Reproducción","Lecture"],
+  stop:["Stopp","Stop","Detener","Arrêter"],
+  mute:["Stumm","Mute","Silencio","Couper le son"],
+  volume:["Lautstärke","Volume","Volumen","Volume"],
+  stations:["Sender","Stations","Emisoras","Stations"],
+  favorites:["Favoriten","Favorites","Favoritos","Favoris"],
+  noFavorites:["Keine Favoriten gespeichert.","No favorites saved.","No hay favoritos guardados.","Aucun favori enregistré."],
+  favoriteToggle:["Favorit umschalten","Toggle favorite","Cambiar favorito","Basculer le favori"],
+  favoriteAdd:["Als Favorit markieren","Add to favorites","Añadir a favoritos","Ajouter aux favoris"],
+  favoriteRemove:["Aus Favoriten entfernen","Remove from favorites","Quitar de favoritos","Retirer des favoris"],
+  remote:["Fernbedienung","Remote control","Mando a distancia","Télécommande"],
+  remoteHome:["Menü","Menu","Menú","Menu"],
+  remoteSettings:["Einstellungen","Settings","Ajustes","Réglages"],
+  remoteStop:["Stop","Stop","Parar","Arrêter"],
+  remoteLeft:["Links oder zurück","Left or back","Izquierda o atrás","Gauche ou retour"],
+  remoteRight:["Rechts","Right","Derecha","Droite"],
+  remoteQuieter:["Leiser","Volume down","Bajar volumen","Baisser le volume"],
+  remoteLouder:["Lauter","Volume up","Subir volumen","Monter le volume"],
+  remoteMute:["Stumm","Mute","Silencio","Silence"],
+  remotePresets:["Halte im Alarmmenü 1 bis 5 gedrückt, um den Alarm umzuschalten.","In the alarm menu, hold 1 to 5 to toggle the corresponding alarm.","En el menú de alarmas, mantén pulsado del 1 al 5 para activar o desactivar la alarma.","Dans le menu Alarmes, maintenez une touche de 1 à 5 pour activer ou désactiver l’alarme."],
+  add:["Sender hinzufügen","Add station","Añadir emisora","Ajouter une station"],
+  edit:["Sender bearbeiten","Edit station","Editar emisora","Modifier la station"],
+  name:["Anzeigename","Display name","Nombre visible","Nom affiché"],
+  stream:["HTTP-Adresse des MP3-Streams","MP3 stream HTTP URL","URL HTTP del flujo MP3","Adresse HTTP du flux MP3"],
+  limits:["Maximal 32 ASCII-Zeichen für den Namen und 191 für die URL.","Up to 32 ASCII characters for the name and 191 for the URL.","Máximo de 32 caracteres ASCII para el nombre y 191 para la URL.","32 caractères ASCII au maximum pour le nom et 191 pour l’URL."],
+  save:["Speichern","Save","Guardar","Enregistrer"],
+  cancel:["Abbrechen","Cancel","Cancelar","Annuler"],
+  remove:["Löschen","Delete","Eliminar","Supprimer"],
+  importCsv:["CSV importieren","Import CSV","Importar CSV","Importer un CSV"],
+  exportCsv:["CSV exportieren","Export CSV","Exportar CSV","Exporter en CSV"],
+  review:["Der Import ersetzt die gesamte Senderliste. Prüfe vor dem Speichern die Reihenfolge und die Adressen.","Import replaces the entire station list. Check the order and addresses before saving.","La importación sustituye toda la lista de emisoras. Comprueba el orden y las direcciones antes de guardar.","L’import remplace toute la liste des stations. Vérifiez l’ordre et les adresses avant d’enregistrer."],
+  replace:["Liste ersetzen","Replace list","Sustituir lista","Remplacer la liste"],
+  presets:["Speicherplätze","Presets","Presintonías","Présélections"],
+  toSave:["Sender zum Speichern","Station to save","Emisora para guardar","Station à enregistrer"],
+  network:["Netzwerk","Network","Red","Réseau"],
+  connection:["Verbindung","Connection","Conexión","Connexion"],
+  wifi:["WiFi","WiFi","WiFi","WiFi"],
+  profile:["WiFi-Profil vorbereiten","Prepare WiFi profile","Preparar perfil WiFi","Préparer un profil WiFi"],
+  addressing:["IP-Konfiguration","IP settings","Configuración IP","Configuration IP"],
+  manual:["Manuell","Manual","Manual","Manuelle"],
+  profileNote:["Das WiFi-Profil wird gespeichert. Die aktive LAN-Verbindung bleibt bestehen.","The WiFi profile will be saved. LAN will stay connected.","Se guardará el perfil WiFi y se mantendrá la conexión LAN.","Le profil WiFi sera enregistré. La connexion LAN restera active."],
+  wlanNote:["Nach dem Verbinden zeigt das Radio seine WiFi-IP an.","Once connected, the radio displays its WiFi IP address.","Al conectarse, la radio mostrará su dirección IP WiFi.","Une fois connectée, la radio affiche son adresse IP WiFi."],
+  scan:["WiFi suchen","Scan for WiFi","Buscar redes WiFi","Rechercher des réseaux WiFi"],
+  found:["Gefundene WiFi-Netze","WiFi networks found","Redes WiFi detectadas","Réseaux WiFi détectés"],
+  ssid:["WiFi-Name (SSID)","WiFi name (SSID)","Nombre de la red WiFi (SSID)","Nom du réseau WiFi (SSID)"],
+  psk:["WiFi-Schlüssel","WiFi password","Contraseña WiFi","Mot de passe WiFi"],
+  clear:["Gespeicherten Schlüssel löschen","Delete saved password","Eliminar contraseña guardada","Supprimer le mot de passe enregistré"],
+  ipv4:["IPv4-Adresse","IPv4 address","Dirección IPv4","Adresse IPv4"],
+  mask:["Netzmaske","Subnet mask","Máscara de subred","Masque de sous-réseau"],
+  gateway:["Gateway","Gateway","Puerta de enlace","Passerelle"],
+  dns:["DNS-Server","DNS server","Servidor DNS","Serveur DNS"],
+  display:["Anzeige","Display","Pantalla","Affichage"],
+  brightness:["Display-Helligkeit","Display brightness","Brillo de la pantalla","Luminosité de l’écran"],
+  off:["Aus","Off","Desactivado","Désactivé"],
+  dim:["Gedimmt","Dim","Atenuado","Atténué"],
+  bright:["Hell","Bright","Brillante","Lumineux"],
+  screen:["Geräteanzeige","Radio display","Pantalla de la radio","Écran de la radio"],
+  clock:["Uhrzeit","Clock","Hora","Horloge"],
+  source:["Zeitquelle","Time source","Fuente de hora","Source de l’heure"],
+  automatic:["Automatisch (NTP)","Automatic (NTP)","Automática (NTP)","Automatique (NTP)"],
+  localTime:["Ortszeit","Local time","Hora local","Heure locale"],
+  ntpServer:["NTP-Server","NTP server","Servidor NTP","Serveur NTP"],
+  zone:["Standardzeit (UTC)","Standard time (UTC)","Hora estándar (UTC)","Heure standard (UTC)"],
+  dst:["Automatische Sommerzeit (EU)","Automatic daylight saving (EU)","Horario de verano automático (UE)","Heure d’été automatique (UE)"],
+  saveClock:["Uhrzeit übernehmen","Apply clock settings","Ajustar hora","Régler l’heure"],
+  clockSaved:["Uhreinstellungen übernommen.","Clock settings applied.","Ajustes de hora aplicados.","Réglages de l’heure appliqués."],
+  synced:["Über NTP synchronisiert","Synced via NTP","Sincronizada por NTP","Synchronisée par NTP"],
+  unsynced:["NTP noch nicht synchronisiert","Waiting for NTP sync","Pendiente de sincronización NTP","En attente de synchronisation NTP"],
+  badServer:["Gib einen Hostnamen oder eine IPv4-Adresse ein.","Enter a host name or IPv4 address.","Introduce un nombre de host o una dirección IPv4.","Saisissez un nom d’hôte ou une adresse IPv4."],
+  mqttEnable:["MQTT aktivieren","Enable MQTT","Activar MQTT","Activer MQTT"],
+  mqttHost:["Broker-Adresse","Broker address","Dirección del bróker","Adresse du broker"],
+  mqttPort:["Port (optional)","Port (optional)","Puerto (opcional)","Port (facultatif)"],
+  mqttUser:["Benutzername","Username","Nombre de usuario","Nom d’utilisateur"],
+  mqttPassword:["Kennwort","Password","Contraseña","Mot de passe"],
+  mqttClear:["Hinterlegtes Kennwort löschen","Remove saved password","Borrar la contraseña guardada","Supprimer le mot de passe enregistré"],
+  mqttKeep:["Kennwort hinterlegt. Leer lassen, um es zu behalten.","Password saved. Leave the field blank to keep it.","Contraseña guardada. Deja el campo en blanco para conservarla.","Mot de passe enregistré. Laissez le champ vide pour le conserver."],
+  mqttReenter:["Gib für die neue Broker-Adresse oder den neuen Zugang das Kennwort ein oder wähle „Hinterlegtes Kennwort löschen“.","Enter the password for the new broker or account, or select “Remove saved password”.","Introduce la contraseña del nuevo bróker o usuario, o selecciona «Borrar la contraseña guardada».","Saisissez le mot de passe du nouveau broker ou compte, ou choisissez « Supprimer le mot de passe enregistré »."],
+  mqttBadCredentials:["Das Kennwort erfordert einen Benutzernamen. Verwende druckbare ASCII-Zeichen für die Zugangsdaten.","A password requires a username. Use printable ASCII for credentials.","La contraseña requiere un nombre de usuario. Usa caracteres ASCII imprimibles para las credenciales.","Un mot de passe nécessite un nom d’utilisateur. Utilisez des caractères ASCII imprimables pour les identifiants."],
+  mqttSave:["MQTT-Einstellungen übernehmen","Apply MQTT settings","Aplicar ajustes MQTT","Appliquer les réglages MQTT"],
+  mqttSaved:["MQTT-Einstellungen übernommen.","MQTT settings applied.","Ajustes MQTT aplicados.","Réglages MQTT appliqués."],
+  mqttTopic:["Befehls-Topic","Command topic","Tema de comandos","Sujet de commande"],
+  mqttBaseTopic:["Topic-Pfad","Base topic","Tema base","Topic de base"],
+  mqttDiscovery:["Home Assistant Discovery","Home Assistant discovery","Descubrimiento en Home Assistant","Découverte Home Assistant"],
+  mqttBadTopic:["Topic-Pfad prüfen. Erlaubt sind Buchstaben, Ziffern, Punkt, Unterstrich, Bindestrich und Schrägstriche zwischen Segmenten.",
+    "Enter a topic made up of letters, digits, dots, underscores and hyphens, with slashes between segments.",
+    "Usa letras, cifras, puntos, guiones y guiones bajos, con barras entre segmentos.",
+    "Utilisez des lettres, chiffres, points, tirets et caractères de soulignement, avec des barres obliques entre les segments."],
+  mqttLocal:["Die Verbindung nutzt MQTT ohne TLS. Verwende sie im vertrauenswürdigen Heimnetz.","The connection uses MQTT without TLS. Use it on a trusted local network.","La conexión usa MQTT sin TLS. Úsala en una red local de confianza.","La connexion utilise MQTT sans TLS. Utilisez-la sur un réseau local de confiance."],
+  mqttWaiting:["Wartet auf Netzwerk","Waiting for network","Esperando a la red","En attente du réseau"],
+  mqttUnreachable:["Broker nicht erreichbar","Broker unreachable","Bróker inaccesible","Broker inaccessible"],
+  mqttAuthFailed:["Broker-Anmeldung abgelehnt","Broker rejected the login","El bróker rechazó las credenciales","Le broker a refusé la connexion"],
+  info:["Geräteinfo","Device info","Información del dispositivo","Infos sur l’appareil"],
+  firmware:["Firmware","Firmware","Firmware","Micrologiciel"],
+  about:["About","About","Acerca de","À propos"],
+  author:["Autor","Author","Autor","Auteur"],
+  buildStand:["Build-Stand","Build date","Fecha de compilación","Date de compilation"],
+  devBuild:["Entwicklungsstand","Development build","Versión de prueba","Version de test"],
+  address:["IP-Adresse","IP address","Dirección IP","Adresse IP"],
+  settings:["Einstellungen exportieren","Export settings","Exportar ajustes","Exporter les réglages"],
+  excludes:["Die JSON-Datei enthält die Sender, Speicherplätze und Geräteeinstellungen. Kennwörter und interne Sicherheitsdaten bleiben auf dem Radio.","The JSON file includes stations, presets and device settings. Passwords and internal security data stay on the radio.","El archivo JSON incluye emisoras, presintonías y ajustes del dispositivo. Las contraseñas y los datos de seguridad internos se quedan en la radio.","Le fichier JSON inclut stations, présélections et réglages de l’appareil. Les mots de passe et les données de sécurité internes restent sur la radio."],
+  recovery:["Firmware und Wiederherstellung","Firmware and recovery","Firmware y recuperación","Micrologiciel et restauration"],
+  stopped:["Gestoppt","Stopped","Detenida","Lecture arrêtée"],
+  loading:["Lädt","Loading","Cargando","Chargement"],
+  playing:["Wiedergabe","Playing","Reproduciendo","En lecture"],
+  streamError:["Streamfehler","Stream error","Error de transmisión","Erreur de flux"],
+  audioError:["Audiofehler","Audio error","Error de audio","Erreur audio"],
+  disconnected:["Getrennt","Disconnected","Sin conexión","Déconnecté"],
+  connecting:["Verbindet","Connecting","Conectando","Connexion en cours"],
+  connected:["Verbunden","Connected","Conectado","Connecté"],
+  networkError:["Netzwerkfehler","Network error","Error de red","Erreur réseau"],
+  show:["Anzeigen","Show","Mostrar","Afficher"],
+  hide:["Ausblenden","Hide","Ocultar","Masquer"],
+  showPassword:["WiFi-Schlüssel anzeigen","Show WiFi password","Mostrar contraseña WiFi","Afficher le mot de passe WiFi"],
+  hidePassword:["WiFi-Schlüssel ausblenden","Hide WiFi password","Ocultar contraseña WiFi","Masquer le mot de passe WiFi"],
+  savedKey:["Für dieses Netz ist ein Schlüssel hinterlegt.","There is a saved password for this network.","Hay una contraseña guardada para esta red.","Un mot de passe est enregistré pour ce réseau."],
+  keyFormat:["WPA2 erlaubt 8 bis 63 ASCII-Zeichen oder genau 64 Hexzeichen.","WPA2 requires 8–63 ASCII characters or exactly 64 hexadecimal digits.","WPA2 requiere entre 8 y 63 caracteres ASCII o exactamente 64 dígitos hexadecimales.","WPA2 exige entre 8 et 63 caractères ASCII ou exactement 64 chiffres hexadécimaux."],
+  keep:["Leeres Feld behält den Schlüssel für dieselbe SSID.","Leave blank to keep the password for the same SSID.","Deja el campo en blanco para mantener la contraseña del mismo SSID.","Laissez ce champ vide pour garder le mot de passe du même SSID."],
+  saveProfile:["WiFi-Profil speichern","Save WiFi profile","Guardar perfil WiFi","Enregistrer le profil WiFi"],
+  join:["Mit WiFi verbinden","Connect to WiFi","Conectar a la red WiFi","Se connecter au WiFi"],
+  saveNetwork:["Netzwerk speichern","Save network","Guardar red","Enregistrer le réseau"],
+  noNetwork:["Netzwerkeinstellungen sind auf diesem Gerät nicht verfügbar.","Network settings are unavailable on this device.","Los ajustes de red no están disponibles en este dispositivo.","Les réglages réseau ne sont pas disponibles sur cet appareil."],
+  rejected:["Das Radio hat die Anfrage abgelehnt.","The radio rejected the request.","La radio ha rechazado la solicitud.","La radio a refusé la demande."],
+  play:["Abspielen","Play","Reproducir","Écouter"],
+  up:["Nach oben","Move up","Subir","Monter"],
+  down:["Nach unten","Move down","Bajar","Descendre"],
+  noStations:["Keine Sender vorhanden.","No stations saved.","No hay emisoras guardadas.","Aucune station enregistrée."],
+  free:["Frei","Empty","Libre","Libre"],
+  clearPreset:["Speicherplatz % leeren","Clear preset %","Vaciar presintonía %","Effacer la présélection %"],
+  askClear:["Speicherplatz % leeren? Der Sender bleibt in der Liste.","Clear preset %? The station will stay in the list.","¿Vaciar la presintonía %? La emisora seguirá en la lista.","Effacer la présélection % ? La station restera dans la liste."],
+  recall:["Abrufen","Recall","Escuchar","Écouter"],
+  playPreset:["Speicherplatz % abrufen","Play preset %","Reproducir presintonía %","Écouter la présélection %"],
+  savePreset:["Sender auf Platz % speichern","Save station to preset %","Guardar en la presintonía %","Enregistrer sur la présélection %"],
+  saved:["Sender gespeichert.","Station saved.","Emisora guardada.","Station enregistrée."],
+  used:["% von 5 belegt","% of 5 used","% de 5 en uso","% sur 5 occupées"],
+  protected:["geschützt","secured","protegida","sécurisé"],
+  selectNetwork:["Netz auswählen","Choose network","Seleccionar red","Sélectionner un réseau"],
+  scanning:["WiFi-Suche läuft …","Scanning for WiFi…","Buscando redes WiFi…","Recherche de réseaux WiFi…"],
+  useLan:["Für die Suche zuerst auf LAN umstellen.","Switch to LAN before scanning.","Cambia a LAN antes de buscar redes.","Passez au réseau LAN avant la recherche."],
+  stopFirst:["Für die Suche zuerst die Wiedergabe stoppen.","Stop playback before scanning.","Detén la reproducción antes de buscar redes.","Arrêtez la lecture avant la recherche."],
+  noneFound:["Keine Netze gefunden.","No networks found.","No se encontraron redes.","Aucun réseau détecté."],
+  scanFailed:["WiFi-Suche fehlgeschlagen.","WiFi scan failed.","Error en la búsqueda de redes WiFi.","La recherche de réseaux WiFi a échoué."],
+  noPlayback:["Wiedergabe nicht verfügbar","Playback unavailable","Reproducción no disponible","Lecture indisponible"],
+  noStation:["Kein Sender gewählt","No station selected","Ninguna emisora seleccionada","Aucune station sélectionnée"],
+  joining:["WiFi-Anmeldung läuft …","Connecting to WiFi…","Conectando a la red WiFi…","Connexion au WiFi…"],
+  waitIp:["WiFi verbunden. Das Radio wartet auf eine IP-Adresse.","WiFi connected. Waiting for an IP address.","WiFi conectada. Esperando una dirección IP.","WiFi connecté. En attente d’une adresse IP."],
+  joinFailed:["WiFi-Verbindung fehlgeschlagen. Das Radio ist wieder über LAN erreichbar.","WiFi connection failed. The radio is back on LAN.","Falló la conexión WiFi. La radio vuelve a estar disponible por LAN.","Échec de connexion au WiFi. La radio est à nouveau accessible sur le réseau LAN."],
+  storageFailed:["WiFi konnte wegen eines Speicherfehlers nicht starten. LAN bleibt aktiv.","A storage error prevented WiFi from starting. LAN remains active.","La conexión WiFi no pudo iniciarse por un error de almacenamiento. LAN sigue activa.","Une erreur de stockage a empêché le démarrage du WiFi. Le réseau LAN reste actif."],
+  joined:["WiFi verbunden","WiFi connected","WiFi conectada","WiFi connecté"],
+  durable:["Änderungen werden bei gestoppter Wiedergabe dauerhaft gespeichert.","Changes are saved permanently when playback is stopped.","Los cambios se guardan de forma permanente cuando la reproducción está detenida.","Les modifications sont enregistrées durablement lorsque la lecture est arrêtée."],
+  temporary:["Änderungen bleiben bis zum nächsten Neustart erhalten.","Changes last until the next restart.","Los cambios se conservan hasta el próximo reinicio.","Les modifications sont conservées jusqu’au prochain redémarrage."],
+  on:["Aktiv","On","Activado","Activé"],
+  muted:["stumm","muted","en silencio","son coupé"],
+  offline:["Radio nicht erreichbar","Radio unreachable","Radio no accesible","Radio inaccessible"],
+  unavailable:["Gerätestatus ist nicht verfügbar.","Device status is unavailable.","Estado del dispositivo no disponible.","État de l’appareil indisponible."],
+  noList:["Senderliste ist nicht verfügbar.","Station list is unavailable.","Lista de emisoras no disponible.","Liste des stations indisponible."],
+  noResponse:["Das Radio antwortet nicht.","The radio is not responding.","La radio no responde.","La radio ne répond pas."],
+  badIp:["Bitte gültige IPv4-Adressen eingeben.","Enter valid IPv4 addresses.","Introduce direcciones IPv4 válidas.","Saisissez des adresses IPv4 valides."],
+  badSsid:["Bitte einen WiFi-Namen mit 1 bis 32 ASCII-Zeichen eingeben.","Enter a WiFi name with 1 to 32 ASCII characters.","Introduce un nombre de red WiFi de 1 a 32 caracteres ASCII.","Saisissez un nom de réseau WiFi de 1 à 32 caractères ASCII."],
+  enterKey:["Bitte gib den WiFi-Schlüssel ein.","Enter the WiFi password.","Introduce la contraseña WiFi.","Saisissez le mot de passe WiFi."],
+  noRandom:["Der Browser kann keine Zufallsdaten für WPA2 erzeugen. Das Profil lässt sich speichern.","This browser cannot generate random data for WPA2. You can still save the profile.","Este navegador no puede generar datos aleatorios para WPA2. Puedes guardar el perfil.","Ce navigateur ne peut pas générer de données aléatoires pour WPA2. Vous pouvez enregistrer le profil."],
+  savingNetwork:["Netzwerkdaten werden gespeichert …","Saving network settings…","Guardando los ajustes de red…","Enregistrement du réseau…"],
+  profileSaved:["WiFi-Profil übernommen. LAN bleibt aktiv.","WiFi profile saved. LAN remains active.","Perfil WiFi guardado. LAN sigue activa.","Profil WiFi enregistré. Le réseau LAN reste actif."],
+  joiningSaved:["Die Anmeldedaten wurden übernommen. Die WiFi-IP erscheint am Radio.","Credentials accepted. The radio will display its WiFi IP address.","Datos de acceso aceptados. La radio mostrará su dirección IP WiFi.","Identifiants acceptés. La radio affichera son adresse IP WiFi."],
+  networkSaved:["Netzwerkdaten übernommen.","Network settings accepted.","Ajustes de red aceptados.","Réglages réseau acceptés."],
+  openIp:["Bitte öffne die Konfigurationsseite direkt über die IP-Adresse des Radios.","Open the configuration page directly at the radio’s IP address.","Abre la página de configuración con la dirección IP de la radio.","Ouvrez directement la page de configuration à l’adresse IP de la radio."],
+  networkBusy:["Das Radio verarbeitet bereits eine Netzwerkeinstellung.","The radio is already applying network settings.","La radio ya está aplicando ajustes de red.","La radio applique déjà des réglages réseau."],
+  checkNetwork:["Bitte prüfe WiFi-Name, Schlüssel und IP-Daten.","Check the WiFi name, password and IP settings.","Comprueba el nombre de red WiFi, la contraseña y los ajustes IP.","Vérifiez le nom du réseau WiFi, le mot de passe et les réglages IP."],
+  checkDisplay:["Das Radio hat nicht geantwortet. Bei einem Verbindungswechsel steht die neue IP am Display.","No response. If the connection changed, check the radio display for its new IP.","Sin respuesta. Si cambió la conexión, busca la nueva IP en la pantalla de la radio.","Aucune réponse. Si la connexion a changé, consultez la nouvelle adresse IP sur l’écran de la radio."],
+  badStation:["Prüfe den Sendernamen und die HTTP-Adresse des MP3-Streams.","Check the station name and the MP3 stream HTTP URL.","Comprueba el nombre de la emisora y la URL HTTP del flujo MP3.","Vérifiez le nom de la station et l’adresse HTTP du flux MP3."],
+  confirmDelete:["„%“ aus der Senderliste und den Speicherplätzen löschen?","Delete “%” from the station list and presets?","¿Eliminar «%» de la lista de emisoras y de las presintonías?","Supprimer « % » de la liste des stations et des présélections ?"],
+  deleted:["Sender gelöscht.","Station deleted.","Emisora eliminada.","Station supprimée."],
+  changed:["Die Senderliste wurde geändert. Prüfe die neue Reihenfolge und versuche es erneut.","The station list changed. Check the new order and try again.","La lista ha cambiado. Revisa el orden y vuelve a intentarlo.","La liste a changé. Vérifiez le nouvel ordre et réessayez."],
+  stale:["Die Senderliste hat sich geändert. Bitte öffne den Dialog erneut.","The station list has changed. Open this dialog again.","La lista de emisoras ha cambiado. Vuelve a abrir el diálogo.","La liste a changé. Rouvrez cette fenêtre."],
+  badCsv:["CSV mit den Spalten Name und URL in UTF-8 wählen. Komma oder Semikolon als Trennzeichen verwenden.","Choose a UTF-8 CSV with Name and URL columns, separated by commas or semicolons.","Elige un CSV en UTF-8 con las columnas Nombre y URL separadas por comas o punto y coma.","Choisissez un CSV UTF-8 avec les colonnes Nom et URL séparées par une virgule ou un point-virgule."],
+  badRow:["Eintrag % ist ungültig.","Entry % is invalid.","La entrada % no es válida.","L’entrée % est incorrecte."],
+  overLimit:["Maximal % Sender möglich.","Up to % stations allowed.","Se permiten hasta % emisoras.","Maximum de % stations."],
+  imported:["Senderliste übernommen.","Station list imported.","Lista de emisoras importada.","Liste des stations importée."]
+};
+let lang = -1;
+const t = (id, value) => labels[id][lang].replace("%", () => value);
+function translate(code) {
+  const index = Math.max(0, languages.indexOf(code));
+  if (index === lang) return;
+  lang = index;
+  document.documentElement.lang = languages[lang];
+  document.querySelectorAll("[data-i18n]").forEach(node => node.textContent = t(node.dataset.i18n));
+  document.querySelectorAll("[data-label]").forEach(node => node.setAttribute("aria-label", t(node.dataset.label)));
+  document.querySelectorAll(".notice").forEach(node => node.textContent = "");
+  setKeyVisibility(by("psk").type === "text");
+  if (by("stationEditor").open) put("editTitle", t(editIndex < 0 ? "add" : "edit"));
+}
+
+function put(id, value) {
+  const element = by(id);
+  if (element.textContent !== value) element.textContent = value;
+}
+function message(id, value, error = false) {
+  put(id, value);
+  by(id).dataset.error = String(error);
+}
+function setKeyVisibility(visible) {
+  by("psk").type = visible ? "text" : "password";
+  by("showPsk").setAttribute("aria-label", visible ? t("hidePassword") : t("showPassword"));
+  put("showPsk", visible ? t("hide") : t("show"));
+}
+function visibility() {
+  const profile = by("mode").value === "profile";
+  const wifi = by("mode").value !== "lan";
+  const wpa = data?.capabilities?.wlan_seed === true;
+  const fixed = !profile && by("addressing").value === "static";
+  by("addressing").disabled = profile;
+  if (profile) by("addressing").value = "dhcp";
+  by("wifi").hidden = !wifi;
+  by("profileNote").hidden = !profile;
+  by("wlanAddressNote").hidden = !wifi || profile;
+  by("static").hidden = !fixed;
+  by("ssid").required = wifi;
+  by("ip").required = by("mask").required = fixed;
+  const canClearKey = profile || !wpa;
+  by("clearPskLabel").hidden = !canClearKey;
+  if (!canClearKey) by("clearPsk").checked = false;
+  by("psk").disabled = by("clearPsk").checked;
+  by("showPsk").disabled = by("psk").disabled || !by("psk").value;
+  if ((!wifi || by("psk").disabled || !by("psk").value) && by("psk").type !== "password") setKeyVisibility(false);
+  const savedKey = data?.network?.has_key && by("ssid").value === data.network.ssid;
+  put("pskHelp", wpa ? (savedKey ? t("savedKey") :
+    t("keyFormat")) :
+    t("keep"));
+  put("networkSave", profile ? t("saveProfile") : wifi && wpa ? t("join") : t("saveNetwork"));
+}
+function controls() {
+  const flags = data?.capabilities || {};
+  const playback = flags.playback === true;
+  const readNetwork = flags.network === true || flags.wlan_profile === true;
+  const disabled = !online || busy;
+  for (const id of ["playerFields", "stationFields", "presetFields"])
+    by(id).disabled = disabled || !playback;
+  by("addFields").disabled = busy;
+  by("stationSave").disabled = by("stationDelete").disabled = disabled || !playback;
+  by("brightnessFields").disabled = disabled || !Number.isInteger(data?.brightness);
+  by("remoteFields").disabled = disabled || !Array.isArray(data?.screen);
+  by("clockFields").disabled = disabled || !data?.clock;
+  by("saverFields").disabled = disabled || !Number.isInteger(data?.saver_seconds);
+  by("alarmFields").disabled = disabled || !Array.isArray(data?.alarms);
+  by("mqttFields").disabled = disabled || !data?.mqtt;
+  by("networkFields").disabled = disabled || !readNetwork;
+  form.hidden = !readNetwork;
+  by("networkAvailable").hidden = readNetwork;
+  if (data) put("networkAvailable", t("noNetwork"));
+  by("mode").options[0].disabled = flags.network !== true;
+  by("mode").options[1].disabled = flags.wlan !== true;
+  by("mode").options[2].disabled = flags.wlan_profile !== true || data?.network?.mode === "wlan";
+  by("wifiScan").hidden = flags.wlan_scan !== true;
+  const playbackRunning = data?.player?.status === "Lädt" || data?.player?.status === "Wiedergabe";
+  const scanHint = data?.network?.mode === "wlan" ? t("useLan") : playbackRunning ? t("stopFirst") : "";
+  by("scanHint").hidden = !scanHint;
+  put("scanHint", scanHint);
+  by("scanStart").disabled = disabled || !!scanHint || data?.scan?.status === "running";
+  by("language").disabled = disabled;
+  by("csvConfirm").disabled = disabled || !playback;
+  by("exportSettings").disabled = disabled;
+  by("refresh").disabled = busy;
+  visibility();
+}
+async function api(path, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  try {
+    const headers = {Accept:"application/json"};
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      if (/^[A-Za-z0-9_-]+$/.test(token)) headers["X-OpenNoxon-Simulator"] = token;
+    }
+    const response = await fetch(apiRoot + path, {
+      method: body === undefined ? "GET" : "POST", headers, cache:"no-store",
+      signal:controller.signal, body:body === undefined ? undefined : JSON.stringify(body)
+    });
+    const answer = await response.json().catch(() => null);
+    if (!response.ok || answer?.ok === false) {
+      const error = new Error(t("rejected"));
+      error.rejected = true;
+      error.status = response.status;
+      throw error;
+    }
+    return answer;
+  } finally { clearTimeout(timer); }
+}
+function actionButton(label, title, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "alt";
+  button.textContent = label;
+  button.setAttribute("aria-label", title);
+  button.title = title;
+  button.addEventListener("click", action);
+  return button;
+}
+const icons = {
+  play:"M5 3l15 9-15 9z",
+  up:"M6 12l6-6 6 6M12 6v14",
+  down:"M6 12l6 6 6-6M12 18V4",
+  edit:"M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"
+};
+function iconButton(action, name, callback) {
+  const title = t(action) + " · " + name;
+  const button = actionButton("", title, callback);
+  button.dataset.action = action;
+  button.title = title;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", icons[action]);
+  path.setAttribute("fill", action === "play" ? "currentColor" : "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("stroke-width", "2");
+  svg.append(path);
+  button.append(svg);
+  return button;
+}
+function stationPairs() {
+  return names.map((name, i) => [name, data.station_urls[i]]);
+}
+async function moveStation(station, direction) {
+  const value = station + (direction === "up" ? -1 : 1);
+  if (!await send({action:"station_move", station, value}, "stationMessage")) return;
+  const row = by("stations").children[value];
+  const button = row?.querySelector("[data-action=" + direction + "]");
+  (button?.disabled ? row.querySelector("[data-action=edit]") : button)?.focus();
+}
+function renderStations(current, playing, playback) {
+  const favorites = new Set(data.favorites || []);
+  const next = JSON.stringify([names, data.station_urls, [...favorites], playback, lang]);
+  if (next !== renderedStations) {
+    const previous = by("presetStation").selectedOptions[0];
+    const options = [], rows = [], favoriteRows = [];
+    names.forEach((name, station) => {
+      const row = document.createElement("li"), url = data.station_urls[station];
+      const play = iconButton("play", name, () => send({action:"play", station}, "playerMessage"));
+      const label = document.createElement("span"), sub = document.createElement("small");
+      label.textContent = name;
+      sub.textContent = url;
+      label.append(sub);
+      play.append(label);
+      play.title += "\n" + url;
+      const up = iconButton("up", name, () => moveStation(station, "up"));
+      const down = iconButton("down", name, () => moveStation(station, "down"));
+      up.disabled = station === 0;
+      down.disabled = station === names.length - 1;
+      const saved = favorites.has(station);
+      const title = t(saved ? "favoriteRemove" : "favoriteAdd") + " · " + name;
+      const favorite = actionButton(saved ? "★" : "☆", title, async () => {
+        if (await send({action:"favorite", station, value:saved ? 0 : 1}, "stationMessage"))
+          by("stations").children[station]?.querySelector(".favorite")?.focus();
+      });
+      favorite.classList.add("favorite");
+      favorite.setAttribute("aria-pressed", String(saved));
+      row.append(favorite, play, up, down, iconButton("edit", name, () => editStation(station)));
+      rows.push(row);
+      if (saved) {
+        const entry = document.createElement("li");
+        entry.append(actionButton(name, t("play") + " · " + name,
+          () => send({action:"play", station}, "playerMessage")));
+        favoriteRows.push(entry);
+      }
+      const option = new Option(name, String(station));
+      option.dataset.url = url;
+      options.push(option);
+    });
+    by("stations").replaceChildren(...rows);
+    by("favoriteList").hidden = !Array.isArray(data.favorites);
+    by("favoriteStations").replaceChildren(...favoriteRows);
+    put("favoriteCount", "(" + favoriteRows.length + ")");
+    by("noFavorites").hidden = favoriteRows.length > 0;
+    by("presetStation").replaceChildren(...options);
+    const match = previous && options.find(o => o.dataset.url === previous.dataset.url && o.text === previous.text);
+    if (match) match.selected = true;
+    else if (names[current]) by("presetStation").value = current;
+    by("noStations").hidden = names.length > 0;
+    put("noStations", t("noStations"));
+    put("stationCount", names.length + " / " + data.station_limit);
+    by("newStation").disabled = names.length >= data.station_limit;
+    by("exportCsv").disabled = !names.length;
+    renderedStations = next;
+  }
+  [...by("stations").children].forEach((row, i) => row.setAttribute("aria-current", String(playing && i === current)));
+}
+function renderPresets(indices) {
+  const slots = (indices ?? []).map(station =>
+    Number.isInteger(station) && names[station] ? names[station] : "");
+  const next = JSON.stringify([slots, names.length > 0, lang]);
+  if (next !== renderedPresets) {
+    const rows = slots.map((name, index) => {
+      const slot = index + 1;
+      const row = document.createElement("li"), number = document.createElement("b");
+      const label = document.createElement("span"), buttons = document.createElement("div");
+      row.className = "preset";
+      number.textContent = slot;
+      label.textContent = name || t("free");
+      buttons.className = "controls";
+      const play = actionButton(t("recall"), t("playPreset", slot), () =>
+        send({action:"preset_play", slot}, "presetMessage"));
+      play.disabled = !name;
+      const save = actionButton(t("save"), t("savePreset", slot), () =>
+        send({action:"preset_save", slot, station:Number(by("presetStation").value)}, "presetMessage", t("saved")));
+      save.disabled = names.length === 0;
+      save.dataset.action = "assign";
+      buttons.append(play, save);
+      if (name) {
+        const clear = actionButton("×", t("clearPreset", slot), () => {
+          if (confirm(t("askClear", slot))) send({action:"preset_save", slot, station:-1}, "presetMessage");
+        });
+        clear.dataset.action = "clear";
+        buttons.append(clear);
+      }
+      row.append(number, label, buttons);
+      return row;
+    });
+    by("presets").replaceChildren(...rows);
+    const entries = slots.flatMap((name, index) => {
+      if (!name) return [];
+      const row = document.createElement("li");
+      row.textContent = (index + 1) + ". " + name;
+      return [row];
+    });
+    by("infoPresetNames").replaceChildren(...entries);
+    renderedPresets = next;
+  }
+  put("infoPresets", indices ? t("used", slots.filter(Boolean).length) : empty);
+}
+function renderScan(scan) {
+  const networks = scan?.networks || [];
+  const next = JSON.stringify([networks, lang]);
+  if (next !== renderedScan) {
+    const previous = by("scanResults").selectedIndex;
+    const choices = networks.map((network, index) =>
+      new Option(network.ssid + (network.secured ? " (" + t("protected") + ")" : ""), String(index)));
+    by("scanResults").replaceChildren(new Option(t("selectNetwork"), ""), ...choices);
+    if (previous > 0 && networks[previous - 1]?.ssid === by("ssid").value)
+      by("scanResults").selectedIndex = previous;
+    renderedScan = next;
+  }
+  by("scanList").hidden = !networks.length;
+  if (scan?.status === "running") message("scanMessage", t("scanning"));
+  if (scan?.status === "complete") message("scanMessage", networks.length ? "" : t("noneFound"));
+  if (scan?.status === "failed") message("scanMessage", t("scanFailed"), true);
+}
+function volumeLabel(db) {
+  const {min,max} = by("volume");
+  return Math.round((db-min)*100/(max-min)) + " %";
+}
+function showVolume(label) {
+  put("volumeValue", label);
+  by("volume").setAttribute("aria-valuetext", label);
+}
+function clockMode() {
+  const ntp = by("clockMode").value === "ntp";
+  by("clockManual").hidden = by("clockInput").disabled = ntp;
+  by("clockNtp").hidden = by("clockNtp").disabled = !ntp;
+  return ntp;
+}
+function renderClock(clock) {
+  by("uhrzeit").hidden = by("clockLink").hidden = !clock;
+  if (!clock) return;
+  put("clockTime", clock.time);
+  put("clockStatus", clock.ntp ? t(clock.synced ? "synced" : "unsynced") : "");
+  if (editingClock || by("clockForm").contains(document.activeElement)) return;
+  by("clockMode").value = clock.ntp ? "ntp" : "manual";
+  by("clockInput").value = clock.time === "--:--" ? "" : clock.time;
+  by("clockServer").value = clock.server;
+  by("clockOffset").value = clock.offset;
+  by("clockDst").checked = clock.dst;
+  clockMode();
+}
+labels.saverDelay = ["Bildschirmschoner in Sekunden", "Screen saver delay in seconds",
+  "Espera del salvapantallas en segundos", "Délai avant la veille en secondes"];
+labels.saverOff = ["0 deaktiviert die automatische Uhransicht.", "Set to 0 to disable the automatic clock view.",
+  "Usa 0 para desactivar la vista de reloj automática.", "0 désactive l’affichage automatique de l’horloge."];
+labels.saverApply = ["Wartezeit übernehmen", "Apply delay", "Guardar espera", "Enregistrer le délai"];
+labels.saverSaved = ["Wartezeit übernommen.", "Delay accepted.", "Espera guardada.", "Délai enregistré."];
+let editingSaver = false;
+function renderSaver(seconds) {
+  by("saverForm").hidden = !Number.isInteger(seconds);
+  if (Number.isInteger(seconds) && !editingSaver) by("saverSeconds").value = seconds;
+}
+labels.alarms = ["Alarme", "Alarms", "Alarmas", "Alarmes"];
+labels.alarmSlot = ["Alarm", "Alarm", "Alarma", "Alarme"];
+labels.alarmEnabled = ["Täglich aktiv", "Daily enabled", "Activa cada día", "Active tous les jours"];
+labels.alarmSave = ["Alarm übernehmen", "Apply alarm", "Aplicar alarma", "Enregistrer l’alarme"];
+labels.alarmSaved = ["Alarm übernommen.", "Alarm accepted.", "Alarma aceptada.", "Alarme enregistrée."];
+labels.alarmChoose = ["Bitte einen Sender wählen.", "Select a station.", "Selecciona una emisora.", "Choisissez une station."];
+let currentAlarm = 1;
+let editingAlarm = false;
+let alarmRevision;
+function renderAlarms(state, force = false) {
+  const alarms = state?.alarms;
+  by("alarme").hidden = by("alarmLink").hidden = !Array.isArray(alarms);
+  if (!Array.isArray(alarms)) return;
+  if (!force && (editingAlarm || by("alarmForm").contains(document.activeElement))) return;
+  const slot = by("alarmSlot");
+  slot.replaceChildren(...alarms.map(alarm => new Option(
+    alarm.slot + " · " + alarm.time + (alarm.enabled ? " ✓" : ""), alarm.slot)));
+  slot.value = String(currentAlarm);
+  const alarm = alarms.find(item => item.slot === currentAlarm);
+  if (!alarm) return;
+  by("alarmStation").replaceChildren(new Option(t("noStation"), -1),
+    ...state.stations.map((station, index) => new Option(station, index)));
+  by("alarmStation").value = String(alarm.station);
+  by("alarmEnabled").checked = alarm.enabled;
+  by("alarmTime").value = alarm.time;
+  by("alarmVolume").value = alarm.volume;
+  by("alarmLight").value = alarm.brightness;
+  alarmRevision = state.station_revision;
+}
+function mqttEditor() {
+  const savedPassword = data?.mqtt?.has_password === true;
+  by("mqttHost").required = by("mqttEnabled").checked;
+  by("mqttClearLabel").hidden = !savedPassword;
+  by("mqttPassword").disabled = by("mqttClear").checked;
+  put("mqttPasswordHelp", savedPassword ? t("mqttKeep") : "");
+}
+function renderMqtt(config) {
+  by("mqtt").hidden = by("mqttLink").hidden = !config;
+  if (!config) return;
+  const keys = {off:"off", waiting:"mqttWaiting", connecting:"connecting", connected:"connected",
+    unreachable:"mqttUnreachable", auth_failed:"mqttAuthFailed"};
+  put("mqttStatus", t(keys[config.status] || "mqttWaiting"));
+  put("mqttTopic", config.topic + "/set");
+  if (!editingMqtt) {
+    by("mqttEnabled").checked = config.enabled;
+    by("mqttHost").value = config.host;
+    by("mqttPort").value = config.port === 1883 ? "" : config.port;
+    by("mqttUser").value = config.username;
+    by("mqttBaseTopic").value = config.base_topic || "";
+    by("mqttDiscovery").checked = config.discovery === true;
+  }
+  mqttEditor();
+}
+function renderClockPreview(state, playerKey, station, volume) {
+  const icons = {stopped:"■", loading:"…", playing:"▶", streamError:"!", audioError:"!"};
+  const icon = icons[playerKey] || "■";
+  put("screenClockTime", state.clock?.time || "--:--");
+  put("screenClockIcon", icon);
+  by("screenClockIcon").setAttribute("aria-label", t(playerKey));
+  put("screenClockStation", icon === "■" ? "" : station || "");
+  put("screenClockVolume", state.player?.muted === true ? "0 %" : volume);
+
+  const alarms = Array.isArray(state.alarms) ? state.alarms.filter(alarm =>
+    alarm?.enabled && Number.isInteger(alarm.station) && alarm.station >= 0 &&
+    alarm.station < state.stations.length && /^\d{1,2}:\d{2}$/.test(alarm.time)) : [];
+  const summary = alarms.map((alarm, index) => {
+    const time = alarm.time.replace(/^0/, "");
+    return index === 0 ? t("alarmSlot") + ":" + alarm.slot + " - " + time : alarm.slot + ":" + time;
+  }).join(" ");
+  by("screenClockAlarms").hidden = !summary;
+  put("screenClockAlarms", summary);
+}
+function apply(state) {
+  if (!state?.network || !Array.isArray(state.stations) || state.station_urls?.length !== state.stations.length)
+    throw new Error(t("unavailable"));
+  translate(state.language);
+  by("language").value = languages[lang];
+  data = state;
+  online = true;
+  const {network, player, capabilities:flags = {}} = state;
+  const wlanStatus = state.wlan_connection;
+  const connected = wlanStatus === "connected" || (network.mode === "wlan" && state.connected_ip);
+  if (joiningNetwork && connected) editingNetwork = false;
+  if (connected || ["failed", "storage_failed"].includes(wlanStatus)) joiningNetwork = false;
+  names = state.stations;
+  const current = player?.station;
+  const playerKeys = {"Gestoppt":"stopped", "Lädt":"loading", "Wiedergabe":"playing",
+    "Streamfehler":"streamError", "Audiofehler":"audioError"};
+  const playerKey = playerKeys[player?.status] || "noPlayback";
+  const status = t(playerKey);
+  const name = Number.isInteger(current) ? names[current] : "";
+  const isPlaying = !!name && (player.status === "Lädt" || player.status === "Wiedergabe");
+  const volume = Number.isInteger(player?.volume) ? volumeLabel(player.volume) : empty;
+  const muted = player?.muted === true;
+  renderStations(current, isPlaying, flags.playback === true);
+  renderPresets(state.presets);
+  renderScan(state.scan);
+  renderClock(state.clock);
+  renderSaver(state.saver_seconds);
+  renderAlarms(state);
+  renderMqtt(state.mqtt);
+  put("playing", name || t("noStation"));
+  put("playbackStatus", status);
+  by("mute").setAttribute("aria-pressed", String(muted));
+  if (document.activeElement !== by("volume") && Number.isInteger(player?.volume)) by("volume").value = player.volume;
+  showVolume(document.activeElement === by("volume") ? volumeLabel(by("volume").value) : volume);
+  by("brightnessSteps").hidden = flags.brightness_discrete !== true;
+  by("brightnessSlider").hidden = flags.brightness_discrete === true;
+  for (const button of brightnessButtons)
+    button.setAttribute("aria-pressed", String(state.brightness === Number(button.dataset.brightness)));
+  if (document.activeElement !== by("brightness") && Number.isInteger(state.brightness)) by("brightness").value = state.brightness;
+  put("brightnessValue", Number.isInteger(state.brightness) ? by("brightness").value + " %" : empty);
+  by("displayPreview").hidden = !Array.isArray(state.screen);
+  if (Array.isArray(state.screen)) {
+    const lines = [...state.screen];
+    if (/^[#-]{15}/.test(lines[4])) lines[3] = lines[3].replace(/-\d+ dB/, volume);
+    put("screen", lines.join("\n"));
+    by("screen").hidden = state.clock_view === true;
+    by("screenClock").hidden = state.clock_view !== true;
+    if (state.clock_view === true) renderClockPreview(state, playerKey, name, volume);
+  }
+  if (!editingNetwork && !joiningNetwork) {
+    by("mode").value = flags.network === true ? network.mode : "profile";
+    by("addressing").value = network.dhcp ? "dhcp" : "static";
+    for (const id of ["ssid", ...addresses]) by(id).value = network[id] || "";
+  }
+  const mode = network.mode === "wlan" ? t("wifi") : "LAN";
+  const networkKeys = {"Getrennt":"disconnected", "Verbindet":"connecting",
+    "Verbunden":"connected", "Netzwerkfehler":"networkError"};
+  const connection = mode + " · " + t(networkKeys[state.network_status] || "disconnected");
+  const wpaStatus = {
+    connecting: t("joining"),
+    dhcp: t("waitIp"),
+    failed: t("joinFailed"),
+    storage_failed: t("storageFailed"),
+    connected: state.connected_ip ? t("joined") + " · " + state.connected_ip : ""
+  };
+  message("wlanProgress", wpaStatus[wlanStatus] || "", wlanStatus === "failed" || wlanStatus === "storage_failed");
+  put("status", [connection, state.connected_ip].filter(Boolean).join(" · "));
+  put("firmware", state.firmware || empty);
+  put("aboutAuthor", state.about?.author || "DM1OK");
+  put("aboutBuild", state.about?.build?.replace("T", " ") || t("devBuild"));
+  by("settingsLifetime").hidden = !!apiRoot;
+  put("settingsLifetime", flags.durable_settings
+    ? t("durable")
+    : t("temporary"));
+  put("infoNetwork", connection);
+  put("infoDhcp", network.dhcp ? t("on") : t("off"));
+  put("infoIp", state.connected_ip || empty);
+  put("infoPlayer", [status, name].filter(Boolean).join(" · "));
+  put("infoVolume", muted ? volume + " · " + t("muted") : volume);
+  controls();
+}
+async function reload(afterWrite = false) {
+  if ((busy || fetching) && !afterWrite) return;
+  ++fetching;
+  const attempt = ++loading;
+  try {
+    const state = await api("/api/state");
+    if (attempt === loading) apply(state);
+  } catch {
+    if (attempt !== loading) return;
+    online = false;
+    controls();
+    put("status", t("offline"));
+    if (!data) {
+      put("networkAvailable", t("unavailable"));
+      put("playbackStatus", t("unavailable"));
+      put("noStations", t("noList"));
+    }
+  } finally { --fetching; }
+}
+async function send(payload, destination, success = "") {
+  if (!online || busy) return false;
+  busy = true;
+  ++loading;
+  controls();
+  message(destination, "");
+  let done = false;
+  if (payload.action.startsWith("station_") || "station" in payload)
+    payload.revision = data.station_revision;
+  try {
+    await api("/api/control", payload);
+    done = true;
+    message(destination, success);
+  } catch (error) {
+    message(destination, error.rejected ? t("rejected") : t("noResponse"), true);
+  } finally {
+    // Keep station controls locked until their indices reflect the accepted action.
+    await reload(true);
+    if (!done && payload.revision && payload.revision !== data.station_revision)
+      message(destination, t("changed"), true);
+    busy = false;
+    controls();
+  }
+  return done;
+}
+function ipv4(value) {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(value) && value.split(".").every(part => Number(part) <= 255);
+}
+function validHost(value) {
+  return value.length <= 63 && (/^[\d.]+$/.test(value) ? ipv4(value) :
+    value.split(".").every(part => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i.test(part)));
+}
+for (let offset=-720; offset<=840; offset+=15) {
+  const n = Math.abs(offset);
+  const hh = String(Math.floor(n/60)).padStart(2,"0");
+  const mm = String(n%60).padStart(2,"0");
+  by("clockOffset").add(new Option("UTC" + (offset<0 ? "−" : "+") + hh + ":" + mm, offset));
+}
+function clockEdited() {
+  editingClock = true;
+  clockMode();
+  message("clockMessage", "");
+}
+by("saverForm").addEventListener("input", () => {
+  editingSaver = true;
+  message("saverMessage", "");
+});
+by("saverForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("saverFields").disabled) return;
+  const seconds = Number(by("saverSeconds").value);
+  if (await send({action:"saver", seconds}, "saverMessage", t("saverSaved"))) {
+    editingSaver = false;
+    renderSaver(data.saver_seconds);
+  }
+});
+by("clockForm").addEventListener("input", clockEdited);
+by("clockForm").addEventListener("change", clockEdited);
+by("clockForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("clockFields").disabled) return;
+  const ntp = clockMode();
+  const config = {action:"clock", ntp, time:ntp ? "--:--" : by("clockInput").value};
+  if (ntp) {
+    const host = by("clockServer").value.trim().replace(/^ntp:\/\//i,"").replace(/(:123)?\/?$/,"");
+    if (!validHost(host)) {
+      message("clockMessage", t("badServer"), true);
+      by("clockServer").focus();
+      return;
+    }
+    config.server = host;
+    config.offset = Number(by("clockOffset").value);
+    config.dst = by("clockDst").checked;
+  } else {
+    const {server, offset, dst} = data.clock;
+    Object.assign(config, {server, offset, dst});
+  }
+  if (await send(config, "clockMessage", t("clockSaved"))) {
+    editingClock = false;
+    if (online) renderClock(data.clock);
+  }
+});
+function mqttEdited() {
+  editingMqtt = true;
+  mqttEditor();
+  message("mqttMessage", "");
+}
+by("alarmSlot").addEventListener("change", event => {
+  currentAlarm = Number(event.target.value);
+  editingAlarm = false;
+  renderAlarms(data, true);
+  message("alarmMessage", "");
+});
+by("alarmForm").addEventListener("input", event => {
+  if (event.target === by("alarmSlot")) return;
+  editingAlarm = true;
+  message("alarmMessage", "");
+});
+by("alarmForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("alarmFields").disabled) return;
+  const enabled = by("alarmEnabled").checked;
+  const station = Number(by("alarmStation").value);
+  if (enabled && station < 0) {
+    message("alarmMessage", t("alarmChoose"), true);
+    return;
+  }
+  const config = {action:"alarm", slot:currentAlarm, time:by("alarmTime").value, station,
+    alarm_enabled:enabled, volume:Number(by("alarmVolume").value), brightness:Number(by("alarmLight").value),
+    revision:alarmRevision};
+  if (await send(config, "alarmMessage", t("alarmSaved"))) {
+    editingAlarm = false;
+    renderAlarms(data, true);
+  }
+});
+by("mqttForm").addEventListener("input", mqttEdited);
+by("mqttForm").addEventListener("change", mqttEdited);
+by("mqttForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("mqttFields").disabled) return;
+  const enabled = by("mqttEnabled").checked;
+  const host = by("mqttHost").value.trim();
+  const port = Number(by("mqttPort").value || 1883);
+  const username = by("mqttUser").value;
+  const baseTopic = by("mqttBaseTopic").value.trim();
+  const discovery = by("mqttDiscovery").checked;
+  const clear = by("mqttClear").checked;
+  const password = clear ? "" : by("mqttPassword").value;
+  if ((enabled || host) && !validHost(host)) {
+    message("mqttMessage", t("badServer"), true);
+    by("mqttHost").focus();
+    return;
+  }
+  if (!/^[\x20-\x7e]*$/.test(username) || !/^[\x20-\x7e]*$/.test(password) || (password && !username)) {
+    message("mqttMessage", t("mqttBadCredentials"), true);
+    return;
+  }
+  if (baseTopic && !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(baseTopic)) {
+    message("mqttMessage", t("mqttBadTopic"), true);
+    by("mqttBaseTopic").focus();
+    return;
+  }
+  const config = {action:"mqtt", enabled, host, port, username, base_topic:baseTopic, discovery};
+  if (password || clear) config.password = password;
+  const previous = data.mqtt;
+  if (previous.has_password && !clear && !password &&
+      (host !== previous.host || port !== previous.port || username !== previous.username)) {
+    message("mqttMessage", t("mqttReenter"), true);
+    by("mqttPassword").focus();
+    return;
+  }
+  if (await send(config, "mqttMessage", t("mqttSaved"))) {
+    editingMqtt = false;
+    by("mqttPassword").value = "";
+    by("mqttClear").checked = false;
+    if (online) renderMqtt(data.mqtt);
+  }
+});
+form.addEventListener("input", () => { editingNetwork = true; visibility(); });
+form.addEventListener("change", () => { editingNetwork = true; visibility(); });
+by("showPsk").addEventListener("click", () => setKeyVisibility(by("psk").type === "password"));
+by("ssid").addEventListener("change", () => setKeyVisibility(false));
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("networkFields").disabled) return;
+  const stage = by("mode").value === "profile";
+  const mode = stage ? "wlan" : by("mode").value;
+  const dhcp = stage || by("addressing").value === "dhcp";
+  const config = {mode, dhcp};
+  if (stage) config.stage = true;
+  for (const id of dhcp ? [] : addresses) {
+    const value = by(id).value.trim();
+    if ((value || id === "ip" || id === "mask") && !ipv4(value)) {
+      message("networkMessage", t("badIp"), true);
+      by(id).focus();
+      return;
+    }
+    config[id] = value;
+  }
+  if (mode === "wlan") {
+    config.ssid = by("ssid").value;
+    if (!/^[\x20-\x7e]{1,32}$/.test(config.ssid)) {
+      message("networkMessage", t("badSsid"), true);
+      by("ssid").focus();
+      return;
+    }
+    if (by("clearPsk").checked) config.psk = "";
+    else if (by("psk").value !== "") config.psk = by("psk").value;
+    if (config.psk && !(/^[\x20-\x7e]{8,63}$/.test(config.psk) || /^[0-9a-f]{64}$/i.test(config.psk))) {
+      message("networkMessage", t("keyFormat"), true);
+      by("psk").focus();
+      return;
+    }
+    if (data?.capabilities?.wlan_seed && !stage) {
+      if (!stage && !config.psk && !(data.network.has_key && config.ssid === data.network.ssid)) {
+        message("networkMessage", t("enterKey"), true);
+        by("psk").focus();
+        return;
+      }
+      try {
+        const random = new Uint8Array(32);
+        globalThis.crypto.getRandomValues(random);
+        config.seed = Array.from(random, value => value.toString(16).padStart(2, "0")).join("");
+        random.fill(0);
+      } catch {
+        message("networkMessage", t("noRandom"), true);
+        return;
+      }
+    }
+  }
+  setKeyVisibility(false);
+  busy = true;
+  ++loading;
+  controls();
+  message("networkMessage", t("savingNetwork"));
+  try {
+    await api("/api/network", config);
+    by("psk").value = "";
+    by("clearPsk").checked = false;
+    joiningNetwork = !stage && mode === "wlan" && data?.capabilities?.wlan_seed === true;
+    editingNetwork = joiningNetwork;
+    message("networkMessage", stage ? t("profileSaved") :
+      mode === "wlan" && data?.capabilities?.wlan_seed ?
+      t("joiningSaved") : t("networkSaved"));
+  } catch (error) {
+    const explanation = error.status === 403 ? t("openIp") :
+      error.status === 409 ? t("networkBusy") :
+      error.rejected ? t("checkNetwork") :
+      t("checkDisplay");
+    message("networkMessage", explanation, true);
+  } finally { busy = false; }
+  controls();
+  await reload();
+});
+let editIndex = -1;
+let listAtOpen = "";
+function validStation(name, url) {
+  if (!name.trim() || !/^[ -~]{1,32}$/.test(name) || !/^[!-~]{1,191}$/.test(url)) return false;
+  const match = /^http:\/\/[a-zA-Z0-9.-]+(?::(\d+))?(?:[/?#].*)?$/.exec(url);
+  return match && (!match[1] || (Number(match[1]) > 0 && Number(match[1]) <= 65535));
+}
+function editStation(index) {
+  editIndex = index;
+  listAtOpen = JSON.stringify(stationPairs());
+  put("editTitle", t(index < 0 ? "add" : "edit"));
+  by("stationDelete").hidden = index < 0;
+  by("stationName").value = names[index] || "";
+  by("stationUrl").value = data.station_urls[index] || "";
+  message("editMessage", "");
+  by("stationEditor").showModal();
+}
+async function commitList(payload, dialog, destination, status) {
+  if (JSON.stringify(stationPairs()) !== listAtOpen) {
+    message(destination, t("stale"), true);
+    return;
+  }
+  if (await send(payload, destination)) {
+    by(dialog).close();
+    message("stationMessage", t(status));
+  }
+}
+by("newStation").addEventListener("click", () => editStation(-1));
+by("stationCancel").addEventListener("click", () => by("stationEditor").close());
+by("stationDelete").addEventListener("click", () => {
+  if (editIndex >= 0 && confirm(t("confirmDelete", names[editIndex]))) {
+    commitList({action:"station_delete", station:editIndex}, "stationEditor", "editMessage", "deleted");
+  }
+});
+by("addStation").addEventListener("submit", event => {
+  event.preventDefault();
+  const name = by("stationName").value.trim(), url = by("stationUrl").value.trim();
+  if (!validStation(name, url)) {
+    message("editMessage", t("badStation"), true);
+    return;
+  }
+  const action = editIndex < 0 ? {action:"station_add"} : {action:"station_edit", station:editIndex};
+  commitList({...action, name, url}, "stationEditor", "editMessage", "saved");
+});
+
+function download(name, mime, content) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([content], {type:mime}));
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+// Quoting alone does not prevent spreadsheet formulas. Double the escape itself, too.
+const needsEscape = value => /^'|^\s*[=+\-@]/.test(value);
+function csvCell(value) {
+  if (needsEscape(value)) value = "'" + value;
+  return '"' + value.replaceAll('"', '""') + '"';
+}
+by("exportCsv").addEventListener("click", () => {
+  const rows = stationPairs().map(pair => pair.map(csvCell).join(";"));
+  download("openNoxon-stations.csv", "text/csv;charset=utf-8", "\ufeffname;url\r\n" + rows.join("\r\n") + "\r\n");
+});
+function parseCsv(text, limit) {
+  // Names and URLs on the radio are single-line ASCII. Reject multiline cells.
+  const rows = [];
+  let separator;
+  for (const line of text.replace(/^\ufeff/, "").split(/\r\n?|\n/)) {
+    if (!line.trim()) continue;
+    const fields = [];
+    let i = 0;
+    while (true) {
+      let cell = "";
+      if (line[i] === '"') {
+        i++;
+        while (true) {
+          if (i === line.length) throw new Error(t("badCsv"));
+          if (line[i++] !== '"') cell += line[i-1];
+          else if (line[i] === '"') { cell += '"'; i++; }
+          else break;
+        }
+      } else {
+        const start = i;
+        while (i < line.length && (separator ? line[i] !== separator : !";,".includes(line[i]))) {
+          if (line[i++] === '"') throw new Error(t("badCsv"));
+        }
+        cell = line.slice(start, i).trim();
+      }
+      if (cell[0] === "'" && needsEscape(cell.slice(1))) cell = cell.slice(1);
+      fields.push(cell);
+      if (i === line.length) break;
+      if (!separator && ";,".includes(line[i])) separator = line[i];
+      if (fields.length !== 1 || line[i++] !== separator) throw new Error(t("badCsv"));
+    }
+    if (fields.length !== 2) throw new Error(t("badCsv"));
+    rows.push(fields);
+  }
+  if (rows.length && /^(name|nom|nombre)$/i.test(rows[0][0]) && /^url$/i.test(rows[0][1])) rows.shift();
+  if (!rows.length) throw new Error(t("badCsv"));
+  if (rows.length > limit) throw new Error(t("overLimit", limit));
+  rows.forEach(([name, url], index) => {
+    if (!validStation(name, url)) throw new Error(t("badRow", index + 1) + " " + t("badStation"));
+  });
+  return rows;
+}
+let csvRows = [];
+by("importCsv").addEventListener("click", () => by("csvFile").click());
+by("csvFile").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  message("stationMessage", "");
+  let text;
+  try {
+    if (file.size > 65536) throw new Error();
+    text = new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer());
+  } catch {
+    message("stationMessage", t("badCsv"), true);
+    return;
+  }
+  try {
+    csvRows = parseCsv(text, data.station_limit);
+  } catch (error) {
+    message("stationMessage", error.message, true);
+    return;
+  }
+  listAtOpen = JSON.stringify(stationPairs());
+  by("csvRows").replaceChildren(...csvRows.map(([name, url]) => {
+    const row = document.createElement("li"), sub = document.createElement("small");
+    row.textContent = name;
+    sub.textContent = url;
+    row.append(sub);
+    return row;
+  }));
+  message("csvMessage", "");
+  by("csvPreview").showModal();
+});
+by("csvCancel").addEventListener("click", () => by("csvPreview").close());
+by("csvConfirm").addEventListener("click", () =>
+  commitList({action:"station_import", stations:csvRows}, "csvPreview", "csvMessage", "imported"));
+by("exportSettings").addEventListener("click", () => {
+  // Explicit public fields only. Never copy input values, security material or live diagnostics.
+  const profile = ({mode, dhcp, ssid, ip, mask, gateway, dns} = {}) => ({mode, dhcp, ssid, ip, mask, gateway, dns});
+  const settings = {
+    format:"openNoxon-settings-v1", firmware:data.firmware, language:data.language,
+    network:profile(data.network), lan_profile:profile(data.lan_profile),
+    volume:data.player.volume, muted:data.player.muted, brightness:data.brightness,
+    stations:stationPairs().map(([name,url]) => ({name,url})), presets:data.presets
+  };
+  if (data.clock) {
+    const {ntp, server, offset, dst, time} = data.clock;
+    settings.clock = {ntp, server, offset, dst};
+    if (!ntp) settings.clock.time = time;
+  }
+  if (Array.isArray(data.favorites)) settings.favorites = data.favorites;
+  if (Array.isArray(data.alarms)) settings.alarms = data.alarms;
+  if (Number.isInteger(data.saver_seconds)) settings.saver_seconds = data.saver_seconds;
+  if (data.mqtt) {
+    const {enabled, host, port, username, base_topic, discovery} = data.mqtt;
+    settings.mqtt = {enabled, host, port, username, base_topic, discovery};
+  }
+  download("openNoxon-settings.json", "application/json", JSON.stringify(settings, null, 2) + "\n");
+});
+by("language").addEventListener("change", async event => {
+  const value = languages.indexOf(event.target.value);
+  if (!await send({action:"language", value}, "languageMessage")) by("language").value = languages[lang];
+});
+by("stop").addEventListener("click", () => send({action:"stop"}, "playerMessage"));
+for (const button of by("remoteFields").querySelectorAll("[data-key]")) {
+  const value = Number(button.dataset.key);
+  let timer, held = false;
+  const clearHold = () => clearTimeout(timer);
+  if (value >= 22 && value <= 26) {
+    button.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      held = false;
+      button.setPointerCapture(event.pointerId);
+      timer = setTimeout(() => {
+        held = true;
+        send({action:"key_hold", value}, "remoteStatus");
+      }, 800);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      button.addEventListener(type, clearHold);
+    button.addEventListener("contextmenu", event => event.preventDefault());
+  }
+  button.addEventListener("click", event => {
+    if (!held || event.detail === 0) send({action:"key", value}, "remoteStatus");
+    held = false;
+  });
+}
+by("scanStart").addEventListener("click", () => send({action:"scan"}, "scanMessage"));
+by("scanResults").addEventListener("change", event => {
+  const value = event.target.value;
+  const network = value === "" ? null : data?.scan?.networks[Number(value)];
+  if (!network) return;
+  if (network.ssid !== by("ssid").value) {
+    by("psk").value = "";
+    by("clearPsk").checked = false;
+    setKeyVisibility(false);
+  }
+  by("ssid").value = network.ssid;
+  editingNetwork = true;
+  visibility();
+});
+by("mute").addEventListener("click", () => send({action:"mute", value:data?.player?.muted ? 0 : 1}, "playerMessage"));
+by("volume").addEventListener("input", event => showVolume(volumeLabel(event.target.value)));
+by("volume").addEventListener("change", event => send({action:"volume", value:Number(event.target.value)}, "playerMessage"));
+by("brightness").addEventListener("input", event => put("brightnessValue", event.target.value + " %"));
+by("brightness").addEventListener("change", event => send({action:"brightness", value:Number(event.target.value)}, "brightnessMessage"));
+for (const button of brightnessButtons) button.addEventListener("click", () =>
+  send({action:"brightness", value:Number(button.dataset.brightness)}, "brightnessMessage"));
+by("refresh").addEventListener("click", () => reload());
+translate("de");
+// Refresh promptly during a pending connection, then return to the idle interval.
+setInterval(() => {
+  if (!document.hidden && (joiningNetwork || data?.scan?.status === "running" ||
+      data?.player?.status === "Lädt" || data?.network_status === "Verbindet" ||
+      data?.mqtt?.status === "connecting")) reload();
+}, 1000);
+setInterval(() => { if (!document.hidden) reload(); }, 12000);
+reload();
+</script>
+</body>
+</html>

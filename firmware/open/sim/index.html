@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="control-token" content="{{LOCAL_TOKEN}}">
+  <title>openNoxon · Werkbank</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/interface.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">NOXON 90elf</p>
+      <h1>openNoxon</h1>
+      <p>Lokaler Simulator für Bedienung, Netzwerk und Wiederherstellung</p>
+    </header>
+    <p id="message" aria-live="polite"></p>
+    <div class="workspace">
+      <section class="radio" aria-label="Radio">
+        <canvas id="lcd-frame" width="128" height="64" hidden aria-hidden="true"
+                data-logo="{{LCD_LOGO}}"></canvas>
+        <pre id="lcd" aria-label="Geräteanzeige"></pre>
+        <dl class="indicators">
+          <div><dt>Wiedergabe</dt><dd id="player"></dd></div>
+          <div><dt>Pegel</dt><dd id="volume"></dd></div>
+          <div><dt>Netzwerk</dt><dd id="link-state"></dd></div>
+        </dl>
+        <a id="lcd-toggle" href="/werkstatt?view=lcd">Grafikvorschau · 128 × 64</a>
+        <div class="keys navigation" aria-label="Navigation">
+          <button type="button" class="home" data-key="home">Menü</button>
+          <button type="button" class="up" data-key="up" aria-label="Hoch">↑</button>
+          <button type="button" class="back" data-key="back">Zurück</button>
+          <button type="button" class="left" data-key="left" aria-label="Links">←</button>
+          <button type="button" class="ok" data-key="ok">OK</button>
+          <button type="button" class="right" data-key="right" aria-label="Rechts">→</button>
+          <button type="button" class="down" data-key="down" aria-label="Runter">↓</button>
+        </div>
+        <div class="keys transport" aria-label="Wiedergabesteuerung">
+          <button type="button" data-key="previous" aria-label="Rückwärts">⏮</button>
+          <button type="button" data-key="play">Play</button>
+          <button type="button" data-key="stop">Stop</button>
+          <button type="button" data-key="next" aria-label="Vorwärts">⏭</button>
+        </div>
+        <div class="keys" id="volume-keys" aria-label="Lautstärke">
+          <button type="button" data-key="quieter" aria-label="Leiser">−</button>
+          <button type="button" data-key="mute">Stumm</button>
+          <button type="button" data-key="louder" aria-label="Lauter">+</button>
+        </div>
+        <div class="keys presets" aria-label="Speichertasten">
+          <button type="button" data-key="preset-save">Speichern</button>
+          <button type="button" data-key="preset-1">1</button>
+          <button type="button" data-key="preset-2">2</button>
+          <button type="button" data-key="preset-3">3</button>
+          <button type="button" data-key="preset-4">4</button>
+          <button type="button" data-key="preset-5">5</button>
+        </div>
+        <div id="remote" hidden>
+          <div class="keys keypad" role="group" aria-label="Fernbedienung">
+            <button type="button" data-key="1">1 <small></small></button>
+            <button type="button" data-key="2">2 <small></small></button>
+            <button type="button" data-key="3">3 <small></small></button>
+            <button type="button" data-key="4">4 <small></small></button>
+            <button type="button" data-key="5">5 <small></small></button>
+            <button type="button" data-key="6">6 <small></small></button>
+            <button type="button" data-key="7">7 <small></small></button>
+            <button type="button" data-key="8">8 <small></small></button>
+            <button type="button" data-key="9">9 <small></small></button>
+            <button type="button" data-key="previous" aria-label="Zeichen löschen">⏮ <small>Löschen</small></button>
+            <button type="button" data-key="0">0 <small></small></button>
+            <button type="button" data-key="louder">+ <small>abc/ABC</small></button>
+          </div>
+          <p>Drücke die Ziffer am Bildschirm oder auf der Tastatur mehrmals. Für das nächste Zeichen auf derselben Taste warte eine Sekunde oder drücke →. Mit ⏮ löschst du ein Zeichen.</p>
+        </div>
+      </section>
+      <div class="tools">
+        <section id="netzwerk">
+          <h2>Einstellungen</h2>
+          <form id="network">
+            <label>Verbindung
+              <select name="mode">
+                <option value="lan">LAN</option>
+                <option value="wlan">WiFi</option>
+              </select>
+            </label>
+            <label class="checkbox"><input type="checkbox" name="dhcp"> IP automatisch per DHCP</label>
+            <div class="form-grid" id="wireless-fields" hidden>
+              <label>Netzname <input name="ssid" autocomplete="off" maxlength="32"></label>
+              <label>Testschlüssel <input name="psk" type="password" maxlength="64" autocomplete="new-password"></label>
+            </div>
+            <div class="form-grid" id="address-fields" hidden>
+              <label>IPv4-Adresse <input name="ip" placeholder="192.0.2.42" maxlength="15"></label>
+              <label>Netzmaske <input name="mask" placeholder="255.255.255.0" maxlength="15"></label>
+              <label>Gateway <input name="gateway" maxlength="15"></label>
+              <label>DNS <input name="dns" maxlength="15"></label>
+            </div>
+            <button type="submit">Netzwerk übernehmen</button>
+          </form>
+          <label class="brightness" for="brightness">Displayhelligkeit <output id="brightness-value"></output></label>
+          <input type="range" id="brightness" min="0" max="100">
+        </section>
+        <section id="wiederherstellung">
+          <h2 id="recovery-title" tabindex="-1">Firmware &amp; Wiederherstellung</h2>
+          <p>Hier kannst du ein Update oder die Rückkehr zur 6921 am Flash-Modell ausprobieren. Am Radio übernimmt der Bootloader die Wiederherstellung über Ethernet.</p>
+          <p id="flash-state"></p>
+          <form id="firmware">
+            <label>Firmwaredatei <input name="image" type="file" accept=".BCD,.bcd,.zip" required></label>
+            <button type="submit">Datei prüfen</button>
+          </form>
+          <button type="button" class="model-package" id="stage-model">openNoxon-Update im Modell wählen</button>
+          <div id="confirm" hidden>
+            <pre id="package-info"></pre>
+            <label class="checkbox"><input type="checkbox" id="interrupt"> Stromunterbrechung simulieren</label>
+            <button type="button" id="apply">Im Modell installieren</button>
+          </div>
+        </section>
+        <details>
+          <summary>Testbedingungen</summary>
+          <p>Im Tastentest simuliert Umschalt&nbsp;+ Klick das Halten. Alt&nbsp;+ Klick meldet das Loslassen.</p>
+          <div class="conditions">
+            <label class="checkbox"><input type="checkbox" data-link="lan" checked> LAN verbunden</label>
+            <label class="checkbox"><input type="checkbox" data-link="wlan" checked> WiFi erreichbar</label>
+            <label class="checkbox"><input type="checkbox" data-link="stream" checked> Streamserver erreichbar</label>
+            <button type="button" id="restart">Radio neu starten</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
