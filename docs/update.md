@@ -1,29 +1,27 @@
 # Von der TerraTec-Firmware zu openNoxon
 
-Diese Anleitung gilt für das **TerraTec NOXON 90elf V1.4** mit Hardware-ID **13063.2** und Bootloader **2.6856**. Du brauchst einen Computer im Heimnetz, ein LAN-Kabel für das Radio und Python **3.10 oder neuer**. [Python herunterladen](https://www.python.org/downloads/)
+Diese Anleitung gilt für das **TerraTec NOXON 90elf V1.4** mit Hardware-ID **13063.2** und Bootloader **2.6856**. Du brauchst einen Computer im Heimnetz und ein LAN-Kabel für das Radio.
 
 Notiere vor dem Wechsel deine Sender und Netzwerkeinstellungen. Wenn auf dem Radio bereits openNoxon läuft, stoppe die Wiedergabe, warte kurz und [exportiere deine Einstellungen und Sender](#vor-einem-update-von-opennoxon).
 
 ## 1. Zwei Dateien herunterladen
 
-1. [openNoxon-Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-install.zip). Entpacke die Datei und öffne den Ordner `openNoxon-v0.1.1-portable.1-install`.
-2. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip). Lege die ZIP-Datei **ungeöffnet** in diesen Ordner. Dort solltest du jetzt `openNoxon.bin`, den Unterordner `tools` und `TerraTec_NOXON_90elf_Firmware_6921.zip` sehen.
+1. Lade das passende openNoxon-Paket herunter und entpacke es vollständig.
+   - **Windows 10 oder 11** · Im Explorer mit der rechten Maustaste auf die ZIP-Datei klicken und **Alle extrahieren** wählen. Dann den Ordner mit **BCD erstellen** öffnen. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-windows.zip)
+   - **macOS oder Linux** · Das ZIP entpacken und den Ordner `openNoxon-v0.1.1-portable.1-install` öffnen. [Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-install.zip)
+2. Lade die Datei `TerraTec_NOXON_90elf_Firmware_6921.zip` herunter. Lege sie **als ZIP-Datei** in den entpackten openNoxon-Ordner. Dort liegt auch `openNoxon.bin`. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
 
 ## 2. Die Datei für das Radio erstellen
 
-**Windows** · Öffne den Ordner im Explorer. Klicke oben auf die Adressleiste mit dem Ordnerpfad, tippe `cmd` und drücke die Eingabetaste. Kopiere diese Zeile in das schwarze Fenster und drücke erneut die Eingabetaste.
+**Windows** · Doppelklicke im entpackten Ordner auf **BCD erstellen** (`BCD erstellen.cmd`). Warte, bis im Fenster **Fertig** steht. Alles Nötige ist im Windows-Paket enthalten. Du kannst direkt mit Schritt 3 weitermachen.
 
-```bat
-py -3 tools\prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
-```
-
-**macOS und Linux** · Öffne das Terminal. Tippe `cd` gefolgt von einem Leerzeichen. Ziehe den entpackten openNoxon-Ordner aus der Dateiverwaltung ins Terminal und drücke die Eingabetaste. Unter Linux kannst du den Ordner auch mit **Im Terminal öffnen** öffnen, sofern deine Dateiverwaltung das anbietet. Füge dann diese Zeile ein und drücke die Eingabetaste.
+**macOS und Linux** · Für diesen Weg brauchst du Python **3.10 oder neuer**. Öffne das Terminal. Tippe `cd` mit einem Leerzeichen dahinter, ziehe den entpackten openNoxon-Ordner aus der Dateiverwaltung ins Terminal und drücke die Eingabetaste. Unter Linux kannst du den Ordner auch mit **Im Terminal öffnen** öffnen. Füge dann die folgende Zeile ein und drücke die Eingabetaste. [Python herunterladen](https://www.python.org/downloads/)
 
 ```sh
 python3 tools/prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
 ```
 
-**Ergebnis** · Im selben Ordner liegt jetzt **`openNoxon-90elf-v1.4.bcd`**. Das Skript prüft beide Pakete beim Erstellen. Wenn eine Fehlermeldung erscheint, prüfe zuerst, ob du das Terminal im richtigen Ordner geöffnet hast, der Name der TerraTec-ZIP genau stimmt und Python installiert ist. Falls du die BCD erneut erstellen willst, verschiebe die vorhandene BCD vorher aus dem Ordner.
+**Ergebnis** · Im selben Ordner liegt jetzt **`openNoxon-90elf-v1.4.bcd`**. Falls das Originalpaket fehlt, prüfe den Ordner und den genauen Namen der TerraTec-ZIP. Falls du die BCD erneut erstellen willst, verschiebe die vorhandene BCD vorher aus dem Ordner.
 
 ## 3. Die Update-Seite des Radios öffnen
 

@@ -4,7 +4,9 @@ Vorschau für das TerraTec **NOXON 90elf V1.4** mit Bootloader **2.6856**.
 
 ## Installation
 
-Die Anleitung zeigt den Wechsel von der TerraTec-Firmware mit direkten Downloads, einem Kopierbefehl und den Schritten am Radio. [Schritt für Schritt von TerraTec zu openNoxon](update.md)
+Unter Windows 10 und 11 erstellt **BCD erstellen** die Installationsdatei per Doppelklick. Die benötigte Laufzeit ist im Windows-Paket enthalten. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-windows.zip)
+
+Die Anleitung enthält die Downloads und die Schritte am Radio sowie den Terminalbefehl für macOS und Linux. [Schritt für Schritt von TerraTec zu openNoxon](update.md)
 
 Der separate Quellcode-Download enthält die zur veröffentlichten Anwendung gehörenden Quellen und Buildskripte. [Lizenzen](lizenzen.md)
 

@@ -1,0 +1,22 @@
+openNoxon für das TerraTec NOXON 90elf V1.4
+
+1. Entpacke das openNoxon-Windows-ZIP vollständig. Im Explorer kannst du
+   dazu mit der rechten Maustaste auf die ZIP-Datei klicken und
+   „Alle extrahieren“ wählen.
+
+2. Lade das TerraTec-Originalpaket 6921 herunter und lege die ZIP-Datei
+   zu „BCD erstellen“ in den entpackten openNoxon-Ordner.
+   https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip
+
+3. Starte „BCD erstellen“ per Doppelklick. Danach liegt die Datei
+   openNoxon-90elf-v1.4.bcd im selben Ordner.
+
+Die nächsten Schritte am Radio stehen in der Installationsanleitung.
+https://github.com/g3orgs/openNoxon/blob/main/docs/update.md
+
+Das Windows-Paket enthält CPython 3.14.11 (32 Bit) von python.org.
+Die Lizenz und Hinweise zu den Bibliotheken stehen in runtime/LICENSE.txt.
+https://www.python.org/downloads/release/python-31411/
+
+Firmware-Quellen und Lizenzen
+https://github.com/g3orgs/openNoxon/releases/tag/v0.1.1-portable.1

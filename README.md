@@ -25,7 +25,7 @@ Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift a
 
 ## Installation
 
-Die Anleitung führt von den beiden Downloads über die Vorbereitung der Installationsdatei bis zum ersten Start auf dem Radio. [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
+Unter Windows lässt sich die Installationsdatei per Doppelklick erstellen. Die Anleitung führt von den Downloads bis zum ersten Start auf dem Radio. [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
 
 ## Simulator
 

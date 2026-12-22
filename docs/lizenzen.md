@@ -13,3 +13,7 @@ Der eigene openNoxon-Code steht unter der **GNU General Public License, Version 
 | GCC ARM-EABI-Laufzeit (`libgcc`) | GPL mit GCC Runtime Library Exception für die Laufzeitbibliothek. [GPL-3.0](../licenses/GPL-3.0.txt) · [Runtime Library Exception](../licenses/GCC-COPYING.RUNTIME.txt) · [GCC-Quellen](https://gcc.gnu.org/releases.html) |
 
 Die Quellen und Buildskripte zur jeweiligen veröffentlichten BCD werden unter dem zugehörigen Release bereitgestellt. Die TerraTec-Original-Firmware und die auf dem Gerät vorhandenen Herstellerdaten gehören zum jeweiligen Herstellerpaket. [Releases](https://github.com/g3orgs/openNoxon/releases)
+
+## Windows-Installationspaket
+
+Das Windows-ZIP enthält das unveränderte eingebettete **CPython 3.14.11 (32 Bit)**. Die PSF-Lizenz und die Lizenzhinweise der enthaltenen Komponenten liegen im ZIP unter `runtime/LICENSE.txt`. [Python-Release und Quellarchiv](https://www.python.org/downloads/release/python-31411/) · [Python-Lizenz](https://docs.python.org/3.14/license.html) · [Paketierungswerkzeug](../tools/build-windows-kit.py)
