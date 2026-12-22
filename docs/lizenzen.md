@@ -1,0 +1,15 @@
+# Lizenzen und Quellcode
+
+Der eigene openNoxon-Code steht unter der **GNU General Public License, Version 2** (`GPL-2.0-only`). Für eingebundene Fremdkomponenten gelten ihre jeweiligen Lizenz- und Urheberrechtshinweise. [Projektlizenz](../LICENSE)
+
+| Komponente | Lizenz und Quellherkunft |
+| --- | --- |
+| lwIP 2.2.1 | BSD-3-Clause. [Lizenz](../licenses/lwIP.txt) · [Quellstand](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) |
+| libmad 0.16.4 | GPL-2.0-or-later. Das Buildskript ergänzt Aufrufe für die Geräteschleife beim ARM-Bau. [Lizenzhinweis](../licenses/libmad.txt) · [Buildskript](../firmware/open/codec/build_libmad.py) · [Quellpaket](https://packages.debian.org/source/sid/libmad) |
+| minimp3 | CC0-1.0. Der Header für den Referenzdecoder ist im Quellbaum enthalten. [Lizenz](../firmware/open/codec/vendor/LICENSE) · [Quellstand](https://github.com/lieff/minimp3/tree/8e80fbdd10970cdb93afc9d0f7ce6631537ee787) |
+| BearSSL 0.6 | MIT. [Lizenz](../licenses/BearSSL.txt) · [Quellarchiv](https://www.bearssl.org/bearssl-0.6.tar.gz) |
+| OpenFWWF 5.2 | GPL-2.0-only. Für die passive Suche passt openNoxon den geladenen Mikrocode im Arbeitsspeicher an. [Lizenzhinweis](../licenses/OpenFWWF.txt) · [Quellarchiv](https://src.fedoraproject.org/repo/pkgs/b43-openfwwf/openfwwf-5.2.tar.gz/e045a135453274e439ae183f8498b0fa/openfwwf-5.2.tar.gz) |
+| Linux b43 | Die Empfängertabellen und Teile der Registerinitialisierung beziehen sich auf Linux b43. [Lizenzhinweise](../licenses/Linux-b43.txt) · [Linux v6.12](https://github.com/torvalds/linux/tree/v6.12/drivers/net/wireless/broadcom/b43) |
+| GCC ARM-EABI-Laufzeit (`libgcc`) | GPL mit GCC Runtime Library Exception für die Laufzeitbibliothek. [GPL-3.0](../licenses/GPL-3.0.txt) · [Runtime Library Exception](../licenses/GCC-COPYING.RUNTIME.txt) · [GCC-Quellen](https://gcc.gnu.org/releases.html) |
+
+Die Quellen und Buildskripte zur jeweiligen veröffentlichten BCD werden unter dem zugehörigen Release bereitgestellt. Die TerraTec-Original-Firmware und die auf dem Gerät vorhandenen Herstellerdaten gehören zum jeweiligen Herstellerpaket. [Releases](https://github.com/g3orgs/openNoxon/releases)
