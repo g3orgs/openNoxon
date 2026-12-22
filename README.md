@@ -4,7 +4,7 @@ Eigenständige Firmware von **DM1OK** für das TerraTec **NOXON 90elf V1.4**. Da
 
 **v0.1.0 · Erste öffentliche Vorschau**
 
-Die Geräteprüfung der Entwicklungsfassung erfolgte auf einem NOXON 90elf V1.4 mit Bootloader **2.6856**.
+**Am Gerät geprüft** · v0.1.0 lief auf einem NOXON 90elf V1.4 mit Bootloader **2.6856**. Beim Kaltstart war das openNoxon-Logo etwa drei Sekunden sichtbar. Die Uhr zeigte zwei aktive Alarme. Stop blendete den Sender aus, und Play startete ihn erneut in derselben Ansicht.
 
 [Releases](https://github.com/g3orgs/openNoxon/releases) · [Bedienung](docs/bedienung.md) · [Update und Wiederherstellung](docs/update.md) · [Versionshinweise](docs/release-v0.1.0.md)
 
@@ -21,7 +21,7 @@ Die Geräteprüfung der Entwicklungsfassung erfolgte auf einem NOXON 90elf V1.4 
 
 Das Release-Archiv enthält die Build-Dateien. Die installierbare Firmware erzeugst du lokal mit dem TerraTec-Paket 6921 und der LAN-MAC-Adresse deines Radios. Sichere vor der Installation deine Einstellungen und Senderliste. [Build und Update](docs/update.md)
 
-Beim Start erscheint das openNoxon-Logo drei Sekunden lang. Für WiFi wurde die Vorschau auf Kanal 1 am Radio erprobt.
+Für WiFi wurde die Vorschau auf Kanal 1 am Radio erprobt.
 
 ## Ausprobieren
 
