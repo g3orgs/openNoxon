@@ -17,7 +17,7 @@ int nx_ir_key(uint32_t frame)
         [0x10] = NX_UP, [0x11] = NX_LEFT, [0x12] = NX_PLAY,
         [0x13] = NX_RIGHT, [0x14] = NX_DOWN, [0x15] = NX_STOP,
         [0x16] = NX_PRESET_SAVE, [0x17] = NX_PLAYER_KEY,
-        [0x18] = NX_STATIONS_KEY, [0x19] = NX_SETTINGS_KEY, [0x1a] = NX_FAVORITES_KEY,
+        [0x18] = NX_STATIONS_KEY, [0x19] = NX_HOME, [0x1a] = NX_FAVORITES_KEY,
         [0x1b] = NX_NEXT, [0x1c] = NX_VOL_UP, [0x1d] = NX_MUTE,
         [0x1e] = NX_VOL_DOWN, [0x1f] = NX_PREVIOUS, [0x4c] = NX_INFO_KEY,
     };

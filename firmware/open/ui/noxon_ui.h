@@ -97,6 +97,8 @@ int nx_input_time(unsigned now_ms);
 enum { NX_SAVER_MAX_SECONDS = 3600 };
 unsigned nx_saver_seconds(void);
 int nx_set_saver_seconds(unsigned seconds);
+unsigned nx_saver_brightness(void);
+int nx_set_saver_brightness(unsigned percent);
 void nx_user_activity(void);
 int nx_edit_field(void);
 /* A preset press starts a gesture. Hold stores it, release recalls a tap. */
@@ -149,6 +151,8 @@ int nx_player_status(void);
 unsigned nx_player_request(void);
 const char *nx_current_ip(void);
 int nx_brightness(void);
+/* Effective level sent to the display after standby or saver dimming. */
+int nx_backlight_level(void);
 int nx_set_brightness(int value);
 int nx_brightness_is_discrete(void);
 int nx_volume(void);

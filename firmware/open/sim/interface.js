@@ -101,7 +101,7 @@ function showKeypad(state) {
 function render(state, refreshForm = false) {
   showKeypad(state);
   $("#lcd").textContent = state.lcd.join("\n");
-  $("#lcd").style.opacity = 0.27 + (state.brightness / 100) * 0.73;
+  $("#lcd").style.opacity = 0.27 + (state.backlight / 100) * 0.73;
   if (pixels) {
     lcdCanvas.style.opacity = $("#lcd").style.opacity;
     if (state.lcd_frame !== latestFrame) {

@@ -10,7 +10,7 @@ Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. 
 
 1. Verbinde das Radio per Netzwerkkabel mit dem Router und schalte es am rückseitigen Netzschalter ein. Das openNoxon-Logo erscheint für etwa drei Sekunden. Anschließend öffnet sich das Hauptmenü.
 2. Wähle **Internetradio**, markiere mit ↑ oder ↓ einen Sender und starte ihn mit **Play** oder **→ (OK)**. Die Wiedergabeansicht zeigt Sender, Status, Lautstärke in Prozent und rechts unten die Uhrzeit.
-3. Drücke auf der Fernbedienung **Setup** und öffne **Netzwerk**, um die IP-Adresse abzulesen. Im Auslieferungszustand wird sie per DHCP vergeben. Gib die Adresse mit `http://` im Browser ein, etwa `http://192.0.2.42/`.
+3. Drücke auf der Fernbedienung **Setup** für das Hauptmenü und öffne **Einstellungen → Netzwerk**, um die IP-Adresse abzulesen. Im Auslieferungszustand wird sie per DHCP vergeben. Gib die Adresse mit `http://` im Browser ein, etwa `http://192.0.2.42/`.
 4. Stoppe vor dem Ausschalten kurz die Wiedergabe und warte nach Änderungen, bis das Radio die Einstellungen gespeichert hat. Das Gerät schreibt die Daten bei gestoppter Wiedergabe und nach abgeschlossenem Netzwerkaufbau.
 
 ## Tasten und Menüs
@@ -27,7 +27,8 @@ Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. 
 | **⏮ / ⏭** am Gerät oder Handsender | In der Wiedergabe zum vorherigen oder nächsten Sender wechseln. Im Texteditor löscht ⏮ ein Zeichen. |
 | **1–5 am Gerät**, **1–9 am Handsender** | Kurzes Drücken und Loslassen ruft den belegten Senderspeicher auf. Langes Halten speichert den aktuellen Sender. In Text- und Zahlenfeldern dienen die Ziffern des Handsenders zur Eingabe. In der Alarmliste schaltet langes Halten von 1–5 den zugehörigen Alarm um. |
 | **Home (Haussymbol)** am Handsender | Aus jeder Ansicht direkt zur Wiedergabe springen. Der aktuelle Stream läuft weiter. Bei gestoppter Wiedergabe bleibt das Radio still. |
-| **Stations (Globus)** und **Setup (Zahnräder)** | Senderliste beziehungsweise Einstellungen direkt öffnen. |
+| **Stations (Globus)** am Handsender | Die Senderliste öffnen. |
+| **Setup (Zahnräder)** am Handsender | Das Hauptmenü öffnen. **Alarme** ist vorausgewählt. |
 | **Lachender Smiley**, **trauriger Smiley**, **FAV** | Den ausgewählten Favoriten umschalten, die Markierung entfernen beziehungsweise die Favoritenliste öffnen. |
 | **Store 0–9**, dann **1–9** | Den aktuellen oder in der Senderliste ausgewählten Sender auf dem gewählten Platz speichern. |
 | **+ / −**, **Stumm** am Handsender | Lautstärke einstellen oder Ton stumm schalten. Während einer Texteingabe wechselt **+** zwischen Groß- und Kleinbuchstaben. |
@@ -52,11 +53,11 @@ Oben im Hauptmenü steht der aktive Netzwerkmodus **LAN** oder **WiFi**. Das kle
 | --- | --- |
 | **Netzwerk** | LAN oder WiFi wählen, Netze suchen, WiFi-Name und Schlüssel eingeben sowie DHCP oder manuelle IPv4-Daten einstellen. |
 | **Helligkeit** | Beleuchtung in elf Stufen von 0 bis 100 % einstellen. |
-| **Tastentest** | Erfasste Tastenereignisse prüfen. Mit **Setup** zurück zu den Einstellungen oder mit **Home** zur Wiedergabe. |
+| **Tastentest** | Erfasste Tastenereignisse prüfen. **← (Back)** führt zu den Einstellungen, **Setup** ins Hauptmenü und **Home** zur Wiedergabe. |
 | **Firmware** | IP-Adresse für die Wartung ablesen. Der Installationsablauf steht in der Update-Anleitung. [Firmware und Wiederherstellung](update.md) |
 | **Uhrzeit** | Ortszeit manuell stellen oder NTP-Server, Zeitzone und EU-Sommerzeit wählen. |
 | **Sprache** | Deutsch, Englisch, Spanisch oder Französisch einstellen. Die Auswahl gilt auch im Browser. |
-| **Bildschirmschoner** | Wartezeit bis zur automatischen Uhransicht in Sekunden festlegen. |
+| **Bildschirmschoner** | Wartezeit für die automatische Uhransicht und ihre Helligkeit in Prozent einstellen. |
 | **About** | Autor DM1OK, Firmware-Version, Build-Datum und Projektadresse ablesen. Im Browser ist der Link unter **Geräteinfo → About** anklickbar. [Projekt auf GitHub](https://github.com/g3orgs/openNoxon) |
 
 ## Sender, Favoriten und Kurzwahl
@@ -140,7 +141,9 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 
 Unter **Einstellungen → Helligkeit** stellst du die Beleuchtung mit ↑ oder ↓ in Zehnerschritten ein. Im Browser findest du den Regler unter **Anzeige**. **0 %** schaltet die Hintergrundbeleuchtung aus. Für vollständige Stille nutze **Stumm**. **0 % Lautstärke** ist die kleinste Reglerstufe.
 
-Unter **Einstellungen → Bildschirmschoner** oder im Webabschnitt **Uhrzeit** legst du eine Wartezeit von **1 bis 3600 Sekunden** fest. Nach dieser Zeit ohne Bedienung erscheint die große Uhr, und ein laufender Stream spielt weiter. **0** deaktiviert den automatischen Wechsel. Für die Nacht kannst du zusätzlich die Helligkeit reduzieren.
+Unter **Einstellungen → Bildschirmschoner** wählst du **Wartezeit** oder **Helligkeit** mit ↑ oder ↓. Gib den Wert mit den Zifferntasten ein und bestätige mit **Play**. Am Gerät öffnest du das ausgewählte Feld mit **→** und änderst den Wert mit ↑ oder ↓. Im Webabschnitt **Uhrzeit** trägst du beide Werte ein und klickst **Bildschirmschoner übernehmen**.
+
+Nach **1 bis 3600 Sekunden** ohne Bedienung zeigt das Radio die große Uhr. Es dimmt die Beleuchtung, wenn du für den Bildschirmschoner eine niedrigere Helligkeit eingestellt hast. Ein laufender Stream spielt weiter. Der erste Tastendruck stellt sofort die normale Helligkeit wieder her. **0 Sekunden** schalten den Bildschirmschoner ab. **0 % Helligkeit** schaltet die Beleuchtung im Bildschirmschoner aus. Das Display verwendet Helligkeitsstufen in Zehnerschritten.
 
 Mit **Power** geht das Radio in Standby. Beim Aufwecken kehrt die eingestellte Helligkeit zurück. Drücke **Play**, um den letzten Sender wieder zu starten. Ein fälliger Alarm kann das Radio aus dem Standby wecken.
 
@@ -148,7 +151,7 @@ Mit **Power** geht das Radio in Standby. Beim Aufwecken kehrt die eingestellte H
 
 Richte bis zu fünf tägliche Alarme ein. Jeder Alarm hat eine **Ortszeit**, einen **Sender**, eine **Lautstärke** und eine **Displayhelligkeit**.
 
-1. Öffne im Hauptmenü **Alarme** und wähle Platz **1–5**. Öffne das Profil mit **Play** oder **→**.
+1. Drücke **Setup**, um das Hauptmenü zu öffnen. Drücke **Play** oder **→ (OK)**, um **Alarme** zu öffnen. Wähle Platz **1–5** und bestätige erneut, um das Profil zu bearbeiten.
 2. Stelle den Alarm auf **An**, trage Stunde und Minute ein und wähle Sender, Lautstärke und Helligkeit. Öffne einen Wert mit **→**, passe ihn mit ↑ oder ↓ an und bestätige ihn. Stunde und Minute kannst du per Zifferntaste eingeben.
 3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** findest du dieselben Felder und die Schaltfläche **Alarm übernehmen**.
 4. Halte in der Alarmliste eine der Tasten **1–5**, um den passenden Alarm umzuschalten. Eine Kurzbetätigung startet den belegten Senderspeicher. Aktive Alarme stehen über der großen Uhr.

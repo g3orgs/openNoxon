@@ -271,7 +271,7 @@ class Radio:
             _bind(self.core, "nx_" + func, c_char_p)
         for func in ("page", "selected", "edit_field",
                      "poll", "action_value", "network_mode", "dhcp",
-                     "network_status", "player_status", "brightness", "volume", "muted",
+                     "network_status", "player_status", "brightness", "backlight_level", "volume", "muted",
                      "station_count"):
             _bind(self.core, "nx_" + func, c_int)
         _bind(self.core, "nx_action_id", c_uint)
@@ -449,6 +449,7 @@ class Radio:
             player=PLAYER[self.core.nx_player_status()],
             volume=self.core.nx_volume(), muted=bool(self.core.nx_muted()),
             brightness=self.core.nx_brightness(),
+            backlight=self.core.nx_backlight_level(),
             update_requested=self.update_requested,
             http_statuses=list(self.http_statuses),
             config=self.config(), links=dict(self.links),

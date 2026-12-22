@@ -10,18 +10,33 @@ openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOX
 - 📡 **Netzwerk** · LAN und 2,4-GHz-WiFi mit WPA2-Personal. IPv4-Konfiguration per DHCP oder manuell.
 - 📱 **Weboberfläche** · Steuerung und Einstellungen im Browser mit mobiler Ansicht. Sender lassen sich bearbeiten, sortieren und per CSV importieren oder exportieren.
 - 🕒 **Uhrenradio** · Große Uhr mit aktiven Alarmen und Wiedergabestatus, NTP und einstellbarer Bildschirmschoner. Fünf tägliche Alarme mit eigenem Sender, Pegel und Licht.
-- 💡 **Anzeige** · openNoxon-Startlogo und elf Stufen für die Hintergrundbeleuchtung.
+- 💡 **Anzeige** · openNoxon-Startlogo, elf Stufen für die Hintergrundbeleuchtung und eine eigene Helligkeit für den Bildschirmschoner.
 - 🏠 **Hausautomation** · MQTT mit einstellbarem Topic-Pfad und Home Assistant Discovery.
 - 🌐 **Vier Sprachen** · Deutsch, Englisch, Spanisch und Französisch. Deutsch ist voreingestellt.
 
 ## Ansichten
 
-![openNoxon-Weboberfläche im Simulator mit Wiedergabe und Senderverwaltung](docs/screenshots/webinterface.png)
+### Display
 
 Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift auf blauem Grund ab.
 
-![Simuliertes NOXON-Hauptmenü](docs/screenshots/display-hauptmenue.png)
-![Simuliertes Uhrenradio mit Alarmzeiten und Wiedergabestatus](docs/screenshots/display-uhr.png)
+**Home · Wiedergabe**
+
+![Wiedergabeansicht mit Sunshine Live, Lautstärke und Uhrzeit](docs/screenshots/display-home.png)
+
+**Info · Radiowecker**
+
+![Große Uhr mit zwei aktiven Alarmen und dem laufenden Sender](docs/screenshots/display-radiowecker.png)
+
+**Hauptmenü**
+
+**Setup** öffnet das Hauptmenü mit vorausgewähltem Menüpunkt **Alarme**.
+
+![NOXON-Hauptmenü mit Alarmen, Internetradio, Wiedergabe und Einstellungen](docs/screenshots/display-hauptmenue.png)
+
+### Weboberfläche
+
+![openNoxon-Weboberfläche im Simulator mit Wiedergabe und Senderverwaltung](docs/screenshots/webinterface.png)
 
 ## Installation
 

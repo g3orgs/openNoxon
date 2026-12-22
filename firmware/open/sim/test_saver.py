@@ -56,6 +56,24 @@ class SaverTests(TestCase):
         self.assertFalse(self.state()["clock_view"])
         self.assertEqual(self.state()["saver_seconds"], 0)
 
+    def test_brightness_and_duration_web_update_is_atomic_and_persistent(self):
+        self.assertEqual(self.state()["saver_brightness"], 100)
+        normal_brightness = self.state()["brightness"]
+        self.control("saver", seconds=90, brightness=27)
+        for seconds, brightness in ((120, -1), (120, 101), (3601, 45)):
+            with self.assertRaises(ValueError):
+                self.control("saver", seconds=seconds, brightness=brightness)
+        state = self.state()
+        self.assertEqual((state["saver_seconds"], state["saver_brightness"]), (90, 27))
+        self.assertEqual(state["brightness"], normal_brightness)
+
+        self.control("saver", seconds=90, brightness=0)
+        self.control("saver", seconds=0)
+        self.radio.startup(self.radio.saved)
+        state = self.state()
+        self.assertEqual((state["saver_seconds"], state["saver_brightness"]), (0, 0))
+        self.assertEqual(state["brightness"], normal_brightness)
+
     def test_radio_number_input_has_no_timeout_or_preset_action(self):
         self.control("preset_save", slot=1, station=5)
         self.control("saver", seconds=2)
@@ -71,9 +89,20 @@ class SaverTests(TestCase):
         self.assertFalse(self.state()["clock_view"])
         self.radio.press("1")
         self.radio.press("2")
+        self.radio.press("down")
+        self.radio.press("3")
+        self.radio.press("0")
         self.radio.press("play")
         self.assertEqual(self.state()["saver_seconds"], 12)
+        self.assertEqual(self.state()["saver_brightness"], 30)
         self.assertEqual(self.state()["player"]["status"], "Gestoppt")
         self.radio.press("home")
         self.advance(12.1)
         self.assertTrue(self.state()["clock_view"])
+        self.assertEqual(self.radio.snapshot()["backlight"], 30)
+        self.radio.press("back")
+        self.assertEqual(self.radio.snapshot()["backlight"], self.radio.snapshot()["brightness"])
+        self.radio.startup(self.radio.saved)
+        self.assertFalse(self.state()["clock_view"])
+        self.advance(12.1)
+        self.assertEqual(self.radio.snapshot()["backlight"], 30)

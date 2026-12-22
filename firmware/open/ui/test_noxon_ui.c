@@ -1380,6 +1380,68 @@ static void standby_and_alarm(void)
     assert(nx_poll() == NX_NONE);
 }
 
+static void saver_backlight(void)
+{
+    unsigned char legacy[NX_SNAPSHOT_BYTES];
+    unsigned char saved[NX_SNAPSHOT_BYTES];
+
+    init();
+    assert(nx_saver_brightness() == 100);
+    nx_use_fine_brightness();
+    action(NX_SET_BRIGHTNESS, 60);
+    assert(nx_set_brightness(80) && nx_set_saver_seconds(2));
+    action(NX_SET_BRIGHTNESS, 80);
+    action(NX_SAVE, 0);
+    int legacy_size = nx_config_snapshot(legacy, sizeof legacy);
+    assert(legacy_size > 0 && legacy[4] == 7);
+    assert(nx_set_saver_brightness(33));
+    action(NX_SAVE, 0);
+    int saved_size = nx_config_snapshot(saved, sizeof saved);
+    assert(saved_size == legacy_size && saved[4] == 7);
+    assert(nx_config_restore(legacy, (unsigned)legacy_size));
+    assert(nx_saver_seconds() == 2 && nx_saver_brightness() == 100);
+    assert(nx_config_restore(saved, (unsigned)saved_size));
+    assert(nx_saver_seconds() == 2 && nx_saver_brightness() == 33);
+    action(NX_SET_VOLUME, -35);
+    action(NX_SET_BRIGHTNESS, 80);
+    action(NX_APPLY_NETWORK, NX_LAN);
+
+    nx_input_time(100);
+    assert(nx_play_station(1));
+    unsigned request = action(NX_OPEN_STREAM, 1);
+    nx_player_result_for(request, NX_PLAYING);
+    nx_key(NX_INFO_KEY);
+    assert(nx_input_time(2100));
+    action(NX_SET_BRIGHTNESS, 30);
+    assert(nx_page() == NX_CLOCK_INFO && nx_backlight_level() == 30 && nx_brightness() == 80);
+    assert(nx_player_request() == request && nx_player_status() == NX_PLAYING);
+
+    nx_key(NX_VOL_DOWN);
+    action(NX_SET_VOLUME, -36);
+    action(NX_SET_BRIGHTNESS, 80);
+    action(NX_SAVE, 0);
+    assert(nx_page() == NX_CLOCK_INFO && nx_backlight_level() == 80);
+    assert(!nx_input_time(4099) && nx_poll() == NX_NONE);
+    assert(nx_input_time(4100));
+    action(NX_SET_BRIGHTNESS, 30);
+    nx_key(NX_BACK);
+    action(NX_SET_BRIGHTNESS, 80);
+    assert(nx_page() == NX_NOW_PLAYING && nx_player_request() == request);
+
+    assert(nx_set_saver_brightness(0));
+    action(NX_SAVE, 0);
+    assert(nx_input_time(6100));
+    action(NX_SET_BRIGHTNESS, 0);
+    assert(nx_backlight_level() == 0 && nx_brightness() == 80);
+    assert(nx_set_saver_brightness(100));
+    action(NX_SET_BRIGHTNESS, 80);
+    action(NX_SAVE, 0);
+    nx_input_time(8100);
+    assert(nx_backlight_level() == 80 && nx_poll() == NX_NONE);
+    assert(!nx_set_saver_brightness(101));
+    assert(nx_saver_brightness() == 100);
+}
+
 int main(void)
 {
     language_menu();
@@ -1406,6 +1468,7 @@ int main(void)
     mqtt_snapshot();
     expanded_presets_and_clock_play();
     standby_and_alarm();
+    saver_backlight();
     puts("openNoxon native UI tests passed");
     return 0;
 }

@@ -348,7 +348,9 @@ button.danger:hover{background:#fee1dc}
           <input id="saverSeconds" type="number" min="0" max="3600" step="1" inputmode="numeric"
                  required aria-describedby="saverHelp"></label>
         <p id="saverHelp" class="status" data-i18n="saverOff">0 deaktiviert die automatische Uhransicht.</p>
-        <button id="saverSave" type="submit" class="row" data-i18n="saverApply">Wartezeit übernehmen</button>
+        <label id="saverBrightnessField" class="row" hidden><span data-i18n="saverBrightness">Helligkeit im Bildschirmschoner</span> (%)
+          <input id="saverBrightness" type="number" min="0" max="100" step="1" inputmode="numeric" required disabled></label>
+        <button id="saverSave" type="submit" class="row" data-i18n="saverApply">Bildschirmschoner übernehmen</button>
       </fieldset>
       <p id="saverMessage" class="notice" role="status"></p>
     </form>
@@ -932,12 +934,19 @@ labels.saverDelay = ["Bildschirmschoner in Sekunden", "Screen saver delay in sec
   "Espera del salvapantallas en segundos", "Délai avant la veille en secondes"];
 labels.saverOff = ["0 deaktiviert die automatische Uhransicht.", "Set to 0 to disable the automatic clock view.",
   "Usa 0 para desactivar la vista de reloj automática.", "0 désactive l’affichage automatique de l’horloge."];
-labels.saverApply = ["Wartezeit übernehmen", "Apply delay", "Guardar espera", "Enregistrer le délai"];
-labels.saverSaved = ["Wartezeit übernommen.", "Delay accepted.", "Espera guardada.", "Délai enregistré."];
+labels.saverBrightness = ["Helligkeit im Bildschirmschoner", "Screen saver brightness",
+  "Brillo del salvapantallas", "Luminosité de l’écran de veille"];
+labels.saverApply = ["Bildschirmschoner übernehmen", "Apply screen saver", "Guardar salvapantallas", "Enregistrer l’écran de veille"];
+labels.saverSaved = ["Bildschirmschoner übernommen.", "Screen saver settings saved.",
+  "Salvapantallas guardado.", "Écran de veille enregistré."];
 let editingSaver = false;
-function renderSaver(seconds) {
+function renderSaver(seconds, brightness) {
   by("saverForm").hidden = !Number.isInteger(seconds);
+  const hasBrightness = Number.isInteger(brightness);
+  by("saverBrightnessField").hidden = !hasBrightness;
+  by("saverBrightness").disabled = !hasBrightness;
   if (Number.isInteger(seconds) && !editingSaver) by("saverSeconds").value = seconds;
+  if (hasBrightness && !editingSaver) by("saverBrightness").value = brightness;
 }
 labels.alarms = ["Alarme", "Alarms", "Alarmas", "Alarmes"];
 labels.alarmSlot = ["Alarm", "Alarm", "Alarma", "Alarme"];
@@ -1040,7 +1049,7 @@ function apply(state) {
   renderPresets(state.presets);
   renderScan(state.scan);
   renderClock(state.clock);
-  renderSaver(state.saver_seconds);
+  renderSaver(state.saver_seconds, state.saver_brightness);
   renderAlarms(state);
   renderMqtt(state.mqtt);
   put("playing", name || t("noStation"));
@@ -1164,10 +1173,11 @@ by("saverForm").addEventListener("input", () => {
 by("saverForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (by("saverFields").disabled) return;
-  const seconds = Number(by("saverSeconds").value);
-  if (await send({action:"saver", seconds}, "saverMessage", t("saverSaved"))) {
+  const config = {action:"saver", seconds:Number(by("saverSeconds").value)};
+  if (!by("saverBrightness").disabled) config.brightness = Number(by("saverBrightness").value);
+  if (await send(config, "saverMessage", t("saverSaved"))) {
     editingSaver = false;
-    renderSaver(data.saver_seconds);
+    renderSaver(data.saver_seconds, data.saver_brightness);
   }
 });
 by("clockForm").addEventListener("input", clockEdited);
@@ -1506,6 +1516,7 @@ by("exportSettings").addEventListener("click", () => {
   if (Array.isArray(data.favorites)) settings.favorites = data.favorites;
   if (Array.isArray(data.alarms)) settings.alarms = data.alarms;
   if (Number.isInteger(data.saver_seconds)) settings.saver_seconds = data.saver_seconds;
+  if (Number.isInteger(data.saver_brightness)) settings.saver_brightness = data.saver_brightness;
   if (data.mqtt) {
     const {enabled, host, port, username, base_topic, discovery} = data.mqtt;
     settings.mqtt = {enabled, host, port, username, base_topic, discovery};

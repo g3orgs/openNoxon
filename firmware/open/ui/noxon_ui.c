@@ -7,6 +7,7 @@ enum { STORED_PRESETS_V1 = 5, LIST_ROWS = 5, EDIT_COLUMNS = 20 };
 enum { TAP_MS = 1000 };
 /* NX_SSID through NX_DNS occupy the six IDs after MODE_ROW. */
 enum { MODE_ROW = 0, DHCP_ROW = NX_DNS + 1, APPLY_ROW, SCAN_ROW, NETWORK_FIELDS };
+enum { NX_SAVER_DEFAULT_BRIGHTNESS = 100 };
 enum { PLAYBACK_SLOT, VOLUME_SLOT, LIGHT_SLOT, NETWORK_SLOT, SAVE_SLOT, UPDATE_SLOT, SCAN_SLOT, SLOTS };
 enum wlan_capability { WLAN_LEGACY, WLAN_UNAVAILABLE, WLAN_AVAILABLE, WLAN_SCAN_ONLY };
 enum light_capability { LIGHT_GENERIC, LIGHT_STEADY, LIGHT_FINE };
@@ -47,8 +48,8 @@ struct radio {
     struct nx_mqtt_config mqtt;
     unsigned mqtt_revision;
     uint32_t clock_seconds, clock_ms, idle_since;
-    unsigned saver_seconds, saver_draft;
-    int idle_started, saver_digits;
+    unsigned saver_seconds, saver_brightness, saver_draft_seconds, saver_draft_brightness;
+    int idle_started, saver_active, saver_adjust, saver_digits;
     int clock_valid, clock_started, clock_adjust, clock_digits;
     unsigned clock_hour, clock_minute;
     char hhmm[6];
@@ -225,7 +226,7 @@ static void apply_volume(void)
 
 static void apply_brightness(void)
 {
-    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, radio.page == NX_STANDBY ? 0 : radio.brightness);
+    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, nx_backlight_level());
 }
 
 static void request_network(void)
@@ -254,6 +255,7 @@ void nx_init(void)
     stream_buffer_level = 0;
     radio.clock = default_clock;
     radio.mqtt = default_mqtt;
+    radio.saver_brightness = NX_SAVER_DEFAULT_BRIGHTNESS;
     for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) radio.alarms[i] = default_alarm;
     byte_copy(radio.hhmm, "--:--", 6);
     byte_copy(&radio.config, &defaults, sizeof defaults);
@@ -636,6 +638,14 @@ static int brightness_level(int value)
     return value;
 }
 
+int nx_backlight_level(void)
+{
+    if (radio.page == NX_STANDBY) return 0;
+    if (!radio.saver_active) return radio.brightness;
+    int limit = brightness_level((int)radio.saver_brightness);
+    return limit < radio.brightness ? limit : radio.brightness;
+}
+
 static void set_brightness_capability(enum light_capability capability)
 {
     radio.light = capability;
@@ -650,8 +660,9 @@ void nx_use_fine_brightness(void) { set_brightness_capability(LIGHT_FINE); }
 static void set_runtime_brightness(int value)
 {
     if (radio.brightness == value) return;
+    int before = nx_backlight_level();
     radio.brightness = value;
-    if (radio.page != NX_STANDBY) apply_brightness();
+    if (nx_backlight_level() != before) apply_brightness();
 }
 
 int nx_set_brightness(int value)
@@ -1533,6 +1544,7 @@ enum nx_mqtt_control_result nx_mqtt_control(enum nx_mqtt_action action, int pres
         return NX_MQTT_INVALID;
     }
 
+    if (action == NX_MQTT_PLAY) nx_user_activity();
     if (action == NX_MQTT_STOP) stop();
     set_runtime_volume(volume_percent == -1 ? radio.volume : (volume_percent * 45 + 50) / 100 - 60,
                        muted == -1 ? radio.muted : muted);
@@ -1643,21 +1655,39 @@ static int preset_in_use(void)
 
 static void saver_menu_key(int key)
 {
-    if (key == NX_LEFT || key == NX_BACK) cancel_current();
-    else if (key == NX_RIGHT || key == NX_OK || key == NX_PLAY) {
-        nx_set_saver_seconds(radio.saver_draft);
+    int choose = key == NX_RIGHT || key == NX_OK;
+    if (key == NX_LEFT || key == NX_BACK) {
+        if (radio.saver_adjust) radio.saver_adjust = radio.saver_digits = 0;
+        else cancel_current();
+        return;
+    }
+    if (key == NX_PLAY || (choose && radio.row == SAVER_APPLY)) {
+        nx_set_saver_seconds(radio.saver_draft_seconds);
+        nx_set_saver_brightness(radio.saver_draft_brightness);
         cancel_current();
-    } else if (key >= NX_DIGIT_0 && key <= NX_DIGIT_9) {
-        unsigned value = (radio.saver_digits ? radio.saver_draft * 10 : 0) +
-                         (unsigned)(key - NX_DIGIT_0);
-        if (value <= NX_SAVER_MAX_SECONDS) {
-            radio.saver_draft = value;
+        return;
+    }
+
+    unsigned *value = radio.row == SAVER_DELAY ? &radio.saver_draft_seconds : &radio.saver_draft_brightness;
+    unsigned limit = radio.row == SAVER_DELAY ? NX_SAVER_MAX_SECONDS : 100u;
+    if (radio.row != SAVER_APPLY && key >= NX_DIGIT_0 && key <= NX_DIGIT_9) {
+        unsigned next = (radio.saver_digits ? *value * 10 : 0) + (unsigned)(key - NX_DIGIT_0);
+        if (next <= limit) {
+            *value = next;
             radio.saver_digits = 1;
         } else radio.message = NXL_INVALID;
-    } else if (key == NX_UP || key == NX_DOWN) {
-        radio.saver_digits = 0;
-        if (key == NX_UP && radio.saver_draft < NX_SAVER_MAX_SECONDS) ++radio.saver_draft;
-        else if (key == NX_DOWN && radio.saver_draft) --radio.saver_draft;
+        return;
+    }
+
+    radio.saver_digits = 0;
+    if (choose) radio.saver_adjust = !radio.saver_adjust;
+    else if (key == NX_UP || key == NX_DOWN) {
+        if (!radio.saver_adjust) radio.row = move(radio.row, SAVER_ITEMS, key);
+        else {
+            unsigned step = radio.row == SAVER_DELAY ? 1u : 10u;
+            if (key == NX_UP) *value = *value > limit - step ? limit : *value + step;
+            else *value = *value < step ? 0 : *value - step;
+        }
     }
 }
 
@@ -1831,8 +1861,9 @@ void nx_key(int key)
             page(selected);
             if (selected == NX_CLOCK_MENU) clock_menu_open();
             if (selected == NX_SAVER_MENU) {
-                radio.saver_draft = radio.saver_seconds;
-                radio.saver_digits = 0;
+                radio.saver_draft_seconds = radio.saver_seconds;
+                radio.saver_draft_brightness = radio.saver_brightness;
+                radio.saver_adjust = radio.saver_digits = 0;
             }
             if (selected == NX_LANGUAGE_MENU) radio.row = radio.language;
         }
@@ -2264,10 +2295,16 @@ static void render(void)
         break;
     case NX_SAVER_MENU:
         text_at(0, 0, nx_label(NXL_SAVER));
-        text_at(1, 0, nx_label(NXL_SAVER_UNIT));
-        number_at(3, 0, radio.saver_draft);
-        text_at(5, 0, nx_label(NXL_SAVER_OFF));
-        text_at(7, 0, nx_label(NXL_SELECT_BACK));
+        selection(2, radio.row == SAVER_DELAY, nx_label(NXL_SAVER_DELAY));
+        number_at(2, 14, radio.saver_draft_seconds);
+        text_at(2, 19, "s");
+        selection(4, radio.row == SAVER_LIGHT, nx_label(NXL_BRIGHTNESS));
+        number_at(4, 14, radio.saver_draft_brightness);
+        text_at(4, 19, "%");
+        selection(5, radio.row == SAVER_APPLY, nx_label(NXL_APPLY));
+        if (radio.saver_adjust) radio.lines[radio.row == SAVER_DELAY ? 2 : 4][0] = '*';
+        text_at(6, 0, nx_label(NXL_SAVER_OFF));
+        text_at(7, 0, nx_label(radio.saver_adjust ? NXL_CLOCK_ADJUST : NXL_SELECT_BACK));
         break;
     case NX_ABOUT: {
         const char *author = nx_label(NXL_AUTHOR);
@@ -2459,13 +2496,15 @@ enum {
     V6_MORE = NX_MQTT_V6_BYTES + 2 + NX_ALARM_COUNT * ALARM_RECORD_BYTES,
     V7_EXTRA_PRESETS = NX_PRESET_COUNT - STORED_PRESETS_V1,
     V7_MORE = V7_EXTRA_PRESETS + NX_SAVER_BYTES,
+    V7_HEADER_BYTES = V3_STATIONS + V4_CLOCK_BYTES + V5_MQTT_BYTES + V6_MORE + V7_MORE,
     SHORT_RECORD = 2048
 };
 
 _Static_assert(V2_SEED + NX_WLAN_SEED_BYTES <= SHORT_RECORD - 4, "V2 snapshot overlaps CRC");
-_Static_assert(V3_STATIONS + NX_STATION_LIMIT * STATION_RECORD_BYTES +
-               V4_CLOCK_BYTES + V5_MQTT_BYTES + V6_MORE + V7_MORE <= NX_SNAPSHOT_BYTES - 4,
-               "V7 snapshot overlaps CRC");
+/* The next V7 padding byte is always available, including both slot sizes. */
+_Static_assert(V7_HEADER_BYTES + NX_STATION_LIMIT * STATION_RECORD_BYTES < NX_SNAPSHOT_BYTES - 4 &&
+               (SHORT_RECORD - 4 - V7_HEADER_BYTES) % STATION_RECORD_BYTES != 0,
+               "V7 snapshot must leave one padding byte before the CRC");
 
 static void encode_config(unsigned char *record, unsigned version, int stations_available)
 {
@@ -2647,6 +2686,8 @@ int nx_config_snapshot(void *output, unsigned capacity)
         for (int i = 0; i < V7_EXTRA_PRESETS; ++i)
             more[i] = (unsigned char)(radio.config.preset[STORED_PRESETS_V1 + i] + 1);
         saver_encode(more + V7_EXTRA_PRESETS);
+        if (radio.saver_brightness != NX_SAVER_DEFAULT_BRIGHTNESS)
+            more[V7_MORE] = (unsigned char)radio.saver_brightness;
     }
     for (int i = 0; i < radio.count; ++i) {
         unsigned char *entry = record + V3_STATIONS + (unsigned)i * STATION_RECORD_BYTES;
@@ -2716,6 +2757,7 @@ int nx_config_restore(const void *input, unsigned size)
     for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) alarms[i] = default_alarm;
     unsigned favorites = 0;
     unsigned saver_seconds = 0;
+    unsigned saver_brightness = NX_SAVER_DEFAULT_BRIGHTNESS;
     if (ok && version >= 6) {
         const unsigned char *more = fields + V4_CLOCK_BYTES + V5_MQTT_BYTES;
         ok = mqtt_v6_decode(&mqtt, more);
@@ -2738,6 +2780,11 @@ int nx_config_restore(const void *input, unsigned size)
             next.preset[STORED_PRESETS_V1 + i] = (int)more[i] - 1;
         }
         if (!saver_decode(&saver_seconds, more + V7_EXTRA_PRESETS)) ok = 0;
+        /* Older V7 snapshots left this optional byte erased. */
+        if (more[V7_MORE] != 0xff) {
+            saver_brightness = more[V7_MORE];
+            if (saver_brightness > 100) ok = 0;
+        }
     }
     if (ok) {
         if (legacy) factory_stations();
@@ -2761,7 +2808,7 @@ int nx_config_restore(const void *input, unsigned size)
         byte_copy(radio.wlan_seed, record + (legacy ? V2_SEED : V3_SEED), sizeof radio.wlan_seed);
         if (!valid_index(radio.station)) radio.station = 0;
         radio.active_station = -1;
-        saver_restore(saver_seconds);
+        saver_restore(saver_seconds, saver_brightness);
         remember_lan(&lan);
         restore_config(&next);
     }

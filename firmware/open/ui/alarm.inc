@@ -63,6 +63,7 @@ static int alarm_check(void)
         }
     }
     if (!first) return 0;
+    nx_user_activity();
     set_runtime_volume((int)((first->volume * 45 + 50) / 100) - 60, 0);
     set_runtime_brightness(brightness_level((int)first->brightness));
     if (!active_playback() || radio.active_station != first->station) {

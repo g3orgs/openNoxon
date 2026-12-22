@@ -221,7 +221,7 @@ def verify(image, symbols, *, clock_running):
 
     # TerraTec 6921 handset shortcuts, including the Info command outside
     # the contiguous 0x01..0x1f range.
-    for cmd, code in ((0x17, PLAYER_KEY), (0x18, STATIONS_KEY), (0x19, SETTINGS_KEY), (0x1A, FAVORITES_KEY),
+    for cmd, code in ((0x17, PLAYER_KEY), (0x18, STATIONS_KEY), (0x19, HOME), (0x1A, FAVORITES_KEY),
                       (0x0F, SMILE), (0x0E, DISLIKE), (0x4C, INFO_KEY)):
         command(cmd)
         assert run_ms(1) == [(code, PRESS)]
@@ -367,7 +367,11 @@ def verify(image, symbols, *, clock_running):
         call("nx_player_result_for", request, 2)
         while call("nx_poll"):
             pass
-        call("nx_key", HOME)
+        command(0x19)  # Setup opens the main menu during playback.
+        dispatch(run_ms(1))
+        dispatch(run_ms(190))
+        assert call("nx_page") == MENU and call("nx_poll") == 0
+        assert call("nx_player_request") == request
         assert bytes(vm.mem_read(call("nx_line", 1), 8)).startswith(b"> Alarm")
         call("nx_key", PLAY)
         assert call("nx_page") == ALARM_MENU

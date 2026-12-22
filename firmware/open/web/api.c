@@ -168,6 +168,8 @@ static void device_fields(struct writer *out)
     text(out, nx_clock_synced() ? ",\"synced\":true}" : ",\"synced\":false}");
     text(out, ",\"saver_seconds\":");
     integer(out, (int)nx_saver_seconds());
+    text(out, ",\"saver_brightness\":");
+    integer(out, (int)nx_saver_brightness());
     text(out, ",\"alarms\":[");
     for (unsigned i = 1; i <= NX_ALARM_COUNT; ++i) {
         const struct nx_alarm *alarm = nx_alarm_at(i);
@@ -532,14 +534,14 @@ enum control_field {
     MQTT_ENABLED = 1 << 13, MQTT_HOST = 1 << 14, MQTT_PORT = 1 << 15,
     MQTT_USERNAME = 1 << 16, MQTT_PASSWORD = 1 << 17,
     MQTT_BASE_TOPIC = 1 << 18, MQTT_DISCOVERY = 1 << 19, SAVER_SECONDS = 1 << 20,
-    ALARM_ENABLED = 1 << 25, ALARM_VOLUME = 1 << 26, ALARM_BRIGHTNESS = 1 << 27
+    ALARM_ENABLED = 1 << 25, ALARM_VOLUME = 1 << 26, BRIGHTNESS = 1 << 27
 };
 
 struct control {
     char action[16], name[33], url[192], revision[9];
     int station, slot, value;
     unsigned saver_seconds;
-    int alarm_enabled, alarm_volume, alarm_brightness;
+    int alarm_enabled, alarm_volume, brightness;
     struct nx_clock_config clock;
     struct nx_mqtt_config mqtt;
     char time[6];
@@ -636,8 +638,8 @@ static unsigned read_control(struct reader *in, struct control *request)
             field_mask = ALARM_VOLUME;
             valid = decimal(in, &request->alarm_volume);
         } else if (same(field_name, "brightness")) {
-            field_mask = ALARM_BRIGHTNESS;
-            valid = decimal(in, &request->alarm_brightness);
+            field_mask = BRIGHTNESS;
+            valid = decimal(in, &request->brightness);
         } else if (same(field_name, "time")) {
             field_mask = CLOCK_TIME;
             valid = string(in, request->time, sizeof request->time);
@@ -737,7 +739,7 @@ static int configure_alarm(const struct control *request)
     const struct nx_alarm alarm = {
         .station = request->station, .enabled = request->alarm_enabled,
         .minute = hour * 60 + minute, .volume = (unsigned)request->alarm_volume,
-        .brightness = (unsigned)request->alarm_brightness
+        .brightness = (unsigned)request->brightness
     };
     return nx_alarm_configure((unsigned)request->slot, &alarm);
 }
@@ -773,7 +775,7 @@ static enum nx_web_result execute_control(struct control *request, size_t size, 
     else if (same(request->action, "key_hold") && fields == (ACTION | VALUE))
         ok = remote_key(request->value, 1);
     else if (same(request->action, "alarm") &&
-             fields == (ACTION | SLOT | STATION | CLOCK_TIME | ALARM_ENABLED | ALARM_VOLUME | ALARM_BRIGHTNESS))
+             fields == (ACTION | SLOT | STATION | CLOCK_TIME | ALARM_ENABLED | ALARM_VOLUME | BRIGHTNESS))
         ok = configure_alarm(request);
     else if (same(request->action, "alarm_toggle") && fields == (ACTION | SLOT))
         ok = nx_alarm_toggle((unsigned)request->slot);
@@ -791,8 +793,12 @@ static enum nx_web_result execute_control(struct control *request, size_t size, 
         ok = nx_station_move(request->station, request->value);
     else if (same(request->action, "language") && fields == (ACTION | VALUE))
         ok = nx_set_language(request->value);
-    else if (same(request->action, "saver") && fields == (ACTION | SAVER_SECONDS))
-        ok = nx_set_saver_seconds(request->saver_seconds);
+    else if (same(request->action, "saver") && (fields & ~BRIGHTNESS) == (ACTION | SAVER_SECONDS)) {
+        int set_brightness = (fields & BRIGHTNESS) != 0;
+        ok = (!set_brightness || (request->brightness >= 0 && request->brightness <= 100)) &&
+             nx_set_saver_seconds(request->saver_seconds) &&
+             (!set_brightness || nx_set_saver_brightness((unsigned)request->brightness));
+    }
     else if (same(request->action, "clock") &&
              fields == (ACTION | CLOCK_TIME | CLOCK_HOST | CLOCK_OFFSET | CLOCK_NTP | CLOCK_DST))
         ok = nx_clock_configure(&request->clock, request->time);
