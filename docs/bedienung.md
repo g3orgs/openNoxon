@@ -2,7 +2,7 @@
 
 Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. Die Menünamen in diesem Handbuch folgen der deutschen Oberfläche.
 
-[Menüstruktur als PDF](menuestruktur.pdf) · [Menüstruktur als Bild](screenshots/menuestruktur.png) · [Installation, Update und Wiederherstellung](update.md) · [Releases](https://github.com/g3orgs/openNoxon/releases)
+[Menüs in Bildern](menue-bilder.md) · [Menüstruktur als PDF](menuestruktur.pdf) · [Menüstruktur als Bild](screenshots/menuestruktur.png) · [Installation, Update und Wiederherstellung](update.md) · [Releases](https://github.com/g3orgs/openNoxon/releases)
 
 [Erste Schritte](#schnellstart) · [Tasten](#tasten-und-menüs) · [Netzwerk](#lan-und-wifi) · [Weboberfläche](#weboberfläche) · [Uhr und Anzeige](#uhr-helligkeit-und-bildschirmschoner) · [Alarme](#alarme) · [MQTT](#mqtt-und-home-assistant) · [Simulator](#simulator-ausprobieren)
 
