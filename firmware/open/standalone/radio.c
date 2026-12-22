@@ -1016,7 +1016,9 @@ static void read_key(void)
 #endif
         int key_page = nx_page();
         nx_device_key(button, type);
-        if (type != NX_RELEASE || key_page == NX_KEY_TEST || key_page == NX_ALARMS)
+        if (type != NX_RELEASE || key_page == NX_KEY_TEST ||
+            (button >= NX_PRESET_1 && button <= NX_PRESET_5) ||
+            (button >= NX_DIGIT_1 && button <= NX_DIGIT_9))
             radio.ui_pending = true;
         return;
     }
@@ -1075,6 +1077,7 @@ static void read_key(void)
     case 'y': code = NX_FAVORITE_TOGGLE; break;
     case 'b': code = NX_FAVORITE_REMOVE; break;
     case 'D': code = NX_INFO_KEY; break;
+    case 'o': code = NXK_POWER; break;
     case 'p': code = NX_PLAY; break;
     case 'x': code = NX_STOP; break;
     case '+': code = NX_VOL_UP; break;

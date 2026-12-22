@@ -7,8 +7,8 @@ Notiere vor dem Wechsel deine Sender und Netzwerkeinstellungen. Wenn auf dem Rad
 ## 1. Zwei Dateien herunterladen
 
 1. Lade das passende openNoxon-Paket herunter und entpacke es vollständig.
-   - **Windows 10 oder 11** · Im Explorer mit der rechten Maustaste auf die ZIP-Datei klicken und **Alle extrahieren** wählen. Dann den Ordner mit **BCD erstellen** öffnen. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-windows.zip)
-   - **macOS oder Linux** · Das ZIP entpacken und den Ordner `openNoxon-v0.1.1-portable.1-install` öffnen. [Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-install.zip)
+   - **Windows 10 oder 11** · Im Explorer mit der rechten Maustaste auf die ZIP-Datei klicken und **Alle extrahieren** wählen. Dann den Ordner mit **BCD erstellen** öffnen. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.2/openNoxon-v0.1.1-portable.2-windows.zip)
+   - **macOS oder Linux** · Das ZIP entpacken und den Ordner `openNoxon-v0.1.1-portable.2-install` öffnen. [Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.2/openNoxon-v0.1.1-portable.2-install.zip)
 2. Lade die Datei `TerraTec_NOXON_90elf_Firmware_6921.zip` herunter. Lege sie **als ZIP-Datei** in den entpackten openNoxon-Ordner. Dort liegt auch `openNoxon.bin`. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
 
 ## 2. Die Datei für das Radio erstellen
@@ -33,9 +33,9 @@ python3 tools/prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
 ## 4. openNoxon installieren
 
 1. Wähle auf der Seite **Firmware Update** die erzeugte Datei **`openNoxon-90elf-v1.4.bcd`** aus und klicke **Upload**.
-2. Prüfe, ob unter **New Firmware** der Name `openNoxon-90elf-v1.4.bcd` steht und unter **New Firmware Date** für dieses Paket `2026-12-22 18:35:00` angezeigt wird. Die Versionsnummer `36.6921` ist im Update-Modus normal. Klicke dann **Ok**.
+2. Prüfe, ob unter **New Firmware** der Name `openNoxon-90elf-v1.4.bcd` steht und unter **New Firmware Date** das Build-Datum aus den Release-Notes steht. Die Versionsnummer `36.6921` ist im Update-Modus normal. Klicke dann **Ok**.
 3. **Lass das Radio eingeschaltet und das LAN-Kabel stecken, bis das Radio von selbst neu startet.**
-4. Unter **Einstellungen → About** steht anschließend **openNoxon-18:35**. Unter **Einstellungen → Netzwerk** findest du die IP-Adresse für die openNoxon-Weboberfläche. Die LAN-MAC übernimmt openNoxon automatisch vom Radio.
+4. Unter **Einstellungen → About** steht anschließend der openNoxon-Build aus den Release-Notes. Unter **Einstellungen → Netzwerk** findest du die IP-Adresse für die openNoxon-Weboberfläche. Die LAN-MAC übernimmt openNoxon automatisch vom Radio.
 
 [Handbuch für die Bedienung](bedienung.md)
 

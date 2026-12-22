@@ -18,14 +18,14 @@ KEYS = dict(zip(
     ("up", "down", "left", "right", "ok", "back", "home", "play", "stop",
      "louder", "quieter", "previous", "next", "preset-1", "preset-2", "preset-3",
      "preset-4", "preset-5", "mute", "preset-save", *"0123456789",
-     "stations", "settings", "favorites", "favorite-toggle", "favorite-remove", "info", "playback"),
-    range(1, 38), strict=True,
+     "stations", "settings", "favorites", "favorite-toggle", "favorite-remove", "info", "playback", "power"),
+    range(1, 39), strict=True,
 ))
 NETWORK = ("Getrennt", "Verbindet", "Verbunden", "Netzwerkfehler")
 PLAYER = ("Gestoppt", "Verbindet", "Wiedergabe", "Wiedergabefehler")
 SNAPSHOT = 4096
 SECTOR_SIZE = 65536
-ALARM_LIST_PAGE = 15
+PRESET_KEYS = frozenset([f"preset-{slot}" for slot in range(1, 6)] + list("123456789"))
 
 
 def _bind(lib, name, result, *args):
@@ -375,9 +375,8 @@ class Radio:
             raise ValueError("Unbekannte Taste.")
         entry = self.key_up if released else self.long_key if held else self.key
         self.input_time(int(self.clock() * 1000))
-        alarm_tap = self.core.nx_page() == ALARM_LIST_PAGE and not held and not released
         entry(KEYS[key])
-        if alarm_tap:
+        if key in PRESET_KEYS and not held and not released:
             self.key_up(KEYS[key])
         self.run()
 

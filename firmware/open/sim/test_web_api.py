@@ -84,9 +84,17 @@ class WebApiTests(TestCase):
         self.control("key", value=37)
         self.assertEqual(self.device_state()["screen"][0].strip(), "Wiedergabe")
         self.assertEqual(self.radio.core.nx_player_request(), request)
-        for action, value in (("key", 38), ("key", 0), ("key_hold", 36)):
+        for action, value in (("key", 39), ("key", 0), ("key_hold", 36), ("key_hold", 38)):
             with self.assertRaises(ValueError):
                 self.control(action, value=value)
+
+        self.control("key", value=38)
+        self.assertEqual(self.device_state()["player"]["status"], "Gestoppt")
+        self.assertEqual(self.radio.lcd_frame(), "00" * 1024)
+        self.control("play", station=2)
+        self.clock.now += 1
+        self.assertEqual(self.device_state()["player"]["status"], "Wiedergabe")
+        self.assertEqual(self.device_state()["player"]["station"], 2)
 
     def test_device_profile_staging_and_validation(self):
         profile = {"mode": "wlan", "dhcp": True, "stage": True,

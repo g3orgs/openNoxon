@@ -11,7 +11,7 @@ enum nx_keycode {
     NX_DIGIT_0, NX_DIGIT_1, NX_DIGIT_2, NX_DIGIT_3, NX_DIGIT_4,
     NX_DIGIT_5, NX_DIGIT_6, NX_DIGIT_7, NX_DIGIT_8, NX_DIGIT_9,
     NX_STATIONS_KEY, NX_SETTINGS_KEY, NX_FAVORITES_KEY, NX_FAVORITE_TOGGLE,
-    NX_FAVORITE_REMOVE, NX_INFO_KEY, NX_PLAYER_KEY, NX_KEY_COUNT
+    NX_FAVORITE_REMOVE, NX_INFO_KEY, NX_PLAYER_KEY, NXK_POWER, NX_KEY_COUNT
 };
 enum nx_action {
     NX_NONE, NX_OPEN_STREAM, NX_STOP_STREAM, NX_SET_VOLUME, NX_SET_BRIGHTNESS,
@@ -22,7 +22,7 @@ enum nx_page {
     NX_BRIGHTNESS_MENU, NX_KEY_TEST, NX_UPDATE_MENU, NX_EDIT,
     NX_WLAN_SCAN = 10, /* Keep page IDs stable for the simulator and diagnostic clients. */
     NX_LANGUAGE_MENU, NX_CLOCK_MENU, NX_FAVORITES_VIEW, NX_CLOCK_INFO,
-    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18
+    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18, NX_STANDBY
 };
 enum nx_language_id { NX_LANG_DE, NX_LANG_EN, NX_LANG_ES, NX_LANG_FR, NX_LANGUAGE_COUNT };
 enum nx_network_mode { NX_LAN, NX_WLAN };
@@ -99,6 +99,7 @@ unsigned nx_saver_seconds(void);
 int nx_set_saver_seconds(unsigned seconds);
 void nx_user_activity(void);
 int nx_edit_field(void);
+/* A preset press starts a gesture. Hold stores it, release recalls a tap. */
 void nx_key(int key);
 void nx_key_long(int key);
 void nx_key_up(int key);

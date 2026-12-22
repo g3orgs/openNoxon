@@ -53,11 +53,12 @@ static struct {
     unsigned head, tail;
 } keys;
 
-/* 13063 dispatcher at 0x600c0a90. Stock IDs 62–66 are the five front presets.
+/* 13063 dispatcher at 0x600c0a90. Stock ID 10 is Power (bit 9)
+ * and IDs 62–66 are the five front presets.
  * Raw diagnostics also report bits for functions outside the current UI. */
 static const uint8_t front_key[FRONT_BITS] = {
     [0] = NX_LEFT, [1] = NX_UP, [2] = NX_RIGHT, [3] = NX_DOWN,
-    [5] = NX_PREVIOUS, [8] = NX_NEXT, [10] = NX_PLAY, [11] = NX_STOP,
+    [5] = NX_PREVIOUS, [8] = NX_NEXT, [9] = NXK_POWER, [10] = NX_PLAY, [11] = NX_STOP,
     [6] = NX_PRESET_1, [7] = NX_PRESET_2, [12] = NX_PRESET_3,
     [13] = NX_PRESET_4, [14] = NX_PRESET_5,
 };

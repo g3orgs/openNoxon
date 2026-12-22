@@ -69,7 +69,8 @@ struct radio {
     int page, row, station, active_station, playing, network;
     int clock_return_page, clock_return_row;
     int volume, brightness, scene_start;
-    int muted, arm_preset, preset_wait, preset_tap, editing, edit_parent, caret, reveal, last_key, held;
+    int muted, arm_preset, editing, edit_parent, caret, reveal, last_key, held;
+    unsigned preset_pressed, preset_pending;
     unsigned input_ms, typed_ms;
     int tap_key, tap_index, uppercase, replace_secret;
     int draft_requires_psk;
@@ -222,6 +223,11 @@ static void apply_volume(void)
     queue(VOLUME_SLOT, NX_SET_VOLUME, radio.muted ? -120 : radio.volume);
 }
 
+static void apply_brightness(void)
+{
+    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, radio.page == NX_STANDBY ? 0 : radio.brightness);
+}
+
 static void request_network(void)
 {
     radio.network = NX_NET_CONNECTING;
@@ -257,7 +263,7 @@ void nx_init(void)
     factory_stations();
     radio.active_station = -1;
     apply_volume();
-    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, radio.brightness);
+    apply_brightness();
     request_network();
 }
 
@@ -635,7 +641,7 @@ static void set_brightness_capability(enum light_capability capability)
     radio.light = capability;
     radio.config.brightness = brightness_level(radio.config.brightness);
     radio.brightness = brightness_level(radio.brightness);
-    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, radio.brightness);
+    apply_brightness();
 }
 
 void nx_use_discrete_brightness(void) { set_brightness_capability(LIGHT_STEADY); }
@@ -645,7 +651,7 @@ static void set_runtime_brightness(int value)
 {
     if (radio.brightness == value) return;
     radio.brightness = value;
-    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, value);
+    if (radio.page != NX_STANDBY) apply_brightness();
 }
 
 int nx_set_brightness(int value)
@@ -1097,6 +1103,7 @@ static int network_fields(int fields[NETWORK_FIELDS])
 
 static void page(int next)
 {
+    int was_standby = radio.page == NX_STANDBY;
     if (radio.page == NX_WLAN_SCAN) {
         radio.scan.request = 0;
         radio.scan.count = 0;
@@ -1106,8 +1113,12 @@ static void page(int next)
     radio.page = next;
     radio.row = 0;
     radio.arm_preset = 0;
-    radio.preset_tap = 0;
+    radio.preset_pending = 0;
     if (next == NX_FAVORITES_VIEW) select_visible_favorite();
+    if (was_standby != (next == NX_STANDBY)) {
+        apply_brightness();
+        if (was_standby) nx_user_activity();
+    }
 }
 
 static void open_clock_view(void)
@@ -1189,17 +1200,13 @@ int nx_preset_play(int slot)
     return 1;
 }
 
-static void preset(int slot, int assign)
+static void store_preset(int slot, int prefer_playing)
 {
-    radio.arm_preset = 0;
-    if (assign && radio.count) {
-        int station = (radio.page == NX_NOW_PLAYING || radio.page == NX_CLOCK_INFO) &&
-            valid_index(radio.active_station) ? radio.active_station : radio.station;
-        nx_preset_assign(slot, station);
+    int use_active = (prefer_playing && active_playback()) ||
+                     radio.page == NX_NOW_PLAYING || radio.page == NX_CLOCK_INFO;
+    int station = use_active && valid_index(radio.active_station) ? radio.active_station : radio.station;
+    if (valid_index(station) && nx_preset_assign(slot, station))
         radio.message = NXL_SAVED;
-    } else if (!nx_preset_play(slot)) {
-        radio.message = NXL_UNASSIGNED;
-    }
 }
 
 static void open_editor(int field)
@@ -1363,7 +1370,7 @@ static void start_wlan_scan(void)
 
 int nx_wlan_start_scan(void)
 {
-    if (!nx_wlan_scan_available() || radio.page == NX_EDIT ||
+    if (!nx_wlan_scan_available() || radio.page == NX_EDIT || radio.page == NX_STANDBY ||
         (radio.wlan == WLAN_SCAN_ONLY && active_playback())) return 0;
     if (radio.scan.request) return 1;
     if (radio.page != NX_WLAN_SCAN) {
@@ -1551,6 +1558,12 @@ static int preset_slot(int key)
     return 0;
 }
 
+/* Preserve the source key so the front panel and the handset can overlap. */
+static unsigned preset_key_bit(int key)
+{
+    return 1u << (unsigned)(key - NX_PRESET_1);
+}
+
 static void clock_menu_open(void)
 {
     radio.clock_draft = radio.clock;
@@ -1648,11 +1661,34 @@ static void saver_menu_key(int key)
     }
 }
 
+static void toggle_power(void)
+{
+    if (radio.page == NX_STANDBY) {
+        if (valid_index(radio.active_station)) {
+            radio.station = radio.active_station;
+            page(NX_NOW_PLAYING);
+        } else page(NX_MENU);
+        return;
+    }
+
+    byte_clear(&radio.draft, sizeof radio.draft);
+    byte_clear(radio.edit, sizeof radio.edit);
+    stop();
+    page(NX_STANDBY);
+}
+
 void nx_key(int key)
 {
     if (key < NX_UP || key >= NX_KEY_COUNT) return;
     nx_user_activity();
     radio.message = 0;
+    int slot = preset_slot(key);
+    if (slot) radio.preset_pressed |= preset_key_bit(key);
+    if (key == NXK_POWER) {
+        toggle_power();
+        return;
+    }
+    if (radio.page == NX_STANDBY) return;
     if (radio.page == NX_EDIT) {
         if (key == NX_PLAYER_KEY || key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY ||
             key == NX_FAVORITES_KEY || key == NX_INFO_KEY) {
@@ -1693,15 +1729,14 @@ void nx_key(int key)
         return;
     }
     if (!preset_in_use()) {
-        int slot = preset_slot(key);
         if (slot) {
-            /* In the alarm list, let a hold toggle the corresponding
-             * alarm before deciding whether this was a station shortcut. */
-            if (radio.page == NX_ALARMS && slot <= NX_ALARM_COUNT && !radio.arm_preset) {
-                radio.preset_wait = key;
-                radio.preset_tap = 1;
+            if (radio.arm_preset) {
+                radio.arm_preset = 0;
+                store_preset(slot, 0);
             } else {
-                preset(slot, radio.arm_preset);
+                /* Recall on release, so a hold can store the current stream
+                 * or toggle an alarm without first changing playback. */
+                radio.preset_pending |= preset_key_bit(key);
             }
             return;
         }
@@ -1712,7 +1747,7 @@ void nx_key(int key)
         }
     }
     radio.arm_preset = 0;
-    radio.preset_tap = 0;
+    radio.preset_pending = 0;
     if (radio.page == NX_CLOCK_MENU && key != NX_STOP && key != NX_MUTE &&
         key != NX_VOL_UP && key != NX_VOL_DOWN) {
         clock_menu_key(key);
@@ -1842,23 +1877,24 @@ void nx_key(int key)
 
 void nx_key_long(int key)
 {
+    if (key == NXK_POWER) return;
     if (key >= NX_UP && key < NX_KEY_COUNT) nx_user_activity();
-    if (key && key == radio.preset_wait && (!radio.preset_tap || radio.page != NX_ALARMS)) return;
     if (radio.page == NX_KEY_TEST && key >= NX_UP && key < NX_KEY_COUNT) {
         radio.last_key = key;
         radio.held = 1;
         ++radio.key_count;
-    } else if (radio.page == NX_ALARMS) {
-        int slot = preset_slot(key);
-        if (slot > 0 && slot <= NX_ALARM_COUNT) {
-            radio.preset_tap = 0;
-            radio.row = slot - 1;
-            if (!nx_alarm_toggle((unsigned)slot)) radio.message = NXL_UNASSIGNED;
-        }
-    } else if (radio.page <= NX_NOW_PLAYING) {
-        int slot = preset_slot(key);
-        if (slot > 0) preset(slot, 1);
+        return;
     }
+    int slot = preset_slot(key);
+    if (!slot || preset_in_use() || radio.page == NX_STANDBY) return;
+    unsigned bit = preset_key_bit(key);
+    if ((radio.preset_pressed & bit) && !(radio.preset_pending & bit)) return;
+    radio.preset_pending &= ~bit;
+    radio.arm_preset = 0;
+    if (radio.page == NX_ALARMS && slot <= NX_ALARM_COUNT) {
+        radio.row = slot - 1;
+        if (!nx_alarm_toggle((unsigned)slot)) radio.message = NXL_UNASSIGNED;
+    } else store_preset(slot, 1);
 }
 
 static void text_at(int row, int column, const char *text)
@@ -2163,6 +2199,7 @@ static void render(void)
         for (int col = 0; col < NX_COLUMNS; ++col) radio.lines[row][col] = ' ';
         radio.lines[row][NX_COLUMNS] = '\0';
     }
+    if (radio.page == NX_STANDBY) return;
     switch (radio.page) {
     case NX_MENU:
         text_at(0, 0, "openNoxon");
@@ -2340,11 +2377,15 @@ void nx_local_lines(const char *rows[NX_ROWS])
 
 void nx_key_up(int key)
 {
+    if (key == NXK_POWER) return;
     if (key >= NX_UP && key < NX_KEY_COUNT) nx_user_activity();
-    if (key && key == radio.preset_wait) {
-        radio.preset_wait = 0;
-        if (radio.preset_tap && radio.page == NX_ALARMS) preset(preset_slot(key), 0);
-        radio.preset_tap = 0;
+    int slot = preset_slot(key);
+    if (slot) {
+        unsigned bit = preset_key_bit(key);
+        int recall = (radio.preset_pending & bit) != 0;
+        radio.preset_pressed &= ~bit;
+        radio.preset_pending &= ~bit;
+        if (recall && !nx_preset_play(slot)) radio.message = NXL_UNASSIGNED;
     }
     if (radio.page == NX_KEY_TEST && key >= NX_UP && key < NX_KEY_COUNT) {
         radio.last_key = key;
@@ -2489,7 +2530,7 @@ static void restore_config(const struct config *next)
     radio.volume = next->volume;
     radio.brightness = next->brightness;
     apply_volume();
-    queue(LIGHT_SLOT, NX_SET_BRIGHTNESS, radio.brightness);
+    apply_brightness();
     request_network();
 }
 

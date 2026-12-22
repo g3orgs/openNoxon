@@ -231,6 +231,7 @@ static void presets_and_keys(void)
 {
     init();
     nx_key(NX_PRESET_1);
+    nx_key_up(NX_PRESET_1);
     shows(6, "Speicherplatz frei");
     assert(nx_poll() == NX_NONE);
     nx_key(NX_STATIONS_KEY);
@@ -241,6 +242,7 @@ static void presets_and_keys(void)
     }
     for (int slot = 0; slot < 5; ++slot) {
         nx_key(NX_PRESET_1 + slot);
+        nx_key_up(NX_PRESET_1 + slot);
         action(NX_OPEN_STREAM, slot);
     }
     nx_key(NX_STOP);
@@ -268,6 +270,41 @@ static void presets_and_keys(void)
     assert(nx_poll() == NX_NONE);
     nx_key(NX_HOME);
     assert(nx_page() == NX_MENU);
+}
+
+static void holding_a_filled_preset_stores_the_playing_stream(void)
+{
+    const int keys[] = {NX_PRESET_3, NX_DIGIT_3};
+    for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; ++i) {
+        int key = keys[i];
+        init();
+        assert(nx_preset_assign(3, 5));
+        action(NX_SAVE, 0);
+        assert(nx_play_station(1));
+        unsigned request = action(NX_OPEN_STREAM, 1);
+        nx_player_result_for(request, NX_PLAYING);
+
+        nx_key(NX_STATIONS_KEY);
+        nx_key(NX_DOWN);
+        assert(nx_selected() == 2 && nx_active_station() == 1);
+        nx_key(key);
+        assert(nx_preset_station(3) == 5 && nx_poll() == NX_NONE);
+        nx_key_long(key);
+        assert(nx_preset_station(3) == 1 && nx_player_request() == request);
+        action(NX_SAVE, 0);
+        nx_key_long(key);
+        nx_key_up(key);
+        assert(nx_active_station() == 1 && nx_poll() == NX_NONE);
+
+        assert(nx_play_station(2));
+        request = action(NX_OPEN_STREAM, 2);
+        nx_player_result_for(request, NX_PLAYING);
+        nx_key(key);
+        assert(nx_player_request() == request && nx_poll() == NX_NONE);
+        nx_key_up(key);
+        action(NX_OPEN_STREAM, 1);
+        assert(nx_preset_station(3) == 1 && nx_poll() == NX_NONE);
+    }
 }
 
 static void config_api(void)
@@ -406,6 +443,7 @@ static void config_editing_and_storage(void)
     assert(nx_brightness() == 70 && nx_network_mode() == NX_WLAN);
     assert(strcmp(nx_wifi_key(), "zzzzzzzz") == 0);
     nx_key(NX_PRESET_5);
+    nx_key_up(NX_PRESET_5);
     action(NX_OPEN_STREAM, 5);
     assert(!nx_config_import(record, sizeof record));
     nx_key(NX_STOP);
@@ -581,6 +619,7 @@ static void remote_text_input(void)
     assert(strlen(nx_wifi_key()) == 64 && nx_wifi_key()[63] == 'e');
     nx_key(NX_HOME);
     nx_key(NX_DIGIT_1);
+    nx_key_up(NX_DIGIT_1);
     shows(6, "Speicherplatz frei");
     nx_key_long(NX_DIGIT_1);
     assert(nx_preset_station(1) == 0);
@@ -1252,6 +1291,7 @@ static void expanded_presets_and_clock_play(void)
     action(NX_SAVE, 0);
     nx_key(NX_SETTINGS_KEY);
     nx_key(NX_DIGIT_9);
+    nx_key_up(NX_DIGIT_9);
     unsigned request = action(NX_OPEN_STREAM, 5);
     nx_player_result_for(request, NX_PLAYING);
     nx_key(NX_INFO_KEY);
@@ -1263,6 +1303,7 @@ static void expanded_presets_and_clock_play(void)
     assert(nx_page() == NX_CLOCK_INFO && nx_player_status() == NX_OPENING);
     action(NX_OPEN_STREAM, 5);
     nx_key(NX_PRESET_2);
+    nx_key_up(NX_PRESET_2);
     assert(nx_page() == NX_CLOCK_INFO && nx_player_status() == NX_OPENING);
     action(NX_OPEN_STREAM, 1);
     nx_key(NX_HOME);
@@ -1284,12 +1325,68 @@ static void expanded_presets_and_clock_play(void)
     assert(nx_page() == NX_NOW_PLAYING);
 }
 
+static void standby_and_alarm(void)
+{
+    unsigned network = init();
+    nx_network_result_for(network, NX_NET_UP, "192.0.2.1");
+    nx_input_time(1000);
+    const struct nx_clock_config clock = {.server = "pool.ntp.org", .offset = 60};
+    const struct nx_alarm alarm = {
+        .station = 5, .enabled = 1, .minute = 7 * 60, .volume = 40, .brightness = 20
+    };
+    assert(nx_clock_configure(&clock, "06:58"));
+    assert(nx_alarm_configure(1, &alarm));
+    assert(nx_set_saver_seconds(5));
+    action(NX_SAVE, 0);
+
+    assert(nx_play_station(1));
+    unsigned request = action(NX_OPEN_STREAM, 1);
+    nx_player_result_for(request, NX_PLAYING);
+    nx_key(NX_STATIONS_KEY);
+    nx_key(NX_DOWN);
+    nx_key(NXK_POWER);
+    action(NX_STOP_STREAM, 0);
+    action(NX_SET_BRIGHTNESS, 0);
+    nx_player_result_for(request, NX_PLAYING);
+    nx_key_long(NXK_POWER);
+    nx_key_up(NXK_POWER);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_STANDBY && nx_player_status() == NX_STOPPED);
+    assert(nx_poll() == NX_NONE);
+
+    assert(nx_set_brightness(70));
+    action(NX_SAVE, 0);
+    nx_input_time(61000);
+    assert(!strcmp(nx_clock_time(), "06:59"));
+    assert(nx_page() == NX_STANDBY && nx_network_status() == NX_NET_UP);
+    assert(nx_poll() == NX_NONE);
+
+    nx_key(NXK_POWER);
+    action(NX_SET_BRIGHTNESS, 70);
+    assert(nx_page() == NX_NOW_PLAYING && nx_player_status() == NX_STOPPED);
+    assert(nx_poll() == NX_NONE);
+    nx_key(NX_PLAY);
+    action(NX_OPEN_STREAM, 1);
+    nx_key(NXK_POWER);
+    action(NX_STOP_STREAM, 0);
+    action(NX_SET_BRIGHTNESS, 0);
+
+    assert(nx_input_time(121000));
+    assert(!strcmp(nx_clock_time(), "07:00"));
+    assert(nx_page() == NX_NOW_PLAYING && nx_player_status() == NX_OPENING);
+    action(NX_SET_VOLUME, -42);
+    action(NX_SET_BRIGHTNESS, 20);
+    action(NX_OPEN_STREAM, 5);
+    assert(nx_poll() == NX_NONE);
+}
+
 int main(void)
 {
     language_menu();
     stations_and_audio();
     remote_shortcuts();
     presets_and_keys();
+    holding_a_filled_preset_stores_the_playing_stream();
     config_api();
     config_editing_and_storage();
     remote_text_input();
@@ -1308,6 +1405,7 @@ int main(void)
     mqtt_scene();
     mqtt_snapshot();
     expanded_presets_and_clock_play();
+    standby_and_alarm();
     puts("openNoxon native UI tests passed");
     return 0;
 }

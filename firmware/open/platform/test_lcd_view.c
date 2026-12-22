@@ -545,6 +545,20 @@ static void wifi_buffer_and_address(void)
     assert(strstr(nx_line(6), "WiFi: 192.168.100.166"));
 }
 
+static void standby_lcd(void)
+{
+    nx_init();
+    draw(NX_MENU);
+    nx_key(NXK_POWER);
+    calls = 0;
+    nx_lcd_draw_ui(screen.frame, tracked_line);
+    assert(calls == 1);
+    check_guards();
+    for (unsigned i = 0; i < sizeof screen.frame; ++i) assert(!screen.frame[i]);
+    nx_key(NXK_POWER);
+    draw(NX_MENU);
+}
+
 int main(void)
 {
     memset(&screen, 0xa5, sizeof screen);
@@ -566,6 +580,7 @@ int main(void)
     clock_alarm_header_and_footer();
     home_alarms();
     wifi_buffer_and_address();
+    standby_lcd();
     puts("LCD graphics: favorites, radio clock, playback, brightness, keys, maintenance, network, WiFi scan, masking, languages, About and row service OK");
     return 0;
 }

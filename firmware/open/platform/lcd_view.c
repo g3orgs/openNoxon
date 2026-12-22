@@ -642,6 +642,7 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
         if (!row) {
             /* Service audio through line(0) before clearing the frame. */
             for (unsigned i = 0; i < NX_LCD_BYTES; ++i) frame[i] = 0;
+            if (page == NX_STANDBY) return;
             const char *title = page == NX_STATIONS ? nx_label(NXL_STATION_LIST) :
                                 page == NX_NOW_PLAYING ? nx_label(NXL_ON_AIR) :
                                 page == NX_BRIGHTNESS_MENU ? nx_label(NXL_BRIGHTNESS) : s;

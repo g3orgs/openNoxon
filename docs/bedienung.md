@@ -22,9 +22,10 @@ Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. 
 | **↑ / ↓** am Gerät oder Handsender | Im Menü blättern. In einem geöffneten Einstellfeld den Wert ändern. |
 | **→ (OK)** oder **Play** am Gerät oder Handsender | Menüpunkt öffnen oder Auswahl bestätigen. In der Senderliste den gewählten Stream starten. |
 | **← (Back)** am Gerät oder Handsender | Eine Ebene zurück. Von der Wiedergabe führt der erste Druck zur Senderliste und der zweite ins Hauptmenü. |
+| **Power** ganz rechts unter dem Display oder oben am Handsender | Standby ein- und ausschalten. Im Standby ruhen Wiedergabe, Display und Beleuchtung. Die Uhr und die Alarme laufen weiter. |
 | **Stop** am Gerät oder Handsender | Wiedergabe oder laufenden Verbindungsaufbau beenden. Im Texteditor das offene Feld verwerfen. |
 | **⏮ / ⏭** am Gerät oder Handsender | In der Wiedergabe zum vorherigen oder nächsten Sender wechseln. Im Texteditor löscht ⏮ ein Zeichen. |
-| **1–5 am Gerät**, **1–9 am Handsender** | Kurzer Druck ruft den belegten Senderspeicher auf. In Text- und Zahlenfeldern dienen die Ziffern des Handsenders zur Eingabe. In der Alarmliste schaltet langes Halten von 1–5 den zugehörigen Alarm um. |
+| **1–5 am Gerät**, **1–9 am Handsender** | Kurzes Drücken und Loslassen ruft den belegten Senderspeicher auf. Langes Halten speichert den aktuellen Sender. In Text- und Zahlenfeldern dienen die Ziffern des Handsenders zur Eingabe. In der Alarmliste schaltet langes Halten von 1–5 den zugehörigen Alarm um. |
 | **Home (Haussymbol)** am Handsender | Aus jeder Ansicht direkt zur Wiedergabe springen. Der aktuelle Stream läuft weiter. Bei gestoppter Wiedergabe bleibt das Radio still. |
 | **Stations (Globus)** und **Setup (Zahnräder)** | Senderliste beziehungsweise Einstellungen direkt öffnen. |
 | **Lachender Smiley**, **trauriger Smiley**, **FAV** | Den ausgewählten Favoriten umschalten, die Markierung entfernen beziehungsweise die Favoritenliste öffnen. |
@@ -64,7 +65,7 @@ Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Ve
 
 In der Liste **Internetradio** markiert der lachende Smiley den ausgewählten Sender mit einem Herz. Ein weiterer Druck entfernt die Markierung. Unter **FAV** kannst du die markierten Sender durchblättern und genauso starten wie in der Hauptliste.
 
-Für die Kurzwahl wähle den gewünschten Sender aus oder starte ihn. Drücke am Handsender **Store 0–9** und dann **1–9**. Am Gerät rufen die fünf Speichertasten dieselben Plätze 1–5 ab. Die Plätze 6–9 sind am Handsender und im Web erreichbar. Ein kurzer Druck funktioniert auch aus einem anderen Menü, solange du kein Text- oder Zahlenfeld bearbeitest. In der Alarmliste erfolgt der Abruf beim Loslassen einer kurz gedrückten Taste 1–5.
+Starte den gewünschten Sender und halte die Speichertaste gedrückt, um den laufenden Sender auf diesem Platz zu speichern. Am Handsender kannst du auch **Store 0–9** und dann **1–9** drücken. Zum Abrufen drückst du die Speichertaste kurz und lässt sie los. Am Gerät stehen die Plätze 1–5 zur Verfügung, am Handsender und im Web die Plätze 1–9. Die Kurzwahl funktioniert auch in anderen Menüs außerhalb der Text- und Zahleneingabe. In der Alarmliste schaltet langes Halten von **1–5** die Alarme.
 
 ## LAN und WiFi
 
@@ -128,7 +129,7 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 
 Öffne **Einstellungen → Uhrzeit** oder im Browser **Uhrzeit → Zeitquelle**. Wähle **Automatisch (NTP)** oder **Manuell** und bestätige die Änderungen mit **Übernehmen**. Im Browser heißt die Schaltfläche **Uhrzeit übernehmen**.
 
-- **Automatisch (NTP)** verwendet ab Werk `pool.ntp.org`, UTC+01:00 und die automatische EU-Sommerzeit. Für Deutschland bleibt der Standardzeitversatz auch im Sommer UTC+01:00. Die Automatik schaltet die Anzeige auf UTC+02:00 um. Ein anderer NTP-Server lässt sich als Hostname oder IPv4-Adresse eintragen. Im Browser kannst du auch `ntp://pool.ntp.org:123/` eingeben. Bis zur ersten erfolgreichen Synchronisierung erscheint `--:--`.
+- **Automatisch (NTP)** verwendet ab Werk `pool.ntp.org`, UTC+01:00 und die automatische EU-Sommerzeit. Für Deutschland bleibt der Standardzeitversatz auch im Sommer UTC+01:00. Die Automatik schaltet die Anzeige auf UTC+02:00 um. Ein anderer NTP-Server lässt sich als Hostname oder IPv4-Adresse eintragen. Im Browser kannst du auch `ntp://pool.ntp.org:123/` eingeben. Nach der ersten Synchronisierung läuft die Uhr bei eingeschaltetem Radio auch ohne Internet weiter. Nach einem Neustart erscheint bis zum nächsten erfolgreichen Zeitabgleich `--:--`.
 - **Manuell** stellt die Ortszeit im 24-Stunden-Format ein. Wähle am Gerät **Stunde** und tippe am Handsender vier Ziffern ein, etwa **0 8 3 0** für 08:30 Uhr. Nach einer Stromunterbrechung läuft die manuelle Uhr ab der zuletzt gespeicherten Stunde und Minute weiter. Stelle sie bei Bedarf erneut. NTP holt sich nach dem Neustart die aktuelle Zeit aus dem Netz.
 
 ### Große Uhr und Hintergrundbeleuchtung
@@ -140,6 +141,8 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 Unter **Einstellungen → Helligkeit** stellst du die Beleuchtung mit ↑ oder ↓ in Zehnerschritten ein. Im Browser findest du den Regler unter **Anzeige**. **0 %** schaltet die Hintergrundbeleuchtung aus. Für vollständige Stille nutze **Stumm**. **0 % Lautstärke** ist die kleinste Reglerstufe.
 
 Unter **Einstellungen → Bildschirmschoner** oder im Webabschnitt **Uhrzeit** legst du eine Wartezeit von **1 bis 3600 Sekunden** fest. Nach dieser Zeit ohne Bedienung erscheint die große Uhr, und ein laufender Stream spielt weiter. **0** deaktiviert den automatischen Wechsel. Für die Nacht kannst du zusätzlich die Helligkeit reduzieren.
+
+Mit **Power** geht das Radio in Standby. Beim Aufwecken kehrt die eingestellte Helligkeit zurück. Drücke **Play**, um den letzten Sender wieder zu starten. Ein fälliger Alarm kann das Radio aus dem Standby wecken.
 
 ## Alarme
 

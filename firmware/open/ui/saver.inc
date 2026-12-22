@@ -26,7 +26,7 @@ int nx_set_saver_seconds(unsigned seconds)
 static int saver_tick(uint32_t now)
 {
     if (!radio.idle_started) nx_user_activity();
-    if (!radio.saver_seconds || radio.page == NX_CLOCK_INFO ||
+    if (!radio.saver_seconds || radio.page == NX_CLOCK_INFO || radio.page == NX_STANDBY ||
         radio.page == NX_EDIT || radio.page == NX_ALARM_EDIT ||
         radio.page == NX_CLOCK_MENU || radio.page == NX_SAVER_MENU ||
         radio.page == NX_KEY_TEST || now - radio.idle_since < radio.saver_seconds * 1000)

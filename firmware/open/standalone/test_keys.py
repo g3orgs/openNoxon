@@ -20,7 +20,8 @@ PRESS, HOLD, RELEASE = range(3)
 UP, DOWN, LEFT, RIGHT, PLAY, PRESET_1 = 1, 2, 3, 4, 8, 14
 OK, HOME, VOL_UP, VOL_DOWN, PREVIOUS, DIGIT_0 = 5, 7, 10, 11, 12, 21
 STATIONS_KEY, SETTINGS_KEY, FAVORITES_KEY, SMILE, DISLIKE, INFO_KEY, PLAYER_KEY = range(31, 38)
-MENU, NOW_PLAYING, EDIT, ALARM_MENU = 0, 2, 8, 15
+POWER = 38
+MENU, NOW_PLAYING, EDIT, ALARM_MENU, STANDBY = 0, 2, 8, 15, 19
 ALARM_TEST_SYMBOLS = {"nx_alarm_configure", "nx_alarm_at", "nx_preset_assign"}
 
 
@@ -172,7 +173,7 @@ def verify(image, symbols, *, clock_running):
     assert len(board.directions) == 2
     assert run_ms(65) == []
     for mask, code in ((8, DOWN), (2, UP), (4, RIGHT), (1, LEFT),
-                       (1 << 10, PLAY), (1 << 6, PRESET_1)):
+                       (1 << 10, PLAY), (1 << 6, PRESET_1), (1 << 9, POWER)):
         board.raw = mask
         assert run_ms(108) == [(code, PRESS)]
         if code == PRESET_1:
@@ -324,6 +325,29 @@ def verify(image, symbols, *, clock_running):
         dispatch(run_ms(1))
         dispatch(run_ms(190))
     assert call("nx_page") == MENU and call("nx_poll") == 0
+
+    # The remote turns playback off once even if Power is held.
+    command(0x01)
+    events = run_ms(1)
+    assert events == [(POWER, PRESS)]
+    dispatch(events)
+    full_repeat(0x01)
+    events = hold()
+    assert events == [(POWER, HOLD), (POWER, RELEASE)]
+    dispatch(events)
+    assert call("nx_page") == STANDBY
+    assert call("nx_poll") == 2  # NX_STOP_STREAM
+    assert call("nx_poll") == 4 and call("nx_action_value") == 0  # Backlight off
+    assert call("nx_poll") == 0
+
+    # The physical Power key wakes the same standby state.
+    board.raw = 1 << 9
+    dispatch(run_ms(108))
+    board.raw = 0
+    dispatch(run_ms(108))
+    assert call("nx_page") == NOW_PLAYING
+    assert call("nx_poll") == 4 and call("nx_action_value") > 0
+    assert call("nx_poll") == 0
 
     if ALARM_TEST_SYMBOLS <= symbols.keys():
         # Feed both the front-panel and NEC tap/hold/release sequences

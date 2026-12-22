@@ -10,7 +10,7 @@ int nx_ir_key(uint32_t frame)
     }
 
     static const unsigned char keys[] = {
-        [0x02] = NX_DIGIT_1, [0x03] = NX_DIGIT_2, [0x04] = NX_DIGIT_3,
+        [0x01] = NXK_POWER, [0x02] = NX_DIGIT_1, [0x03] = NX_DIGIT_2, [0x04] = NX_DIGIT_3,
         [0x05] = NX_DIGIT_4, [0x06] = NX_DIGIT_5, [0x07] = NX_DIGIT_6,
         [0x08] = NX_DIGIT_7, [0x09] = NX_DIGIT_8, [0x0a] = NX_DIGIT_9,
         [0x0c] = NX_DIGIT_0, [0x0e] = NX_FAVORITE_REMOVE, [0x0f] = NX_FAVORITE_TOGGLE,
