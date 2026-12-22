@@ -25,7 +25,7 @@ function paint(frame) {
     const top = Math.floor(column / 128) * 8;
     for (let bit = 0; bit < 8; bit++) {
       if (mask & (1 << bit)) {
-        image.data.set([18, 43, 32, 255], 4 * (128 * (top + bit) + x));
+        image.data.set([255, 255, 255, 255], 4 * (128 * (top + bit) + x));
       }
     }
   }
@@ -42,7 +42,7 @@ function showLogo() {
   if (!pixels) return;
   clearTimeout(logoTimer);
   paint(lcdCanvas.dataset.logo);
-  logoTimer = setTimeout(showDisplay, 1300);
+  logoTimer = setTimeout(showDisplay, 3000);
 }
 
 if (pixels) {

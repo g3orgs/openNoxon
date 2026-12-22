@@ -58,6 +58,8 @@ python3 firmware/open/codec/build_libmad.py --board-service \
 python3 firmware/open/network/build_bearssl.py --arm \
   --headers "${ARM_C_HEADERS:?}" --destination "${BEARSSL_DIR:?}"
 make -C firmware/open/standalone release \
+  RELEASE_VERSION=v0.1.1-preview.1810 \
+  BOARD_WEB_VERSION=openNoxon-v0.1.1p1 BCD_TIMESTAMP=2026-12-22T18:20:00 \
   BOARD_MAC="${BOARD_MAC:?}" BCD_STOCK="${BCD_STOCK:?}" \
   BOARD_WLAN_FW_DIR="${BOARD_WLAN_FW_DIR:?}" \
   LIBMAD_DIR="${LIBMAD_DIR:?}" ARM_C_HEADERS="${ARM_C_HEADERS:?}" \
@@ -79,8 +81,8 @@ make -C firmware/open/standalone release \
   andere ARM-EABI-Installation explizit setzen. Das Ziel `fetch`
   verwendet bei Bedarf ein lokales lwIP-Archiv über `ARCHIVE=/pfad/zur/datei`.
 
-Die erzeugte Datei liegt unter
-`firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.0.bcd`.
+Die erzeugte Datei liegt für dieses Beispiel unter
+`firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.1-preview.1810.bcd`.
 Sie gehört zu der beim Build eingetragenen LAN-MAC.
 [Installation und Wiederherstellung](../../../docs/update.md)
 

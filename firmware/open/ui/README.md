@@ -9,7 +9,8 @@ die Zeilen 126 × 64 Pixel des Displays.
   steht ab Werk auf Platz 6. Die Webseite ändert die gemeinsame Senderliste.
 - **Wiedergabe** zeigt Sender, Playerzustand, Pegelwert und Pegelbalken. STOP
   beendet den Auftrag. Rückwärts und Vorwärts starten den benachbarten Sender.
-  Home öffnet das Hauptmenü während laufender Wiedergabe.
+  Home auf der Fernbedienung öffnet die Wiedergabeansicht.
+  Zurück wechselt von dort zur Senderliste und dann zum Hauptmenü.
 - **Einstellungen** führt zu Netzwerk, Helligkeit, Tastentest, Firmware und Sprache.
   Das Netzwerkmenü bearbeitet LAN oder WLAN sowie DHCP oder feste IPv4-Daten.
   Der Firmwarepunkt zeigt bei bestehender Verbindung die Adresse für die Wartung.

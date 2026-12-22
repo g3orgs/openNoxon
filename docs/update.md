@@ -4,7 +4,7 @@ Diese Anleitung gilt für das TerraTec **NOXON 90elf V1.4**, Hardware-ID **13063
 
 ## Firmware für dein Radio bauen
 
-Das Release-Archiv `openNoxon-v0.1.0-build.zip` enthält den Quellstand und die Build-Skripte. Mit `sha256sum -c SHA256SUMS.txt` kannst du die heruntergeladene ZIP-Datei prüfen. Die installierbare BCD erzeugst du lokal. Der Bootloader erwartet einen Container mit Konfiguration und Ressourcen aus dem TerraTec-Paket 6921, und openNoxon verwendet die LAN-MAC-Adresse deines Radios. [openNoxon-Releases](https://github.com/g3orgs/openNoxon/releases)
+Das Build-Archiv unter Releases enthält den Quellstand und die Build-Skripte. Mit `sha256sum -c SHA256SUMS.txt` kannst du die heruntergeladenen Dateien prüfen. Die installierbare BCD erzeugst du lokal. Der Bootloader erwartet einen Container mit Konfiguration und Ressourcen aus dem TerraTec-Paket 6921, und openNoxon verwendet die LAN-MAC-Adresse deines Radios. [openNoxon-Releases](https://github.com/g3orgs/openNoxon/releases)
 
 Die ZIP-Datei des Herstellerpakets 6921 hat die erwartete SHA-256-Prüfsumme `16072d8dfc2fbc542f8fc419e85c274e1aa87136d0d0c8a9a37cb39dd6a8db81`. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
 
@@ -14,13 +14,15 @@ Rufe aus dem entpackten Quellbaum das Release-Ziel auf. Die LAN-MAC findest du i
 
 ```sh
 make -C firmware/open/standalone release \
+  RELEASE_VERSION=v0.1.1-preview.1810 \
+  BOARD_WEB_VERSION=openNoxon-v0.1.1p1 BCD_TIMESTAMP=2026-12-22T18:20:00 \
   BOARD_MAC="$RADIO_LAN_MAC" \
   BCD_STOCK=/pfad/zur/TerraTec_NOXON_90elf_Firmware_6921.zip \
   ARM_C_HEADERS="$ARM_C_HEADERS" LIBMAD_DIR="$LIBMAD_DIR" \
   BEARSSL_DIR="$BEARSSL_DIR" BOARD_WLAN_FW_DIR="$BOARD_WLAN_FW_DIR"
 ```
 
-Das Ergebnis liegt bei Standardpfaden in `firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.0.bcd`. Die Build-Ausgabe nennt die SHA-256-Prüfsumme dieser gerätespezifischen Datei.
+Für dieses Beispiel liegt die Upload-Datei danach unter `firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.1-preview.1810.bcd`. Die Build-Ausgabe nennt die SHA-256-Prüfsumme dieser gerätespezifischen Datei.
 
 ## Vor dem Update
 

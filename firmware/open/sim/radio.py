@@ -18,8 +18,8 @@ KEYS = dict(zip(
     ("up", "down", "left", "right", "ok", "back", "home", "play", "stop",
      "louder", "quieter", "previous", "next", "preset-1", "preset-2", "preset-3",
      "preset-4", "preset-5", "mute", "preset-save", *"0123456789",
-     "stations", "settings", "favorites", "favorite-toggle", "favorite-remove", "info"),
-    range(1, 37), strict=True,
+     "stations", "settings", "favorites", "favorite-toggle", "favorite-remove", "info", "playback"),
+    range(1, 38), strict=True,
 ))
 NETWORK = ("Getrennt", "Verbindet", "Verbunden", "Netzwerkfehler")
 PLAYER = ("Gestoppt", "Verbindet", "Wiedergabe", "Wiedergabefehler")

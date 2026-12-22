@@ -9,6 +9,7 @@ LWIP_SRC ?= ../network/tcp/build/lwip
 ARM_LIBGCC ?= $(shell arm-none-eabi-gcc -mcpu=arm926ej-s -mfloat-abi=soft -print-libgcc-file-name 2>/dev/null)
 ARM_C_HEADERS ?=
 BCD_STOCK ?= ../../original/TerraTec_NOXON_90elf_Firmware_6921.zip
+RELEASE_VERSION ?= v0.1.0
 
 ifneq ($(filter release,$(MAKECMDGOALS)),)
 BOARD_LCD_SELECT = 3
@@ -200,7 +201,7 @@ package: all
 	$(PYTHON) -B pack.py "$(BUILD)/openNoxon.bin" "$(BUILD)/openNoxon-standalone-lab.bcd" --stock "$(BCD_STOCK)" --timestamp "$(BCD_TIMESTAMP)"
 
 release: all
-	$(PYTHON) -B pack.py "$(BUILD)/openNoxon.bin" "$(BUILD)/openNoxon-90elf-v1.4-v0.1.0.bcd" --stock "$(BCD_STOCK)" --timestamp "$(BCD_TIMESTAMP)"
+	$(PYTHON) -B pack.py "$(BUILD)/openNoxon.bin" "$(BUILD)/openNoxon-90elf-v1.4-$(RELEASE_VERSION).bcd" --stock "$(BCD_STOCK)" --timestamp "$(BCD_TIMESTAMP)"
 
 test-boot: all
 	$(PYTHON) -B test_boot.py "$(BUILD)" --nm "$(NM)"

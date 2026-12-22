@@ -24,7 +24,7 @@ section{min-width:0;background:#fff;border:1px solid #c9d6e3;border-radius:.65re
 .status,small{color:#445a70;font-size:.94rem}
 header .status{color:#d9e8f8;overflow-wrap:anywhere}
 .player-name{font-size:clamp(1.35rem,4vw,2rem);font-weight:680;line-height:1.15;color:#183964;overflow-wrap:anywhere}
-.lcd{margin:0;border-radius:.35rem;white-space:pre;overflow:auto;background:#182e49;color:#e3efff;padding:.65rem .85rem;font:1rem/1.23 ui-monospace,monospace}
+.lcd{margin:0;border-radius:.35rem;white-space:pre;overflow:auto;background:#1238d8;color:#fff;padding:.65rem .85rem;font:1rem/1.23 ui-monospace,monospace}
 .row{margin-top:.75rem}
 .subsection{border-top:1px solid #e1e9f1;margin-top:1rem;padding-top:1rem}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
@@ -88,6 +88,7 @@ header :focus-visible{outline-color:#fff}
 #favoriteStations li button{flex:1;text-align:left;overflow-wrap:anywhere}
 .radio-clock{display:grid;gap:.45rem}
 .radio-clock .clock-alarms{white-space:normal;font-size:.875rem;font-variant-numeric:tabular-nums}
+.clock-alarms span{display:inline-block;white-space:nowrap}
 .radio-clock strong{display:block;text-align:center;font-size:clamp(2rem,14vw,4rem);line-height:1.2;font-variant-numeric:tabular-nums}
 .radio-clock footer{display:flex;justify-content:space-between;gap:.65rem;overflow:hidden;padding:.15rem 0 0;background:none;color:inherit}
 .clock-player{display:flex;align-items:center;gap:.45rem;min-width:0}
@@ -1003,12 +1004,15 @@ function renderClockPreview(state, playerKey, station, volume) {
   const alarms = Array.isArray(state.alarms) ? state.alarms.filter(alarm =>
     alarm?.enabled && Number.isInteger(alarm.station) && alarm.station >= 0 &&
     alarm.station < state.stations.length && /^\d{1,2}:\d{2}$/.test(alarm.time)) : [];
-  const summary = alarms.map((alarm, index) => {
-    const time = alarm.time.replace(/^0/, "");
-    return index === 0 ? t("alarmSlot") + ":" + alarm.slot + " - " + time : alarm.slot + ":" + time;
-  }).join(" ");
-  by("screenClockAlarms").hidden = !summary;
-  put("screenClockAlarms", summary);
+  const summary = by("screenClockAlarms");
+  summary.hidden = !alarms.length;
+  summary.textContent = alarms.length ? t("alarmSlot") + ":" : "";
+  const suffix = languages[lang] === "de" ? " Uhr" : "";
+  for (const alarm of alarms) {
+    const entry = document.createElement("span");
+    entry.textContent = "(" + alarm.slot + ") " + alarm.time.replace(/^0/, "") + suffix;
+    summary.append(" ", entry);
+  }
 }
 function apply(state) {
   if (!state?.network || !Array.isArray(state.stations) || state.station_urls?.length !== state.stations.length)

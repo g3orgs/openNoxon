@@ -2,7 +2,7 @@
 
 openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOXON 90elf V1.4** mit Bootloader **2.6856**. Das Radio spielt Internetradio-Streams ab und lässt sich über die Gerätetasten, die Fernbedienung oder eine Weboberfläche im Heimnetz bedienen.
 
-[Releases](https://github.com/g3orgs/openNoxon/releases) · [Bedienung](docs/bedienung.md) · [Update und Wiederherstellung](docs/update.md) · [Versionshinweise](docs/release-v0.1.0.md)
+[Releases](https://github.com/g3orgs/openNoxon/releases) · [Handbuch](docs/bedienung.md) · [Menüplan als PDF](docs/menuestruktur.pdf) · [Update und Wiederherstellung](docs/update.md)
 
 ## Funktionen
 
@@ -18,8 +18,10 @@ openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOX
 
 ![openNoxon-Weboberfläche im Simulator mit Wiedergabe und Senderverwaltung](docs/screenshots/webinterface.png)
 
-![Hauptmenü auf dem NOXON-Display](docs/screenshots/display-hauptmenue.png)
-![Uhrenradio mit Alarmzeiten und Wiedergabestatus](docs/screenshots/display-uhr.png)
+Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift auf blauem Grund ab.
+
+![Simuliertes NOXON-Hauptmenü](docs/screenshots/display-hauptmenue.png)
+![Simuliertes Uhrenradio mit Alarmzeiten und Wiedergabestatus](docs/screenshots/display-uhr.png)
 
 ## Installation
 
@@ -27,7 +29,7 @@ Das Release-Archiv enthält den Quellcode und die Build-Skripte. Das installierb
 
 ## Simulator
 
-Der Simulator benötigt einen C-Compiler, Make und Python 3. Die Geräte-Weboberfläche ist nach dem Start unter Port 8765 erreichbar. [Weboberfläche des Simulators](http://127.0.0.1:8765/geraet)
+Der Simulator benötigt einen C-Compiler, Make und Python 3. Er nutzt denselben Bedienkern wie die Firmware. Die Weboberfläche enthält die Fernbedienung, Senderverwaltung und Einstellungen. Die Werkstatt zeigt das blau-weiße LCD und bietet simulierte Netz- und Wiedergabezustände. [Weboberfläche](http://127.0.0.1:8765/geraet) · [LCD-Werkstatt](http://127.0.0.1:8765/werkstatt?view=lcd)
 
 ```sh
 make -C firmware/open serve

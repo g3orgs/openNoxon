@@ -79,7 +79,12 @@ class WebApiTests(TestCase):
         self.assertEqual(self.radio.core.nx_player_request(), request)
         self.control("favorite", station=2, value=0)
         self.assertEqual(self.device_state()["favorites"], [])
-        for action, value in (("key", 37), ("key", 0), ("key_hold", 36)):
+        self.control("key", value=7)
+        self.assertEqual(self.device_state()["screen"][0].strip(), "openNoxon")
+        self.control("key", value=37)
+        self.assertEqual(self.device_state()["screen"][0].strip(), "Wiedergabe")
+        self.assertEqual(self.radio.core.nx_player_request(), request)
+        for action, value in (("key", 38), ("key", 0), ("key_hold", 36)):
             with self.assertRaises(ValueError):
                 self.control(action, value=value)
 

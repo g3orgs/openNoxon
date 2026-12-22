@@ -336,49 +336,60 @@ static bool valid_time(const char *s)
            s[2] == ':' && s[3] >= '0' && s[3] <= '5' && s[4] >= '0' && s[4] <= '9' && !s[5];
 }
 
-static void clock_digit(uint8_t *frame, unsigned x, char digit)
+static void clock_digit(uint8_t *frame, unsigned x, char digit, unsigned top)
 {
     static const uint8_t segments[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66,
                                        0x6d, 0x7d, 0x07, 0x7f, 0x6f};
     uint8_t mask = digit == '-' ? 0x40 : segments[digit - '0'];
-    if (mask & 0x01) strip(frame, x + 3, 12, 16, 0x0f);
-    if (mask & 0x02) strip(frame, x + 18, 15, 4, 0x0fff);
-    if (mask & 0x04) strip(frame, x + 18, 33, 4, 0x0fff);
+    unsigned middle = (top + 44) / 2;
+    unsigned upper = (1u << (middle - top - 4)) - 1;
+    unsigned lower = (1u << (40 - middle)) - 1;
+    if (mask & 0x01) strip(frame, x + 3, top, 16, 0x0f);
+    if (mask & 0x02) strip(frame, x + 18, top + 3, 4, upper);
+    if (mask & 0x04) strip(frame, x + 18, middle + 5, 4, lower);
     if (mask & 0x08) strip(frame, x + 3, 44, 16, 0x0f);
-    if (mask & 0x10) strip(frame, x, 33, 4, 0x0fff);
-    if (mask & 0x20) strip(frame, x, 15, 4, 0x0fff);
-    if (mask & 0x40) strip(frame, x + 3, 28, 16, 0x0f);
+    if (mask & 0x10) strip(frame, x, middle + 5, 4, lower);
+    if (mask & 0x20) strip(frame, x, top + 3, 4, upper);
+    if (mask & 0x40) strip(frame, x + 3, middle, 16, 0x0f);
 }
 
 static void small_alarm_line(uint8_t *frame, unsigned y, const char *line)
 {
-    static const char characters[] = "0123456789A:-aelmr";
+    static const char characters[] = "0123456789AU:()aehlmr";
     static const uint8_t glyphs[][3] = {
         {31,17,31}, {18,31,16}, {29,21,23}, {21,21,31}, {7,4,31},
         {23,21,29}, {31,21,29}, {1,29,3}, {31,21,31}, {23,21,31},
-        {30,5,30}, {0,10,0}, {4,4,4}, {26,26,28}, {30,22,22},
-        {17,31,16}, {30,6,30}, {30,4,2}
+        {30,5,30}, {15,16,15}, {0,10,0}, {14,17,0}, {17,14,0},
+        {26,26,28}, {30,22,22}, {31,4,28}, {17,31,16}, {30,6,30}, {30,4,2}
     };
-    for (unsigned x = 2; *line && x + 3 <= NX_LCD_WIDTH; x += 4, ++line) {
+    unsigned x = 2;
+    for (; *line && x + 3 <= NX_LCD_WIDTH; ++line) {
+        if (*line == ' ') {
+            x += 2;
+            continue;
+        }
         unsigned i = 0;
         while (characters[i] && characters[i] != *line) ++i;
         if (characters[i]) stamp(frame, x, y, glyphs[i], 3);
+        x += 4;
     }
 }
 
-static void clock_alarm_header(uint8_t *frame)
+static unsigned clock_alarm_header(uint8_t *frame)
 {
-    char line[32];
+    /* Two complete German alarm times fit in 34 characters and 124 mini-font pixels. */
+    char line[35];
     if (nx_clock_alarm_line(line, NX_COLUMNS + 1, 0) == NX_ALARM_COUNT) {
         text(frame, 1, 2, line);
-        return;
+        return 12;
     }
-    unsigned next = nx_clock_alarm_line(line, sizeof line, 0);
-    small_alarm_line(frame, 0, line);
-    if (next < NX_ALARM_COUNT) {
-        nx_clock_alarm_line(line, sizeof line, next);
-        small_alarm_line(frame, 6, line);
-    }
+    unsigned slot = 0, y = 0;
+    do {
+        slot = nx_clock_alarm_line(line, sizeof line, slot);
+        small_alarm_line(frame, y, line);
+        y += 6;
+    } while (slot < NX_ALARM_COUNT);
+    return y > 12 ? y + 1 : 12;
 }
 
 static unsigned volume_text(char label[5])
@@ -406,17 +417,17 @@ static void clock_footer(uint8_t *frame)
     text(frame, NX_LCD_WIDTH - 1 - 6 * width, 55, volume);
 }
 
-static void clock_info(uint8_t *frame, int row, const char *hhmm)
+static void clock_info(uint8_t *frame, int row, const char *hhmm, unsigned top)
 {
     static const uint8_t positions[] = {7, 33, 73, 99};
     if (row >= 1 && row <= 4) {
         const char *time = valid_time(hhmm) ? hhmm : "--:--";
         unsigned digit = (unsigned)(row - 1);
-        clock_digit(frame, positions[digit], time[digit + (digit >= 2)]);
+        clock_digit(frame, positions[digit], time[digit + (digit >= 2)], top);
     }
     if (row == 5) {
-        strip(frame, 62, 22, 4, 0xf);
-        strip(frame, 62, 36, 4, 0xf);
+        strip(frame, 62, 22 + (top - 12) / 2, 4, 0xf);
+        strip(frame, 62, 36 + (top - 12) / 2, 4, 0xf);
         strip(frame, 0, 52, NX_LCD_WIDTH, 1);
     }
     if (row == 7) clock_footer(frame);
@@ -623,6 +634,7 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
         [NX_SAVER_MENU] = clock_face, [NX_ABOUT] = info
     };
     int page = nx_page();
+    unsigned clock_top = 12;
     bool clock_status = false;
     for (int row = 0; row < NX_ROWS; ++row) {
         const char *s = line(row);
@@ -633,10 +645,10 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
             const char *title = page == NX_STATIONS ? nx_label(NXL_STATION_LIST) :
                                 page == NX_NOW_PLAYING ? nx_label(NXL_ON_AIR) :
                                 page == NX_BRIGHTNESS_MENU ? nx_label(NXL_BRIGHTNESS) : s;
-            if (page == NX_CLOCK_INFO) clock_alarm_header(frame);
+            if (page == NX_CLOCK_INFO) clock_top = clock_alarm_header(frame);
             else header(frame, page, title);
         } else if (page == NX_CLOCK_INFO) {
-            clock_info(frame, row, hhmm ? hhmm : nx_clock_time());
+            clock_info(frame, row, hhmm ? hhmm : nx_clock_time(), clock_top);
         } else if (page == NX_STATIONS || page == NX_FAVORITES_VIEW) {
             bool favorites = page == NX_FAVORITES_VIEW;
             if (!(favorites ? nx_favorite_count() : nx_station_count())) {

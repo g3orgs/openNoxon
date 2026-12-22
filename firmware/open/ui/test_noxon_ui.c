@@ -191,6 +191,13 @@ static void stations_and_audio(void)
 static void remote_shortcuts(void)
 {
     init();
+    nx_key(NX_PLAYER_KEY);
+    assert(nx_page() == NX_NOW_PLAYING && nx_player_status() == NX_STOPPED);
+    assert(nx_poll() == NX_NONE);
+    nx_key(NX_BACK);
+    assert(nx_page() == NX_STATIONS);
+    nx_key(NX_BACK);
+    assert(nx_page() == NX_MENU);
     nx_key(NX_SETTINGS_KEY);
     assert(nx_page() == NX_SETTINGS);
     nx_key(NX_PLAY);
@@ -211,6 +218,12 @@ static void remote_shortcuts(void)
     assert(nx_page() == NX_SETTINGS);
     nx_key(NX_STATIONS_KEY);
     assert(nx_page() == NX_STATIONS && nx_player_status() == NX_PLAYING);
+    nx_key(NX_INFO_KEY);
+    assert(nx_page() == NX_CLOCK_INFO);
+    nx_key(NX_PLAYER_KEY);
+    assert(nx_page() == NX_NOW_PLAYING && nx_player_status() == NX_PLAYING);
+    nx_key(NX_HOME);
+    assert(nx_page() == NX_MENU);
     assert(nx_player_request() == stream && nx_poll() == NX_NONE);
 }
 
@@ -829,6 +842,32 @@ static void discard_hidden_wlan_draft(void)
     assert(!nx_wlan_start_scan());
 }
 
+static void playback_shortcut_discards_wlan_draft(void)
+{
+    init();
+    nx_enable_wlan_assistant(1);
+    assert(nx_wlan_profile("Heimnetz", "Testschluessel", 1));
+    action(NX_SAVE, 0);
+    assert(nx_wlan_start_scan());
+    unsigned stale = action(NX_SCAN_WLAN, 0);
+    nx_key(NX_PLAYER_KEY);
+    assert(nx_page() == NX_NOW_PLAYING && nx_poll() == NX_NONE);
+    const struct nx_wlan_network networks[] = {{"Neues Netz", 1}};
+    nx_wlan_scan_result(stale, 1, networks, 1);
+    assert(nx_wlan_scan_count() == 0);
+
+    assert(nx_wlan_start_scan());
+    nx_wlan_scan_result(action(NX_SCAN_WLAN, 0), 1, networks, 1);
+    nx_key(NX_OK);
+    assert(nx_edit_field() == NX_PSK);
+    nx_key(NX_DIGIT_2);
+    nx_key(NX_PLAYER_KEY);
+    assert(nx_page() == NX_NOW_PLAYING && nx_edit_field() == 0 && nx_poll() == NX_NONE);
+    assert(nx_network_mode() == NX_LAN);
+    assert(!strcmp(nx_config_text(NX_SSID), "Heimnetz"));
+    assert(!strcmp(nx_wifi_key(), "Testschluessel"));
+}
+
 static void wlan_change_rollback(void)
 {
     unsigned char baseline[NX_SETTINGS_BYTES], exported[NX_SETTINGS_BYTES];
@@ -1259,6 +1298,7 @@ int main(void)
     wlan_scan_flow();
     wlan_scan_with_static_ip();
     discard_hidden_wlan_draft();
+    playback_shortcut_discards_wlan_draft();
     wlan_change_rollback();
     wlan_change_commit();
     passive_scan_stages_profile_on_lan();

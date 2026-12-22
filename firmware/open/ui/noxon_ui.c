@@ -1654,7 +1654,7 @@ void nx_key(int key)
     nx_user_activity();
     radio.message = 0;
     if (radio.page == NX_EDIT) {
-        if (key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY ||
+        if (key == NX_PLAYER_KEY || key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY ||
             key == NX_FAVORITES_KEY || key == NX_INFO_KEY) {
             editor_key(NX_HOME);
         } else {
@@ -1662,10 +1662,14 @@ void nx_key(int key)
             return;
         }
     }
-    if (key == NX_HOME || key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY) {
+    if (key == NX_HOME || key == NX_PLAYER_KEY || key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY) {
         if (radio.page == NX_NETWORK_MENU || radio.page == NX_WLAN_SCAN)
             byte_clear(&radio.draft, sizeof radio.draft);
-        page(key == NX_STATIONS_KEY ? NX_STATIONS : key == NX_SETTINGS_KEY ? NX_SETTINGS : NX_MENU);
+        int target = NX_MENU;
+        if (key == NX_PLAYER_KEY) target = NX_NOW_PLAYING;
+        else if (key == NX_STATIONS_KEY) target = NX_STATIONS;
+        else if (key == NX_SETTINGS_KEY) target = NX_SETTINGS;
+        page(target);
         return;
     }
     if (radio.page == NX_KEY_TEST && key != NX_BACK) {
@@ -1995,7 +1999,8 @@ static void render_key(void)
         [NX_MUTE] = NXL_MUTED, [NX_PRESET_SAVE] = NXL_SAVE,
         [NX_STATIONS_KEY] = NXL_RADIO, [NX_SETTINGS_KEY] = NXL_SETTINGS,
         [NX_FAVORITES_KEY] = NXL_KEY_FAVORITES, [NX_FAVORITE_TOGGLE] = NXL_KEY_LIKE,
-        [NX_FAVORITE_REMOVE] = NXL_KEY_DISLIKE, [NX_INFO_KEY] = NXL_CLOCK
+        [NX_FAVORITE_REMOVE] = NXL_KEY_DISLIKE, [NX_INFO_KEY] = NXL_CLOCK,
+        [NX_PLAYER_KEY] = NXL_PLAYBACK
     };
     int key = radio.last_key;
     int digit = key >= NX_DIGIT_0 && key <= NX_DIGIT_9;
@@ -2046,31 +2051,34 @@ unsigned nx_clock_alarm_line(char *out, unsigned capacity, unsigned slot)
     unsigned used = 0;
     int heading = slot == 0;
     if (!out || !capacity) return NX_ALARM_COUNT;
+    const char *label = nx_label(NXL_ALARM);
+    unsigned label_length = length(label);
+    const char *suffix = nx_language() == NX_LANG_DE ? " Uhr" : "";
+    unsigned suffix_length = length(suffix);
     for (; slot < NX_ALARM_COUNT; ++slot) {
         const struct nx_alarm *alarm = &radio.alarms[slot];
         if (!alarm->enabled || !valid_index(alarm->station)) continue;
-        const char *label = nx_label(NXL_ALARM);
-        unsigned label_length = length(label);
         char digits[6];
         format_time(digits, alarm->minute / 60, alarm->minute % 60);
         const char *time = digits + (digits[0] == '0');
         unsigned time_length = length(time);
-        unsigned need = (used != 0) + (heading ? label_length + 5 : 2) + time_length;
+        unsigned need = (used != 0) + (heading ? label_length + 2 : 0) + 4 + time_length + suffix_length;
         if (need >= capacity - used) break;
         if (used) out[used++] = ' ';
         if (heading) {
             byte_copy(out + used, label, label_length);
             used += label_length;
             out[used++] = ':';
+            out[used++] = ' ';
         }
+        out[used++] = '(';
         out[used++] = (char)('1' + slot);
-        if (heading) {
-            out[used++] = ' ';
-            out[used++] = '-';
-            out[used++] = ' ';
-        } else out[used++] = ':';
+        out[used++] = ')';
+        out[used++] = ' ';
         byte_copy(out + used, time, time_length);
         used += time_length;
+        byte_copy(out + used, suffix, suffix_length);
+        used += suffix_length;
         heading = 0;
     }
     out[used] = '\0';
@@ -2081,7 +2089,7 @@ static void render_clock_info(void)
 {
     text_at(0, 0, nx_label(NXL_CLOCK));
     text_at(3, 0, nx_clock_time());
-    static const int alarm_rows[] = {1, 2, 4};
+    static const int alarm_rows[] = {1, 2, 4, 5, 6};
     unsigned slot = 0;
     for (unsigned i = 0; i < sizeof alarm_rows / sizeof alarm_rows[0] && slot < NX_ALARM_COUNT; ++i) {
         char line[NX_COLUMNS + 1];

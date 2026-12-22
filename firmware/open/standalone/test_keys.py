@@ -19,8 +19,9 @@ RETURN, EVENT = 0x60200000, 0x601FF000
 PRESS, HOLD, RELEASE = range(3)
 UP, DOWN, LEFT, RIGHT, PLAY, PRESET_1 = 1, 2, 3, 4, 8, 14
 OK, HOME, VOL_UP, VOL_DOWN, PREVIOUS, DIGIT_0 = 5, 7, 10, 11, 12, 21
-STATIONS_KEY, SETTINGS_KEY, FAVORITES_KEY, SMILE, DISLIKE, INFO_KEY = range(31, 37)
-EDIT, ALARM_MENU = 8, 15
+STATIONS_KEY, SETTINGS_KEY, FAVORITES_KEY, SMILE, DISLIKE, INFO_KEY, PLAYER_KEY = range(31, 38)
+MENU, NOW_PLAYING, EDIT, ALARM_MENU = 0, 2, 8, 15
+ALARM_TEST_SYMBOLS = {"nx_alarm_configure", "nx_alarm_at", "nx_preset_assign"}
 
 
 class KeyBoard:
@@ -219,7 +220,7 @@ def verify(image, symbols, *, clock_running):
 
     # TerraTec 6921 handset shortcuts, including the Info command outside
     # the contiguous 0x01..0x1f range.
-    for cmd, code in ((0x18, STATIONS_KEY), (0x19, SETTINGS_KEY), (0x1A, FAVORITES_KEY),
+    for cmd, code in ((0x17, PLAYER_KEY), (0x18, STATIONS_KEY), (0x19, SETTINGS_KEY), (0x1A, FAVORITES_KEY),
                       (0x0F, SMILE), (0x0E, DISLIKE), (0x4C, INFO_KEY)):
         command(cmd)
         assert run_ms(1) == [(code, PRESS)]
@@ -299,14 +300,34 @@ def verify(image, symbols, *, clock_running):
     assert vm.mem_read(call("nx_local_line", 2), 2) == b"**"
     assert board.logs == b"Keys: NEC raw 0xec13f304\r\n"
 
-    if "nx_alarm_configure" in symbols:
+    def dispatch(events):
+        handlers = ("nx_key", "nx_key_long", "nx_key_up")
+        for code, kind in events:
+            call(handlers[kind], code)
+
+    run_ms(190)
+    call("nx_init")
+    while call("nx_poll"):
+        pass
+    call("nx_key", STATIONS_KEY)
+    call("nx_key", PLAY)
+    assert call("nx_poll") == 1
+    request = call("nx_action_id")
+    call("nx_player_result_for", request, 2)
+    call("nx_key", SETTINGS_KEY)
+    command(0x17)
+    dispatch(run_ms(1))
+    dispatch(run_ms(190))
+    assert call("nx_page") == NOW_PLAYING and call("nx_poll") == 0
+    for _ in range(2):
+        command(0x11)
+        dispatch(run_ms(1))
+        dispatch(run_ms(190))
+    assert call("nx_page") == MENU and call("nx_poll") == 0
+
+    if ALARM_TEST_SYMBOLS <= symbols.keys():
         # Feed both the front-panel and NEC tap/hold/release sequences
         # through the real alarm menu with a preset already assigned.
-        def dispatch(events):
-            handlers = ("nx_key", "nx_key_long", "nx_key_up")
-            for code, kind in events:
-                call(handlers[kind], code)
-
         def enabled():
             return unpack("<iiIII", vm.mem_read(call("nx_alarm_at", 1), 20))[1]
 
@@ -320,6 +341,8 @@ def verify(image, symbols, *, clock_running):
         assert call("nx_poll") == 1
         request = call("nx_action_id")
         call("nx_player_result_for", request, 2)
+        while call("nx_poll"):
+            pass
         call("nx_key", HOME)
         assert bytes(vm.mem_read(call("nx_line", 1), 8)).startswith(b"> Alarm")
         call("nx_key", PLAY)
@@ -337,7 +360,7 @@ def verify(image, symbols, *, clock_running):
         assert enabled() == 1
         assert repeat_nec() == []
         dispatch(run_ms(190))
-        assert enabled() == 1 and call("nx_player_request") == request
+        assert enabled() == 1 and call("nx_poll") == 6 and call("nx_poll") == 0
 
         board.raw = 1 << 6
         dispatch(run_ms(108))
@@ -347,13 +370,14 @@ def verify(image, symbols, *, clock_running):
         dispatch(events)
         board.raw = 0
         dispatch(run_ms(108))
-        assert enabled() == 0 and call("nx_player_request") == request
+        assert enabled() == 0 and call("nx_poll") == 6 and call("nx_poll") == 0
 
         command(0x02)
         dispatch(run_ms(1))
-        assert call("nx_page") == ALARM_MENU and call("nx_player_request") == request
+        assert call("nx_page") == ALARM_MENU and call("nx_poll") == 0
         dispatch(run_ms(190))
-        assert call("nx_page") != ALARM_MENU and call("nx_player_request") != request
+        assert call("nx_page") == NOW_PLAYING and call("nx_poll") == 1
+        assert vm.mem_read(call("nx_line", 1), 12) == b"Secret Agent"
 
 
 def main():
@@ -365,8 +389,8 @@ def main():
     symbols = load_symbols(args.nm, args.build / "openNoxon.elf")
     for clock_running in (False, True):
         verify(image, symbols, clock_running=clock_running)
-    print("ARM926 keys front-panel reads, NEC frames and repeats passed")
-    if "nx_alarm_configure" in symbols:
+    print("ARM926 keys front-panel reads, NEC frames, repeats and Home playback shortcut passed")
+    if ALARM_TEST_SYMBOLS <= symbols.keys():
         print("ARM926 alarm hold toggles once on IR and front panel and preserves playback")
 
 

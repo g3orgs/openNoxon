@@ -482,24 +482,42 @@ static void clock_alarm_header_and_footer(void)
     assert(nx_line(7)[0] == '#' && !strstr(nx_line(7), "Gestoppt"));
     check_footer_text(109, "40%");
 
-    static const unsigned minutes[NX_ALARM_COUNT] = {450, 485, 845, 1145, 1350};
+    static const unsigned minutes[NX_ALARM_COUNT] = {390, 420, 845, 1145, 1350};
     for (unsigned i = 0; i < NX_ALARM_COUNT; ++i)
         assert(nx_alarm_configure(i + 1, &(struct nx_alarm){
             .station = 5, .enabled = i < 2, .minute = minutes[i], .volume = 40, .brightness = 20}));
-    char line[32];
+    char line[35];
     assert(nx_clock_alarm_line(line, sizeof line, 0) == NX_ALARM_COUNT);
-    assert(!strcmp(line, "Alarm:1 - 7:30 2:8:05"));
-    assert(strstr(nx_line(0), "Uhrzeit") && strstr(nx_line(1), line));
+    assert(!strcmp(line, "Alarm: (1) 6:30 Uhr (2) 7:00 Uhr"));
+    assert(strstr(nx_line(0), "Uhrzeit"));
+    assert(strstr(nx_line(1), "Alarm: (1) 6:30 Uhr") && strstr(nx_line(2), "(2) 7:00 Uhr"));
     draw_time(NX_CLOCK_INFO, "07:25");
-    assert(ink(2) && !ink(0));
+    assert(ink(0) && ink(2) && !ink(6));
+
+    static const char *const localized[] = {
+        "Alarm: (1) 6:30 Uhr (2) 7:00 Uhr", "Alarm: (1) 6:30 (2) 7:00",
+        "Alarma: (1) 6:30 (2) 7:00", "Alarme: (1) 6:30 (2) 7:00"
+    };
+    for (int language = 0; language < NX_LANGUAGE_COUNT; ++language) {
+        assert(nx_set_language(language));
+        assert(nx_clock_alarm_line(line, sizeof line, 0) == NX_ALARM_COUNT);
+        assert(!strcmp(line, localized[language]));
+    }
+    assert(nx_set_language(NX_LANG_DE));
 
     for (unsigned slot = 3; slot <= NX_ALARM_COUNT; ++slot) assert(nx_alarm_toggle(slot));
+    assert(nx_alarm_configure(1, &(struct nx_alarm){5, 1, 1253, 40, 20}));
+    assert(nx_alarm_configure(2, &(struct nx_alarm){5, 1, 1439, 40, 20}));
     unsigned slot = nx_clock_alarm_line(line, sizeof line, 0);
-    assert(slot == 3 && !strcmp(line, "Alarm:1 - 7:30 2:8:05 3:14:05"));
+    assert(slot == 2 && !strcmp(line, "Alarm: (1) 20:53 Uhr (2) 23:59 Uhr"));
+    slot = nx_clock_alarm_line(line, sizeof line, slot);
+    assert(slot == 4 && !strcmp(line, "(3) 14:05 Uhr (4) 19:05 Uhr"));
     assert(nx_clock_alarm_line(line, sizeof line, slot) == NX_ALARM_COUNT);
-    assert(!strcmp(line, "4:19:05 5:22:30"));
+    assert(!strcmp(line, "(5) 22:30 Uhr"));
+    assert(strstr(nx_line(6), line));
     draw_time(NX_CLOCK_INFO, "07:25");
-    assert(ink(0) && ink(6) && !ink(11));
+    assert(pixel(124, 1) && ink(0) && ink(6) && ink(12) && !ink(18));
+    assert(!pixel(10, 17) && pixel(10, 19) && pixel(62, 25) && pixel(62, 39));
 
     assert(nx_play_station(5));
     while (nx_poll()) {}

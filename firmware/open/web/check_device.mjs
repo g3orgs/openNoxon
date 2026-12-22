@@ -125,11 +125,24 @@ try {
   await page.waitForSelector("#screenClock:visible");
   assert.equal(await page.textContent("#screenClockIcon"),"▶");
   assert.equal(await page.textContent("#screenClockStation"),"Groove Salad");
-  assert.equal(await page.textContent("#screenClockAlarms"),"Alarm:5 - 7:25");
+  assert.equal(await page.textContent("#screenClockAlarms"),"Alarm: (5) 7:25 Uhr");
+  const activeClock = await state();
+  const multipleAlarms = {...activeClock, alarms:activeClock.alarms.map((alarm, index) => ({
+    ...alarm, enabled:true, station:5, time:["06:30","07:00","13:45","18:30","23:59"][index]
+  }))};
+  for (const [language, heading, suffix] of [["de","Alarm"," Uhr"], ["en","Alarm",""],
+    ["es","Alarma",""], ["fr","Alarme",""]]) {
+    await page.evaluate(snapshot => window.apply(snapshot), {...multipleAlarms, language});
+    const times = ["6:30","7:00","13:45","18:30","23:59"].map((time, index) =>
+      "(" + (index + 1) + ") " + time + suffix);
+    assert.equal(await page.textContent("#screenClockAlarms"),heading + ": " + times.join(" "));
+    assert.deepEqual(await page.locator("#screenClockAlarms span").allTextContents(),times);
+  }
+  await page.evaluate(snapshot => window.apply(snapshot), activeClock);
   await remote(9);
   assert.equal(await page.textContent("#screenClockIcon"),"■");
   assert.equal(await page.textContent("#screenClockStation"),"");
-  assert.equal(await page.textContent("#screenClockAlarms"),"Alarm:5 - 7:25");
+  assert.equal(await page.textContent("#screenClockAlarms"),"Alarm: (5) 7:25 Uhr");
   const legacyClockState = await state();
   delete legacyClockState.alarms;
   legacyClockState.player.station = 0;

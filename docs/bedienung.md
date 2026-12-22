@@ -1,48 +1,194 @@
-# openNoxon bedienen
+# openNoxon-Handbuch
 
-## Radio und Fernbedienung
+Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. Die Menünamen in diesem Handbuch folgen der deutschen Oberfläche.
 
-Beim Start erscheint das openNoxon-Logo drei Sekunden lang.
+[Menüstruktur als PDF](menuestruktur.pdf) · [Menüstruktur als Bild](screenshots/menuestruktur.png) · [Installation, Update und Wiederherstellung](update.md) · [Releases](https://github.com/g3orgs/openNoxon/releases)
 
-Unter **Internetradio** wählst du einen Sender mit ↑ oder ↓. **Play** oder **OK** startet die Wiedergabe. Im Menü bestätigt **Play** die Auswahl. **Stations** öffnet die Senderliste, **Setup** die Einstellungen.
+[Erste Schritte](#schnellstart) · [Tasten](#tasten-und-menüs) · [Netzwerk](#lan-und-wifi) · [Weboberfläche](#weboberfläche) · [Uhr und Anzeige](#uhr-helligkeit-und-bildschirmschoner) · [Alarme](#alarme) · [MQTT](#mqtt-und-home-assistant) · [Simulator](#simulator-ausprobieren)
 
-- **Favoriten** · In der Senderliste markiert oder entfernt der lachende Smiley einen Favoriten. Ein Herz erscheint vor dem Namen. **FAV** öffnet die Favoritenliste.
-- **Senderspeicher** · Am Gerät sind 1 bis 5 erreichbar, mit der Fernbedienung und der Webseite 1 bis 9. Ein kurzer Druck ruft den Platz auch aus einem anderen Menü auf. In Text- und Zahlenfeldern dienen die Ziffern zur Eingabe. Zum Belegen auf der Fernbedienung **Store 0–9** und dann die gewünschte Ziffer drücken.
-- **Uhr** · **i** zeigt die große Uhr. Oben erscheinen Nummern und Uhrzeiten der aktiven Alarme. Unten stehen das Wiedergabe- oder Stoppsymbol, bei laufender Wiedergabe der Sender und rechts die Lautstärke in Prozent. Ein laufender Stream spielt weiter. Nach **Stop** startet **Play** in dieser Ansicht den letzten Sender erneut. Unter **Einstellungen → Bildschirmschoner** lässt sich der automatische Wechsel zur Uhr als Wartezeit von 1 bis 3600 Sekunden einstellen. Mit 0 ist die Funktion aus.
-- **Status** · Im Hauptmenü steht links neben LAN oder WiFi die Pufferanzeige während der Wiedergabe. Die IP-Adresse steht unter **Einstellungen → Netzwerk**. Autor, Version, Build-Datum und GitHub-Adresse stehen unter **Einstellungen → About**.
+## Schnellstart
 
-## Netzwerk und Webseite
+1. Verbinde das Radio per Netzwerkkabel mit dem Router und schalte es am rückseitigen Netzschalter ein. Das openNoxon-Logo erscheint für etwa drei Sekunden. Anschließend öffnet sich das Hauptmenü.
+2. Wähle **Internetradio**, markiere mit ↑ oder ↓ einen Sender und starte ihn mit **Play** oder **→ (OK)**. Die Wiedergabeansicht zeigt Sender, Status, Lautstärke in Prozent und rechts unten die Uhrzeit.
+3. Drücke auf der Fernbedienung **Setup** und öffne **Netzwerk**, um die IP-Adresse abzulesen. Im Auslieferungszustand wird sie per DHCP vergeben. Gib die Adresse mit `http://` im Browser ein, etwa `http://192.0.2.42/`.
+4. Stoppe vor dem Ausschalten kurz die Wiedergabe und warte nach Änderungen, bis das Radio die Einstellungen gespeichert hat. Das Gerät schreibt die Daten bei gestoppter Wiedergabe und nach abgeschlossenem Netzwerkaufbau.
 
-Per LAN bekommt das Radio in der Grundeinstellung seine Adresse über DHCP. Unter **Einstellungen → Netzwerk** sind DHCP und eine manuelle IPv4-Konfiguration verfügbar. Öffne die dort angezeigte IP-Adresse im Browser. Die Weboberfläche passt sich an schmale Handy-Displays an und bietet neben der Geräteanzeige Navigationstasten, Wiedergabe, Lautstärke und Speicherplätze.
+## Tasten und Menüs
 
-Für **WiFi** braucht das Radio ein kompatibles 2,4-GHz-Netz mit WPA2-Personal (PSK, AES/CCMP). WPA3-only und Netze mit verpflichtendem Management Frame Protection sind ungeeignet. Stelle **Modus** auf WiFi und öffne **WiFi suchen**. Wähle das Netz, gib den Schlüssel ein und bestätige **Verbinden**. Für eine neue Suche bei bestehender WiFi-Verbindung verbinde das Netzwerkkabel und wechsle zuerst auf LAN. Du kannst im LAN-Modus das WiFi-Profil auch im Browser vorbereiten und den Schlüssel beim Eingeben anzeigen lassen.
+### Gerät und Fernbedienung
 
-Die Vorschau bevorzugt Kanal 1 bei der Anmeldung. Auf diesem Kanal wurde WiFi am Projektgerät erprobt.
+| Taste | Funktion |
+| --- | --- |
+| **↑ / ↓** am Gerät oder Handsender | Im Menü blättern. In einem geöffneten Einstellfeld den Wert ändern. |
+| **→ (OK)** oder **Play** am Gerät oder Handsender | Menüpunkt öffnen oder Auswahl bestätigen. In der Senderliste den gewählten Stream starten. |
+| **← (Back)** am Gerät oder Handsender | Eine Ebene zurück. Von der Wiedergabe führt der erste Druck zur Senderliste und der zweite ins Hauptmenü. |
+| **Stop** am Gerät oder Handsender | Wiedergabe oder laufenden Verbindungsaufbau beenden. Im Texteditor das offene Feld verwerfen. |
+| **⏮ / ⏭** am Gerät oder Handsender | In der Wiedergabe zum vorherigen oder nächsten Sender wechseln. Im Texteditor löscht ⏮ ein Zeichen. |
+| **1–5 am Gerät**, **1–9 am Handsender** | Kurzer Druck ruft den belegten Senderspeicher auf. In Text- und Zahlenfeldern dienen die Ziffern des Handsenders zur Eingabe. In der Alarmliste schaltet langes Halten von 1–5 den zugehörigen Alarm um. |
+| **Home (Haussymbol)** am Handsender | Aus jeder Ansicht direkt zur Wiedergabe springen. Der aktuelle Stream läuft weiter. Bei gestoppter Wiedergabe bleibt das Radio still. |
+| **Stations (Globus)** und **Setup (Zahnräder)** | Senderliste beziehungsweise Einstellungen direkt öffnen. |
+| **Lachender Smiley**, **trauriger Smiley**, **FAV** | Den ausgewählten Favoriten umschalten, die Markierung entfernen beziehungsweise die Favoritenliste öffnen. |
+| **Store 0–9**, dann **1–9** | Den aktuellen oder in der Senderliste ausgewählten Sender auf dem gewählten Platz speichern. |
+| **+ / −**, **Stumm** am Handsender | Lautstärke einstellen oder Ton stumm schalten. Während einer Texteingabe wechselt **+** zwischen Groß- und Kleinbuchstaben. |
+| **i (Display)** am Handsender | Die große Uhr öffnen. Erneutes Drücken führt zur vorherigen Ansicht zurück. |
 
-Auf der Fernbedienung trägt **2** die Buchstaben `abc`, **3** `def` bis **9** `wxyz`. Drücke dieselbe Ziffer wiederholt, um die Zeichen dieser Taste zu wechseln. Die **1** enthält Satzzeichen, die **0** auch ein Leerzeichen. **+** wechselt zwischen Groß- und Kleinbuchstaben, **⏮** löscht ein Zeichen und **Play** übernimmt das Feld.
+### Hauptmenü
 
-## Sender und Einstellungen sichern
+| Menüpunkt | Inhalt |
+| --- | --- |
+| **Alarme** | Fünf tägliche Alarme einrichten, prüfen und umschalten. |
+| **Internetradio** | Durch die Senderliste blättern, Streams starten und Favoriten markieren. |
+| **Wiedergabe** | Sender, Wiedergabestatus, Lautstärke und Ortszeit sehen. |
+| **Einstellungen** | Netzwerk, Beleuchtung, Uhr und weitere Geräteoptionen öffnen. |
 
-Unter **Sender** auf der Webseite kannst du Sender hinzufügen, sortieren, umbenennen, löschen und ihre Adresse ändern. Der Player erwartet einen MP3-Stream über HTTP. Die Liste fasst bis zu 14 Sender einschließlich der sechs Werkssender.
+Oben im Hauptmenü steht der aktive Netzwerkmodus **LAN** oder **WiFi**. Das kleine Symbol links daneben zeigt während der Wiedergabe den Audiopuffer an. Die IP-Adresse steht unter **Einstellungen → Netzwerk**.
 
-**CSV exportieren** sichert Namen und URLs in der angezeigten Reihenfolge. **CSV importieren** zeigt eine Vorschau. Die Bestätigung ersetzt die ganze Senderliste. **Geräteinfo → Einstellungen exportieren** lädt eine separate JSON-Datei zur Dokumentation der übrigen Einstellungen. Eine spätere Übernahme der Sender erfolgt über den CSV-Import. WiFi- und MQTT-Kennwörter separat bereithalten. Senderdateien können durch eigene Stream-URLs persönliche Zugangsdaten enthalten.
+![Hauptmenü in der blau-weißen LCD-Vorschau](screenshots/display-hauptmenue.png)
 
-Die Sprache des Radios und der Webseite lässt sich unter **Einstellungen → Sprache** oder oben im Browser umstellen. Unter **Uhrzeit** kannst du Ortszeit und Zeitzone einstellen oder einen NTP-Server zur Synchronisierung angeben. Stoppe nach Änderungen kurz die Wiedergabe, damit ausstehende Einstellungen dauerhaft gespeichert werden können.
+### Einstellungen am Gerät
+
+| Menüpunkt | Inhalt |
+| --- | --- |
+| **Netzwerk** | LAN oder WiFi wählen, Netze suchen, WiFi-Name und Schlüssel eingeben sowie DHCP oder manuelle IPv4-Daten einstellen. |
+| **Helligkeit** | Beleuchtung in elf Stufen von 0 bis 100 % einstellen. |
+| **Tastentest** | Erfasste Tastenereignisse prüfen. Mit **Setup** zurück zu den Einstellungen oder mit **Home** zur Wiedergabe. |
+| **Firmware** | IP-Adresse für die Wartung ablesen. Der Installationsablauf steht in der Update-Anleitung. [Firmware und Wiederherstellung](update.md) |
+| **Uhrzeit** | Ortszeit manuell stellen oder NTP-Server, Zeitzone und EU-Sommerzeit wählen. |
+| **Sprache** | Deutsch, Englisch, Spanisch oder Französisch einstellen. Die Auswahl gilt auch im Browser. |
+| **Bildschirmschoner** | Wartezeit bis zur automatischen Uhransicht in Sekunden festlegen. |
+| **About** | Autor DM1OK, Firmware-Version, Build-Datum und Projektadresse ablesen. Im Browser ist der Link unter **Geräteinfo → About** anklickbar. [Projekt auf GitHub](https://github.com/g3orgs/openNoxon) |
+
+## Sender, Favoriten und Kurzwahl
+
+Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender die direkte MP3-Stream-Adresse des Anbieters mit `http://`. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
+
+In der Liste **Internetradio** markiert der lachende Smiley den ausgewählten Sender mit einem Herz. Ein weiterer Druck entfernt die Markierung. Unter **FAV** kannst du die markierten Sender durchblättern und genauso starten wie in der Hauptliste.
+
+Für die Kurzwahl wähle den gewünschten Sender aus oder starte ihn. Drücke am Handsender **Store 0–9** und dann **1–9**. Am Gerät rufen die fünf Speichertasten dieselben Plätze 1–5 ab. Die Plätze 6–9 sind am Handsender und im Web erreichbar. Ein kurzer Druck funktioniert auch aus einem anderen Menü, solange du kein Text- oder Zahlenfeld bearbeitest. In der Alarmliste erfolgt der Abruf beim Loslassen einer kurz gedrückten Taste 1–5.
+
+## LAN und WiFi
+
+### LAN und IPv4
+
+Wähle unter **Einstellungen → Netzwerk** den Modus **LAN**. Für die meisten Heimnetze ist **IP: DHCP** passend. Bei manueller Konfiguration trägst du IPv4-Adresse, Netzmaske, Gateway und DNS-Server ein. Bestätige mit **Übernehmen**. Bei einer geänderten Adresse öffnest du die Webseite des Radios erneut unter der im Menü angezeigten IP.
+
+### WiFi am Radio einrichten
+
+Das Radio unterstützt **2,4 GHz mit WPA2-Personal (PSK, AES/CCMP)**. Der geprüfte Firmwarestand bevorzugt bei der Anmeldung **Kanal 1**. Offene Netze, WEP, TKIP, WPA2-Enterprise, reine WPA3-Netze und Netze mit verpflichtender Management Frame Protection (PMF) werden nicht unterstützt. Ein WPA2/WPA3-Übergangsnetz ist geeignet, wenn es dem NOXON WPA2-PSK und CCMP ohne verpflichtendes PMF anbietet.
+
+1. Stoppe die Wiedergabe. Lasse für die Einrichtung das LAN-Kabel angeschlossen. Wenn das Radio bereits über WiFi verbunden ist, wähle zuerst **LAN** und bestätige mit **Übernehmen**.
+2. Öffne **Einstellungen → Netzwerk**, wechsle im Feld **Modus** auf **WiFi** und öffne **WiFi suchen**. Wähle dein Netz aus der Liste. Für ein verborgenes Netz gibst du die SSID direkt unter **WiFi-Name** ein.
+3. Gib den WiFi-Schlüssel ein und übernimm das Feld mit **Play**. Prüfe anschließend **IP: DHCP** oder deine manuellen IPv4-Werte.
+4. Wähle **Verbinden**. Warte, bis die neue IP-Adresse unter **Netzwerk** erscheint. Bei fehlgeschlagener Anmeldung oder IP-Zuteilung kehrt das Radio zum LAN-Profil zurück. Prüfe in diesem Fall das LAN-Kabel, die SSID, das Kennwort und die WiFi-Einstellungen des Routers.
+
+### WiFi-Schlüssel mit der Fernbedienung eingeben
+
+Drücke eine Ziffer mehrfach, um durch ihre Zeichen zu wechseln. Die nächste Ziffer oder eine kurze Pause startet das nächste Zeichen. Für **bad** drückst du **2**, **2**, wartest etwa eine Sekunde, drückst **2** für `a` und **3** für `d`.
+
+| Taste | Zeichen oder Funktion |
+| --- | --- |
+| **1** | `1`, dann `.` und weitere Satzzeichen. Zweimal drücken ergibt den Punkt. |
+| **2–9** | `abc2`, `def3`, `ghi4`, `jkl5`, `mno6`, `pqrs7`, `tuv8`, `wxyz9`. |
+| **0** | Erst `0`, dann Leerzeichen. |
+| **+** | Zwischen Groß- und Kleinbuchstaben wechseln. |
+| **← / →**, **↑ / ↓** | Cursor bewegen oder am Cursor weitere druckbare Zeichen durchgehen. |
+| **⏮** | Zeichen am Cursor löschen. Am Ende des Texts wird das letzte Zeichen gelöscht. Die Taste sitzt unten rechts über **Display**. |
+| **Play / OK** | Feld übernehmen. Rechts am Textende übernimmt das Feld ebenfalls. |
+| **Stop** | Das offene Feld verwerfen. **Home** verwirft den Netzwerkentwurf und zeigt die Wiedergabe. |
+
+Die erste neu eingegebene Ziffer ersetzt einen gespeicherten Schlüssel im Entwurf. Wenn du nur ein Zeichen korrigieren möchtest, bewege zuerst den Cursor. Die Fernbedienung unterstützt druckbare ASCII-Zeichen. Am Geräte-LCD erscheint das aktuelle Schlüsselzeichen kurz. In der Vorschau bleibt es maskiert.
+
+## Weboberfläche
+
+Öffne die IP-Adresse des Radios im Browser auf einem Rechner oder Handy im selben Netz. Die Seite passt sich schmalen Displays an. Unter **Anzeige → Geräteanzeige** findest du die aktuelle Anzeige und Softtasten für Navigation, **Menü**, **Play/OK**, **Stop**, Lautstärke, Favoriten, Uhr und Senderspeicher. **Menü** öffnet dort direkt das Hauptmenü. Die Sprache stellst du oben auf der Seite um. Deutsch ist voreingestellt.
+
+### WiFi und Netzwerkeinstellungen im Browser
+
+Bleibe für die Einrichtung über LAN verbunden. Öffne **Netzwerk** und wähle unter **Verbindung** entweder **WiFi-Profil vorbereiten** oder **WiFi**. Stoppe vor der Suche die Wiedergabe. Wähle dein Netz aus **WiFi suchen** oder trage die SSID von Hand ein. Im Eingabefeld für den Schlüssel wechseln **Anzeigen** und **Ausblenden** die Darstellung deiner aktuellen Eingabe. Nach dem Speichern ist das Feld leer. Ein leer gelassenes Feld behält den hinterlegten Schlüssel für dieselbe SSID.
+
+**WiFi-Profil speichern** übernimmt die Daten und lässt die LAN-Verbindung aktiv. **Mit WiFi verbinden** startet den Wechsel. Nach erfolgreicher Anmeldung und IP-Zuteilung öffnest du die Seite unter der neuen WiFi-IP. Beim Fehlschlag ist das Radio über das bisherige LAN-Profil wieder erreichbar. Eine erneute WiFi-Suche beginnt bei aktiver LAN-Verbindung.
+
+### Sender und Speicherplätze verwalten
+
+- **Sender hinzufügen** öffnet das Formular für Name und Stream-Adresse. Über das Stiftsymbol bearbeitest oder löschst du einen Eintrag. Mit ↑ und ↓ änderst du die Reihenfolge. Speicherplätze, Favoriten und Alarmzuordnungen folgen einem verschobenen Sender.
+- Unter **Speicherplätze** wählst du einen Sender und speicherst ihn auf einem der neun Plätze. **Abrufen** startet den dort hinterlegten Stream. Mit **×** leerst du die Belegung.
+- Wenn du die URL eines laufenden Senders änderst oder den Eintrag löschst, endet die Wiedergabe. Löschen gibt seine Speicherplätze frei, entfernt die Favoritenmarkierung und deaktiviert die zugehörigen Alarme.
+
+### CSV und JSON sichern
+
+**Sender → CSV exportieren** speichert Namen und Stream-Adressen in Listenreihenfolge. **CSV importieren** liest UTF-8 mit Semikolon oder Komma. Die Kopfzeile `name;url` ist optional. Prüfe die Vorschau und bestätige **Liste ersetzen**. Dadurch wird die ganze Liste übernommen. Bei einer fehlerhaften Zeile bleibt die bestehende Liste erhalten. Vorhandene Zuordnungen folgen beim Import den wiedererkannten Sendern. [Werkssender als CSV](../firmware/open/web/sender-werkseinstellung.csv)
+
+**Geräteinfo → Einstellungen exportieren** lädt die Einstellungsübersicht als JSON-Datei. Dazu gehören unter anderem Sprache, Netzprofile, Sender, Senderspeicher, Favoriten, Alarme, Uhr, Bildschirmschoner und Brokerprofil. Die JSON-Datei dient als Nachschlagehilfe bei der manuellen Wiederherstellung. Zum Wiederherstellen der Senderliste verwende die CSV-Datei. WiFi- und MQTT-Kennwörter separat bereithalten. Eigene Stream-Adressen können Zugangsdaten enthalten. Bewahre die Exporte entsprechend auf.
+
+Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speichert. Vor einem Update erst stoppen, kurz warten und beide Dateien exportieren.
+
+## Uhr, Helligkeit und Bildschirmschoner
+
+### Uhrzeit stellen
+
+Öffne **Einstellungen → Uhrzeit** oder im Browser **Uhrzeit → Zeitquelle**. Wähle **Automatisch (NTP)** oder **Manuell** und bestätige die Änderungen mit **Übernehmen**. Im Browser heißt die Schaltfläche **Uhrzeit übernehmen**.
+
+- **Automatisch (NTP)** verwendet ab Werk `pool.ntp.org`, UTC+01:00 und die automatische EU-Sommerzeit. Für Deutschland bleibt der Standardzeitversatz auch im Sommer UTC+01:00. Die Automatik schaltet die Anzeige auf UTC+02:00 um. Ein anderer NTP-Server lässt sich als Hostname oder IPv4-Adresse eintragen. Im Browser kannst du auch `ntp://pool.ntp.org:123/` eingeben. Bis zur ersten erfolgreichen Synchronisierung erscheint `--:--`.
+- **Manuell** stellt die Ortszeit im 24-Stunden-Format ein. Wähle am Gerät **Stunde** und tippe am Handsender vier Ziffern ein, etwa **0 8 3 0** für 08:30 Uhr. Nach einer Stromunterbrechung läuft die manuelle Uhr ab der zuletzt gespeicherten Stunde und Minute weiter. Stelle sie bei Bedarf erneut. NTP holt sich nach dem Neustart die aktuelle Zeit aus dem Netz.
+
+### Große Uhr und Hintergrundbeleuchtung
+
+**i** zeigt die große Uhr. Oben stehen die aktiven Alarme, etwa `Alarm: (1) 6:30 Uhr (2) 7:00 Uhr`. Unten zeigt das LCD den Wiedergabe- oder Stoppstatus, bei laufender Wiedergabe den Sendernamen und rechts die Lautstärke in Prozent. **Stop** hält den Stream an. Mit **Play** startet der letzte Sender erneut, und die Uhr bleibt sichtbar.
+
+![Uhransicht bei Stopp und Wiedergabe in der LCD-Vorschau](screenshots/display-uhr.png)
+
+Unter **Einstellungen → Helligkeit** stellst du die Beleuchtung mit ↑ oder ↓ in Zehnerschritten ein. Im Browser findest du den Regler unter **Anzeige**. **0 %** schaltet die Hintergrundbeleuchtung aus. Für vollständige Stille nutze **Stumm**. **0 % Lautstärke** ist die kleinste Reglerstufe.
+
+Unter **Einstellungen → Bildschirmschoner** oder im Webabschnitt **Uhrzeit** legst du eine Wartezeit von **1 bis 3600 Sekunden** fest. Nach dieser Zeit ohne Bedienung erscheint die große Uhr, und ein laufender Stream spielt weiter. **0** deaktiviert den automatischen Wechsel. Für die Nacht kannst du zusätzlich die Helligkeit reduzieren.
 
 ## Alarme
 
-Im Hauptmenü unter **Alarme** und im gleichnamigen Webabschnitt stehen fünf tägliche Alarme bereit. Jeder hat eine Uhrzeit, einen Sender, eine Lautstärke und eine Helligkeit. Ein langer Druck auf 1 bis 5 in der Alarmliste schaltet den jeweiligen Alarm ein oder aus. Das Radio braucht zur Weckzeit Strom, eine gültige Ortszeit und eine erreichbare Stream-Adresse.
+Richte bis zu fünf tägliche Alarme ein. Jeder Alarm hat eine **Ortszeit**, einen **Sender**, eine **Lautstärke** und eine **Displayhelligkeit**.
+
+1. Öffne im Hauptmenü **Alarme** und wähle Platz **1–5**. Öffne das Profil mit **Play** oder **→**.
+2. Stelle den Alarm auf **An**, trage Stunde und Minute ein und wähle Sender, Lautstärke und Helligkeit. Öffne einen Wert mit **→**, passe ihn mit ↑ oder ↓ an und bestätige ihn. Stunde und Minute kannst du per Zifferntaste eingeben.
+3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** findest du dieselben Felder und die Schaltfläche **Alarm übernehmen**.
+4. Halte in der Alarmliste eine der Tasten **1–5**, um den passenden Alarm umzuschalten. Eine Kurzbetätigung startet den belegten Senderspeicher. Aktive Alarme stehen über der großen Uhr.
+
+Zum Wecken braucht das Radio Strom, eine gültige Ortszeit und einen erreichbaren Stream. Wenn zwei Alarme zur selben Minute fällig sind, spielt der Alarm mit der kleineren Nummer. War das Gerät zum Termin ausgeschaltet, wartet es auf den nächsten Termin.
 
 ## MQTT und Home Assistant
 
-Aktiviere **MQTT** im Webinterface und trage die IP-Adresse oder den Hostnamen eines vorhandenen Brokers ein. Port, Benutzername und Kennwort sind einstellbar. Der Standardport ist 1883. Unter **Topic-Pfad** kannst du einen eigenen Basispfad wie `haus/kueche/radio` wählen. **Home Assistant Discovery** meldet das Radio mit seinen Bedienelementen automatisch am Broker an.
+openNoxon ist ein **MQTT-Client**. Es verbindet sich über LAN oder WiFi mit einem vorhandenen Broker. Öffne den Webabschnitt **MQTT**, aktiviere die Verbindung und trage die Broker-Adresse als IPv4-Adresse oder Hostname ein. Bei Bedarf ergänze Port, Benutzername und Kennwort. Ohne Portangabe verwendet das Gerät **1883**. Bestätige mit **MQTT-Einstellungen übernehmen** und prüfe den Verbindungsstatus.
 
-Ein Weckbefehl an `haus/kueche/radio/set` kann einen Speicherplatz mit gewünschter Lautstärke und Helligkeit starten. Sende den Befehl mit QoS 1 und deaktivierter Retain-Option.
+Im Feld **Topic-Pfad** kannst du einen eigenen Basispfad wie `haus/kueche/radio` vergeben. Bei leerem Feld verwendet das Radio `opennoxon/<geraete-id>`. Der tatsächlich genutzte Pfad erscheint als **Befehls-Topic**. Mit **Home Assistant Discovery** meldet das Radio Senderstatus, Lautstärke, Helligkeit, Stumm, die neun Speichertasten und Stop beim Broker an. Home Assistant muss mit demselben Broker verbunden sein. Schaltest du Discovery bei bestehender Broker-Verbindung aus, entfernt das Gerät die hinterlegten Discovery-Meldungen.
+
+### Beispiel für einen Weckbefehl
+
+Veröffentliche den Befehl auf `haus/kueche/radio/set` mit **QoS 1** und **Retain aus**. Belege vorher Senderspeicher 1. Das Beispiel startet diesen Platz mit 40 % Lautstärke und 20 % Helligkeit. Verwende für jeden geplanten Aufruf eine eigene `id`.
 
 ```json
 {"id":"wecker-0715","action":"play","preset":1,"volume":40,"brightness":20,"muted":false}
 ```
 
-`state` meldet die Wiedergabe und die aktuellen Einstellungen. `availability` zeigt die Erreichbarkeit und `result` bestätigt die Annahme und meldet den Audiostart oder einen Fehler. Konfigurationsseite und MQTT verwenden unverschlüsselte Verbindungen. Verwende sie in deinem vertrauenswürdigen Heimnetz.
+| Topic unter dem Basispfad | Bedeutung |
+| --- | --- |
+| `set` | `play` ruft einen Speicherplatz von 1–9 ab. `stop` beendet die Wiedergabe. `set` ändert Lautstärke, Helligkeit oder Stummschaltung. |
+| `state` | Aktueller Sender, Wiedergabestatus, Lautstärke, Helligkeit und Stumm. Hier erscheinen auch Änderungen am Gerät, per Fernbedienung und im Web. |
+| `availability` | `online` oder `offline`. |
+| `result` | Rückmeldung zur Auftrags-ID, etwa `accepted`, `playing`, `empty_preset` oder `stream_error`. |
 
-[Update und Wiederherstellung](update.md)
+Weboberfläche und MQTT verwenden unverschlüsselte Verbindungen. Verwende sie im vertrauenswürdigen Heimnetz. MQTT-Kennwörter sind im Einstellungsexport nicht enthalten.
+
+## Simulator ausprobieren
+
+Für die lokale Vorschau genügen C-Compiler, Make und Python 3. Der folgende Befehl startet den Simulator aus dem Projektstamm.
+
+```sh
+make -C firmware/open serve
+```
+
+- Die mobile Geräteoberfläche zeigt Betrieb und Einstellungen. [Geräte-Weboberfläche im Simulator](http://127.0.0.1:8765/geraet)
+- Die Werkstatt bietet das Radiomenü mit Tasten und simulierter Netzwerkverbindung. [Simulator-Werkstatt](http://127.0.0.1:8765/werkstatt)
+- Die Grafikvorschau zeigt das **128 × 64 Pixel** große LCD mit weißer Schrift auf blauem Grund. [LCD-Grafikvorschau](http://127.0.0.1:8765/werkstatt?view=lcd)
+
+Der Simulator modelliert Netzwerk und Wiedergabe lokal. Das Flash-Modell verwendet bei einem Probelauf das lokal bereitgestellte TerraTec-Paket 6921. Der Simulator lässt sich im Terminal mit **Strg+C** beenden.
+
+## Installation und Wiederherstellung
+
+Die passende BCD-Datei wird lokal gebaut und per LAN im Bootloader installiert. Exportiere vor dem Wechsel die Senderliste als CSV und die Einstellungen als JSON. Halte die Original-Firmware **TerraTec 6921** für den Rückweg bereit. Die Update-Anleitung beschreibt den kurzen Reset beim Einschalten, die Bootloader-Adresse und den Wiederherstellungsablauf. [Schritt-für-Schritt-Anleitung für Update und Wiederherstellung](update.md)
