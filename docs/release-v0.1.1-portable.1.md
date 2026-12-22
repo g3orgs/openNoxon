@@ -2,15 +2,15 @@
 
 Vorschau für das TerraTec **NOXON 90elf V1.4** mit Bootloader **2.6856**.
 
+## Installation
+
+Die Anleitung zeigt den Wechsel von der TerraTec-Firmware mit direkten Downloads, einem Kopierbefehl und den Schritten am Radio. [Schritt für Schritt von TerraTec zu openNoxon](update.md)
+
+Der separate Quellcode-Download enthält die zur veröffentlichten Anwendung gehörenden Quellen und Buildskripte. [Lizenzen](lizenzen.md)
+
 ## Automatische Geräte-MAC
 
 openNoxon liest die LAN-MAC beim Start aus dem aktiven `MAC0`-Eintrag im Flash des Radios. Das Installationspaket lässt sich dadurch für weitere Geräte desselben Modells vorbereiten. Die WiFi-Adresse stammt aus dem Funkmodul.
-
-## Installation
-
-Das Installations-ZIP enthält die fertig gebaute Anwendung und ein Python-Skript. Das Skript kombiniert die Anwendung mit dem lokalen TerraTec-Originalpaket 6921 zur geprüften v2-BCD. Die erzeugte BCD lässt sich anschließend auf der Update-Seite des Bootloaders per LAN hochladen. [Installationsanleitung](update.md)
-
-Der separate Quellcode-Download enthält die zur veröffentlichten Anwendung gehörenden Quellen und Buildskripte. [Lizenzen](lizenzen.md)
 
 ## Gerätetest
 

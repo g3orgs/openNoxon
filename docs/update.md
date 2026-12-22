@@ -1,40 +1,56 @@
-# Firmware und Wiederherstellung
+# Von der TerraTec-Firmware zu openNoxon
 
-Diese Anleitung gilt für das TerraTec **NOXON 90elf V1.4**, Hardware-ID **13063.2**, mit Bootloader **2.6856**.
+Diese Anleitung gilt für das **TerraTec NOXON 90elf V1.4** mit Hardware-ID **13063.2** und Bootloader **2.6856**. Du brauchst einen Computer im Heimnetz, ein LAN-Kabel für das Radio und Python **3.10 oder neuer**. [Python herunterladen](https://www.python.org/downloads/)
 
-## BCD aus dem Installationspaket erzeugen
+Notiere vor dem Wechsel deine Sender und Netzwerkeinstellungen. Wenn auf dem Radio bereits openNoxon läuft, stoppe die Wiedergabe, warte kurz und [exportiere deine Einstellungen und Sender](#vor-einem-update-von-opennoxon).
 
-1. Entpacke `openNoxon-v0.1.1-portable.1-install.zip`. Die fertige openNoxon-Anwendung ist im Archiv enthalten. [openNoxon-Releases](https://github.com/g3orgs/openNoxon/releases)
-2. Lade das Originalpaket **6921** für das NOXON 90elf herunter. Das Skript kann dessen ZIP oder die entpackte BCD lesen. [TerraTec-Originalpaket 6921](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
-3. Führe im entpackten openNoxon-Ordner mit Python 3 den folgenden Befehl aus. Gib den Pfad zu deinem Originalpaket an. Unter Windows kannst du `py -3` anstelle von `python3` verwenden.
+## 1. Zwei Dateien herunterladen
 
-```sh
-python3 tools/prepare-bcd.py /pfad/zur/TerraTec_NOXON_90elf_Firmware_6921.zip
+1. [openNoxon-Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.1/openNoxon-v0.1.1-portable.1-install.zip). Entpacke die Datei und öffne den Ordner `openNoxon-v0.1.1-portable.1-install`.
+2. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip). Lege die ZIP-Datei **ungeöffnet** in diesen Ordner. Dort solltest du jetzt `openNoxon.bin`, den Unterordner `tools` und `TerraTec_NOXON_90elf_Firmware_6921.zip` sehen.
+
+## 2. Die Datei für das Radio erstellen
+
+**Windows** · Öffne den Ordner im Explorer. Klicke oben auf die Adressleiste mit dem Ordnerpfad, tippe `cmd` und drücke die Eingabetaste. Kopiere diese Zeile in das schwarze Fenster und drücke erneut die Eingabetaste.
+
+```bat
+py -3 tools\prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
 ```
 
-Das Ergebnis ist `openNoxon-90elf-v1.4.bcd`. Das Skript verifiziert das Herstellerpaket und die erzeugte BCD. openNoxon übernimmt die LAN-MAC beim Start aus den dauerhaften Geräteparametern. Die BCD enthält die TerraTec-Konfiguration und Ressourcen aus dem lokalen Originalpaket.
+**macOS und Linux** · Öffne das Terminal. Tippe `cd` gefolgt von einem Leerzeichen. Ziehe den entpackten openNoxon-Ordner aus der Dateiverwaltung ins Terminal und drücke die Eingabetaste. Unter Linux kannst du den Ordner auch mit **Im Terminal öffnen** öffnen, sofern deine Dateiverwaltung das anbietet. Füge dann diese Zeile ein und drücke die Eingabetaste.
 
-Für einen vollständigen Neubau stehen Quellcode, Abhängigkeiten und Buildskripte zur Verfügung. [Anleitung für den ARM926-Build](../firmware/open/standalone/README.md#release-für-ein-noxon-90elf-v14-bauen)
+```sh
+python3 tools/prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
+```
 
-## Vor dem Update
+**Ergebnis** · Im selben Ordner liegt jetzt **`openNoxon-90elf-v1.4.bcd`**. Das Skript prüft beide Pakete beim Erstellen. Wenn eine Fehlermeldung erscheint, prüfe zuerst, ob du das Terminal im richtigen Ordner geöffnet hast, der Name der TerraTec-ZIP genau stimmt und Python installiert ist. Falls du die BCD erneut erstellen willst, verschiebe die vorhandene BCD vorher aus dem Ordner.
 
-1. Stoppe die Wiedergabe und warte kurz, damit das Radio ausstehende Einstellungen speichern kann.
-2. Sichere auf der openNoxon-Webseite **Geräteinfo → Einstellungen exportieren** als JSON und **Sender → CSV exportieren**. Halte deine WiFi- und MQTT-Kennwörter separat bereit. Die JSON-Datei hilft dir, Einstellungen bei Bedarf von Hand einzutragen. Die Senderliste lässt sich per CSV wieder importieren.
-3. Halte für die Wiederherstellung das passende TerraTec-Originalpaket **6921** für dein NOXON 90elf bereit. Wenn du bereits auf der Hersteller-Firmware bist, notiere dort deine Geräteeinstellungen und Sender.
+## 3. Die Update-Seite des Radios öffnen
 
-## Über den Bootloader installieren
+1. Verbinde das Radio per **LAN-Kabel** mit dem Router. Dein Computer kann per WLAN oder LAN mit demselben Heimnetz verbunden sein.
+2. Schalte das Radio hinten am Netzschalter aus. Halte die **Reset-Taste** gedrückt und schalte das Radio wieder ein. **Lass Reset etwa eine Sekunde nach dem Einschalten los.** Längeres Drücken kann Einstellungen löschen.
+3. Warte ungefähr 30 Sekunden. Suche das Radio in der Geräteliste deines Routers und notiere seine **IP-Adresse am LAN-Kabel**. Sie kann von der bisherigen WLAN-Adresse abweichen.
+4. Öffne im Browser `http://<LAN-IP>/1000/bl_firmware_update.asp` mit der Adresse aus der Routerliste. Hat dein Radio zum Beispiel die Adresse `192.168.1.23`, gibst du `http://192.168.1.23/1000/bl_firmware_update.asp` ein. Die Seite heißt **Firmware Update**. Sie gehört zum Bootloader, dem eingebauten Update-Modus des Radios.
 
-1. Verbinde das Radio per **LAN-Kabel** mit dem Router. Öffne die Update-Seite später von einem Rechner im selben Heimnetz aus.
-2. Schalte das Radio am rückseitigen Netzschalter aus. Halte **Reset** am ausgeschalteten Gerät gedrückt und schalte es mit gedrückter Taste ein.
-3. **Lass Reset etwa eine Sekunde nach dem Einschalten los.** Längeres Drücken kann Einstellungen löschen.
-4. Warte auf die DHCP-Zuweisung. Prüfe die aktuelle LAN-IP des Radios in der Geräteliste des Routers und öffne `http://<LAN-IP>/1000/bl_firmware_update.asp` mit der ermittelten Adresse.
-5. Lade unter **Firmware Update** die erzeugte `.bcd`-Datei hoch. Prüfe Modell und Build-Datum im Bestätigungsdialog gegen den vorgesehenen Build. Der Paketheader verwendet weiterhin die TerraTec-Buildnummer 6921. Bestätige erst nach der Prüfung.
-6. **Lass das Radio bis zum automatischen Neustart eingeschaltet.** Öffne danach **Einstellungen → About**, um den Firmwarestand zu prüfen. Die aktuelle IP-Adresse findest du unter **Einstellungen → Netzwerk**.
+## 4. openNoxon installieren
+
+1. Wähle auf der Seite **Firmware Update** die erzeugte Datei **`openNoxon-90elf-v1.4.bcd`** aus und klicke **Upload**.
+2. Prüfe, ob unter **New Firmware** der Name `openNoxon-90elf-v1.4.bcd` steht und unter **New Firmware Date** für dieses Paket `2026-12-22 18:35:00` angezeigt wird. Die Versionsnummer `36.6921` ist im Update-Modus normal. Klicke dann **Ok**.
+3. **Lass das Radio eingeschaltet und das LAN-Kabel stecken, bis das Radio von selbst neu startet.**
+4. Unter **Einstellungen → About** steht anschließend **openNoxon-18:35**. Unter **Einstellungen → Netzwerk** findest du die IP-Adresse für die openNoxon-Weboberfläche. Die LAN-MAC übernimmt openNoxon automatisch vom Radio.
+
+[Handbuch für die Bedienung](bedienung.md)
+
+## Vor einem Update von openNoxon
+
+Öffne in der openNoxon-Weboberfläche **Geräteinfo → Einstellungen exportieren** und **Sender → CSV exportieren**. Die JSON-Datei dient als Nachschlagehilfe für die Einstellungen. Die Senderliste kannst du per CSV wieder importieren. Halte WiFi- und MQTT-Kennwörter separat bereit.
+
+## Wenn die Update-Seite fehlt
+
+Prüfe, ob das LAN-Kabel steckt und der Router das Radio in seiner Geräteliste zeigt. Verwende die dort angezeigte IP-Adresse und beginne die Browseradresse mit `http://`. Wenn kein Update läuft, kannst du den kurzen Reset aus Schritt 3 wiederholen.
 
 ## Zurück zur Original-Firmware
 
-Ist der Bootloader erreichbar, kannst du denselben LAN- und Kurzreset-Ablauf mit der originalen, entpackten TerraTec-`.bcd` für das NOXON 90elf wiederholen. Die Wiederherstellung auf Version 6921 wurde auf dem Projektgerät erprobt. Richte danach dein Netzwerk und deine Sender bei Bedarf erneut ein.
+Entpacke für die Rückkehr das TerraTec-Originalpaket. Öffne die Update-Seite wie in Schritt 3. Wähle beim Upload **`TerraTec_NOXON_90elf_Firmware_6921.bcd`** aus dem entpackten Originalpaket. Prüfe den Dateinamen unter **New Firmware**, klicke **Ok** und warte auf den automatischen Neustart. Richte Netzwerk und Sender danach bei Bedarf wieder ein.
 
-Wenn die Bootloader-Seite nach dem Kurzreset fehlt, prüfe das LAN-Kabel, die DHCP-Geräteliste und die aktuelle LAN-IP. Wiederhole den Kurzreset erst, wenn kein Schreibvorgang läuft. Die Wiederherstellung per Webseite setzt einen funktionsfähigen Bootloader voraus.
-
-[Bedienung von openNoxon](bedienung.md)
+[Anleitung für den Bau aus dem Quellcode](../firmware/open/standalone/README.md#release-für-ein-noxon-90elf-v14-bauen)

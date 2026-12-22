@@ -2,7 +2,7 @@
 
 openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOXON 90elf V1.4** mit Bootloader **2.6856**. Das Radio spielt Internetradio-Streams ab und lässt sich über die Gerätetasten, die Fernbedienung oder eine Weboberfläche im Heimnetz bedienen.
 
-[Releases](https://github.com/g3orgs/openNoxon/releases) · [Handbuch](docs/bedienung.md) · [Menüplan als PDF](docs/menuestruktur.pdf) · [Update und Wiederherstellung](docs/update.md) · [Lizenzen](docs/lizenzen.md)
+[Releases](https://github.com/g3orgs/openNoxon/releases) · [Handbuch](docs/bedienung.md) · [Menüplan als PDF](docs/menuestruktur.pdf) · [Installation und Wiederherstellung](docs/update.md) · [Lizenzen](docs/lizenzen.md)
 
 ## Funktionen
 
@@ -25,7 +25,7 @@ Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift a
 
 ## Installation
 
-Das Installationspaket enthält die fertige openNoxon-Anwendung. Das beiliegende Skript erzeugt mit dem TerraTec-Paket 6921 die BCD für den Bootloader. Beim Start liest openNoxon die LAN-MAC aus den Geräteparametern des Radios. [Build, Update und Wiederherstellung](docs/update.md)
+Die Anleitung führt von den beiden Downloads über die Vorbereitung der Installationsdatei bis zum ersten Start auf dem Radio. [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
 
 ## Simulator
 
