@@ -12,6 +12,7 @@ BCD_STOCK ?= ../../original/TerraTec_NOXON_90elf_Firmware_6921.zip
 RELEASE_VERSION ?= v0.1.0
 
 ifneq ($(filter release,$(MAKECMDGOALS)),)
+BOARD_ETHERNET = 1
 BOARD_LCD_SELECT = 3
 BOARD_LCD_GRAPHICS = 1
 BOARD_LCD_FINE = 1
@@ -28,6 +29,7 @@ BCD_TIMESTAMP ?= 2026-12-22T17:45:00
 endif
 
 BOARD_MAC ?=
+BOARD_ETHERNET ?= 0
 BOARD_LCD_SELECT ?=
 BOARD_LCD_GRAPHICS ?= 0
 BOARD_LCD_FINE ?= 0
@@ -67,6 +69,9 @@ ARM_OBJS := $(addprefix $(BUILD)/,$(ARM_SRC:.c=.o)) $(BUILD)/start.o $(LWIP_OBJS
 
 ifneq ($(BOARD_MAC),)
 ARM_INCLUDE += -DNX_BOARD_ETH_MAC=0x$(BOARD_MAC)ULL
+endif
+ifneq ($(strip $(filter 1,$(BOARD_ETHERNET))$(BOARD_MAC)),)
+ARM_INCLUDE += -DNX_BOARD_ETHERNET
 ARM_OBJS += $(BUILD)/standalone/eth_clock.o $(BUILD)/standalone/reboot.o
 endif
 ifneq ($(BOARD_LCD_SELECT),)
@@ -156,7 +161,6 @@ check:
 	@test -f "$(LWIP_SRC)/src/core/init.c" || { echo 'LWIP_SRC benötigt die Quellen aus network/tcp/fetch_lwip.py.'; exit 1; }
 	@test -f "$(ARM_LIBGCC)" || { echo 'ARM_LIBGCC benötigt libgcc.a für ARM926 Softfloat.'; exit 1; }
 ifneq ($(filter release,$(MAKECMDGOALS)),)
-	@test -n "$(BOARD_MAC)" || { echo 'BOARD_MAC benötigt die zwölf Hexziffern der LAN-MAC des Radios.'; exit 1; }
 	@test -n "$(LIBMAD)" && test -f "$(LIBMAD)" || { echo 'LIBMAD_DIR benötigt den ARM-Festkommabuild aus codec/build_libmad.py.'; exit 1; }
 	@test -f "$(BCD_STOCK)" || { echo 'BCD_STOCK benötigt das TerraTec-Paket 6921 für den NOXON 90elf.'; exit 1; }
 endif

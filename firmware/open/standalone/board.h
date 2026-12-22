@@ -35,7 +35,7 @@ void nx_board_wlan_probe(void);
 void nx_board_wlan_start_test(void);
 void nx_board_wlan_scan(unsigned request);
 #endif
-#if defined(NX_BOARD_ETH_MAC)
+#if defined(NX_BOARD_ETHERNET)
 bool nx_board_update_key(int byte, bool stopped);
 bool nx_board_restart_key(int byte, bool ready);
 #endif

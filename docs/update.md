@@ -2,27 +2,19 @@
 
 Diese Anleitung gilt für das TerraTec **NOXON 90elf V1.4**, Hardware-ID **13063.2**, mit Bootloader **2.6856**.
 
-## Firmware für dein Radio bauen
+## BCD aus dem Installationspaket erzeugen
 
-Das Build-Archiv unter Releases enthält den Quellstand und die Build-Skripte. Mit `sha256sum -c SHA256SUMS.txt` kannst du die heruntergeladenen Dateien prüfen. Die installierbare BCD erzeugst du lokal. Der Bootloader erwartet einen Container mit Konfiguration und Ressourcen aus dem TerraTec-Paket 6921, und openNoxon verwendet die LAN-MAC-Adresse deines Radios. [openNoxon-Releases](https://github.com/g3orgs/openNoxon/releases)
-
-Die ZIP-Datei des Herstellerpakets 6921 hat die erwartete SHA-256-Prüfsumme `16072d8dfc2fbc542f8fc419e85c274e1aa87136d0d0c8a9a37cb39dd6a8db81`. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
-
-Bereite Clang und LLVM für ARM926, die ARM-C-Header samt Softfloat-`libgcc.a`, lwIP, einen ARM-Build von libmad, BearSSL und die OpenFWWF-Dateien vor. Die Pfade und Schritte stehen in der [Build-Anleitung](../firmware/open/standalone/README.md#release-für-ein-noxon-90elf-v14-bauen).
-
-Rufe aus dem entpackten Quellbaum das Release-Ziel auf. Die LAN-MAC findest du in der Geräteliste des Routers, während das Radio per Netzwerkkabel verbunden ist. Setze `RADIO_LAN_MAC` auf die zwölf Hexziffern dieser Adresse ohne Trennzeichen. Der absolute Pfad für `BCD_STOCK` zeigt auf dein lokales TerraTec-Paket 6921 als ZIP oder BCD. Verwende absolute Pfade zu den zuvor vorbereiteten Build-Abhängigkeiten.
+1. Entpacke `openNoxon-v0.1.1-portable.1-install.zip`. Die fertige openNoxon-Anwendung ist im Archiv enthalten. [openNoxon-Releases](https://github.com/g3orgs/openNoxon/releases)
+2. Lade das Originalpaket **6921** für das NOXON 90elf herunter. Das Skript kann dessen ZIP oder die entpackte BCD lesen. [TerraTec-Originalpaket 6921](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
+3. Führe im entpackten openNoxon-Ordner mit Python 3 den folgenden Befehl aus. Gib den Pfad zu deinem Originalpaket an. Unter Windows kannst du `py -3` anstelle von `python3` verwenden.
 
 ```sh
-make -C firmware/open/standalone release \
-  RELEASE_VERSION=v0.1.1-preview.1810 \
-  BOARD_WEB_VERSION=openNoxon-v0.1.1p1 BCD_TIMESTAMP=2026-12-22T18:20:00 \
-  BOARD_MAC="$RADIO_LAN_MAC" \
-  BCD_STOCK=/pfad/zur/TerraTec_NOXON_90elf_Firmware_6921.zip \
-  ARM_C_HEADERS="$ARM_C_HEADERS" LIBMAD_DIR="$LIBMAD_DIR" \
-  BEARSSL_DIR="$BEARSSL_DIR" BOARD_WLAN_FW_DIR="$BOARD_WLAN_FW_DIR"
+python3 tools/prepare-bcd.py /pfad/zur/TerraTec_NOXON_90elf_Firmware_6921.zip
 ```
 
-Für dieses Beispiel liegt die Upload-Datei danach unter `firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.1-preview.1810.bcd`. Die Build-Ausgabe nennt die SHA-256-Prüfsumme dieser gerätespezifischen Datei.
+Das Ergebnis ist `openNoxon-90elf-v1.4.bcd`. Das Skript verifiziert das Herstellerpaket und die erzeugte BCD. openNoxon übernimmt die LAN-MAC beim Start aus den dauerhaften Geräteparametern. Die BCD enthält die TerraTec-Konfiguration und Ressourcen aus dem lokalen Originalpaket.
+
+Für einen vollständigen Neubau stehen Quellcode, Abhängigkeiten und Buildskripte zur Verfügung. [Anleitung für den ARM926-Build](../firmware/open/standalone/README.md#release-für-ein-noxon-90elf-v14-bauen)
 
 ## Vor dem Update
 

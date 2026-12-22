@@ -47,9 +47,10 @@ Vorliegende Start- und Recovery-Messungen
 
 ### Release für ein NOXON 90elf V1.4 bauen
 
-Die folgenden Pfade müssen absolut sein. `BOARD_MAC` sind die zwölf
-Hexziffern der **LAN**-MAC des Radios, ohne Doppelpunkte. Verwende die
-Adresse vom Geräteetikett oder vom LAN-DHCP-Eintrag im Router.
+Die folgenden Pfade müssen absolut sein. Der Release-Build liest die
+LAN-MAC aus den dauerhaften Geräteparametern des NOXON.
+`BOARD_MAC` kann für einen gezielten Laborbuild eine LAN-MAC aus
+zwölf Hexziffern vorgeben.
 
 ```sh
 make -C firmware/open/network/tcp fetch
@@ -58,9 +59,9 @@ python3 firmware/open/codec/build_libmad.py --board-service \
 python3 firmware/open/network/build_bearssl.py --arm \
   --headers "${ARM_C_HEADERS:?}" --destination "${BEARSSL_DIR:?}"
 make -C firmware/open/standalone release \
-  RELEASE_VERSION=v0.1.1-preview.1810 \
-  BOARD_WEB_VERSION=openNoxon-v0.1.1p1 BCD_TIMESTAMP=2026-12-22T18:20:00 \
-  BOARD_MAC="${BOARD_MAC:?}" BCD_STOCK="${BCD_STOCK:?}" \
+  RELEASE_VERSION=v0.1.1-portable.1 \
+  BOARD_WEB_VERSION=openNoxon-18:35 BCD_TIMESTAMP=2026-12-22T18:35:00 \
+  BCD_STOCK="${BCD_STOCK:?}" \
   BOARD_WLAN_FW_DIR="${BOARD_WLAN_FW_DIR:?}" \
   LIBMAD_DIR="${LIBMAD_DIR:?}" ARM_C_HEADERS="${ARM_C_HEADERS:?}" \
   BEARSSL_DIR="${BEARSSL_DIR:?}"
@@ -82,8 +83,7 @@ make -C firmware/open/standalone release \
   verwendet bei Bedarf ein lokales lwIP-Archiv über `ARCHIVE=/pfad/zur/datei`.
 
 Die erzeugte Datei liegt für dieses Beispiel unter
-`firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.1-preview.1810.bcd`.
-Sie gehört zu der beim Build eingetragenen LAN-MAC.
+`firmware/open/standalone/build/openNoxon-90elf-v1.4-v0.1.1-portable.1.bcd`.
 [Installation und Wiederherstellung](../../../docs/update.md)
 
 ## Hardware im Laborbuild
@@ -95,8 +95,9 @@ Sie gehört zu der beim Build eingetragenen LAN-MAC.
   Kalibrierung bei vertauschten Halbwörtern, Fehlern bei schmalen
   Zugriffen und instabilen Einstellungen. `BOARD_SDRAM_INIT=0` setzt
   einen bereits korrekt initialisierten SDRAM voraus.
-- Mit `BOARD_MAC` als zwölf Hexziffern der Geräteadresse übernimmt der
-  Polling-Treiber MACB und DM9161B. Die Laborvariante richtet DCO2 ein,
+- Mit `BOARD_ETHERNET=1` übernimmt der Polling-Treiber MACB und DM9161B.
+  Beim Start liest er den aktiven `MAC0`-Eintrag der Geräteparameter. Der
+  Ethernet-Build richtet DCO2 ein,
   setzt PHY und MACB zurück und reserviert die DMA-Puffer im AHB1-SRAM.
   Auf J1 zeigen DISCOVER, OFFER, REQUEST und ACK den DHCP-Ablauf.
 - `BOARD_LCD_SELECT=3` aktiviert den SPI0-Transport mit den auf H03

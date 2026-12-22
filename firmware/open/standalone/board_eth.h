@@ -12,8 +12,8 @@ bool nx_board_clock_init(void);
  * 2 when the settings did not read back. */
 unsigned nx_eth_clock_start(void);
 
-/* The hardware lab build requires the device's commissioned MAC address.
- * Returns false if the timer, DMA mapping or MACB/PHY cannot be brought up. */
+/* Loads the factory MAC0 from NOR, or an explicit lab override.
+ * Returns false if the identity, timer, DMA mapping or MACB/PHY is unusable. */
 bool nx_board_eth_init(uint8_t mac[6]);
 bool nx_board_link(void);
 int nx_board_transmit(void *context, const uint8_t *frame, size_t size);

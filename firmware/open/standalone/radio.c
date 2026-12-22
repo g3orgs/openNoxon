@@ -1050,7 +1050,7 @@ static void read_key(void)
         return;
     }
 #endif
-#ifdef NX_BOARD_ETH_MAC
+#ifdef NX_BOARD_ETHERNET
     if (key >= 0 && nx_board_update_key(key, !radio.player_request)) return;
     if (key >= 0 && nx_board_restart_key(key, !radio.player_request &&
         (!radio.settings_ready || !radio.device.save_pending))) return;

@@ -33,7 +33,7 @@ static bool probe_counter(uintptr_t counter, uint32_t one_second)
     return false;
 }
 
-#if defined(NX_BOARD_ETH_MAC)
+#ifdef NX_BOARD_ETHERNET
 static const uintptr_t ahb_counter = UINT32_C(0xffff0230);
 enum { AHB_HZ = 74956800 };
 
@@ -60,7 +60,7 @@ bool nx_board_clock_init(void)
 {
     if (active_counter || probe_counter(eth_counter, 1u << CTR_FRACTION_BITS))
         return true;
-#if defined(NX_BOARD_ETH_MAC)
+#ifdef NX_BOARD_ETHERNET
     return start_ahb_counter();
 #else
     return false;
@@ -78,7 +78,7 @@ uint32_t nx_board_millis(void *context)
     uint32_t delta = current - counter_last;
     counter_last = current;
     uint64_t scaled = (uint64_t)delta * 1000u + fractional_milliseconds;
-#if defined(NX_BOARD_ETH_MAC)
+#ifdef NX_BOARD_ETHERNET
     if (active_counter == ahb_counter) {
         /* Rate measured by the V1.4 clock diagnostic. */
         if (scaled >= AHB_HZ) {
@@ -96,7 +96,7 @@ uint32_t nx_board_millis(void *context)
     return milliseconds;
 }
 
-#if defined(NX_BOARD_ETH_MAC)
+#ifdef NX_BOARD_ETHERNET
 
 static const uintptr_t macb_base = UINT32_C(0xe0017000);
 static const uintptr_t soc_reset = UINT32_C(0xe0007000);
@@ -129,10 +129,6 @@ enum {
     CP15_DATA_CACHE = 1u << 2,
 };
 
-_Static_assert((uint64_t)NX_BOARD_ETH_MAC > 0 && (uint64_t)NX_BOARD_ETH_MAC < (UINT64_C(1) << 48),
-               "NX_BOARD_ETH_MAC must encode a nonzero six-byte hexadecimal MAC address");
-_Static_assert(!((uint64_t)NX_BOARD_ETH_MAC & (UINT64_C(1) << 40)),
-               "NX_BOARD_ETH_MAC must be a unicast address");
 /* H03's Ethernet queues were in AHB1 non-cached (console-os-mseg.log). The
  * trial allocation is exclusive to standalone Ethernet after loader handoff. */
 _Static_assert(!(NX_BOARD_ETH_DMA_BASE & 31u) && NX_BOARD_ETH_DMA_BASE >= UINT32_C(0x00510000) &&
@@ -143,6 +139,63 @@ static struct nx_macb_runtime ethernet;
 static bool first_tx_queued, first_tx_completed, first_rx_received, rx_error_reported;
 static bool link_polling;
 static unsigned link_wait_polls;
+
+#ifdef NX_BOARD_ETH_MAC
+_Static_assert((uint64_t)NX_BOARD_ETH_MAC > 0 && (uint64_t)NX_BOARD_ETH_MAC < (UINT64_C(1) << 48),
+               "NX_BOARD_ETH_MAC must encode a nonzero six-byte hexadecimal MAC address");
+_Static_assert(!((uint64_t)NX_BOARD_ETH_MAC & (UINT64_C(1) << 40)),
+               "NX_BOARD_ETH_MAC must be a unicast address");
+
+static bool read_board_mac(uint8_t mac[6])
+{
+    const uint64_t configured_mac = NX_BOARD_ETH_MAC;
+    for (unsigned byte = 0; byte < 6; ++byte) {
+        mac[byte] = (uint8_t)(configured_mac >> ((5 - byte) * 8));
+    }
+    nx_board_log("LAN MAC source: override\r\n");
+    return true;
+}
+#else
+static bool read_board_mac(uint8_t mac[6])
+{
+    /* Bootloader 6856 stores the interface-zero Ethernet address in the
+     * NOR PersParam sector. Stale records have a zero marker. Key MAC0 is
+     * stored as the little-endian word 0x4d414330, then six wire-order bytes. */
+    enum { PARAM_BYTES = 0x10000, HEADER_BYTES = 28, RECORD_BYTES = 20 };
+    const volatile uint32_t *const sector = (const volatile uint32_t *)UINT32_C(0x40010000);
+    if (sector[0] != UINT32_C(0x80808080) || sector[1] != PARAM_BYTES || sector[2] != PARAM_BYTES ||
+        sector[4] != UINT32_C(0x73726550) || sector[5] != UINT32_C(0x61726150) ||
+        sector[6] != UINT32_C(0x0000006d)) return false;
+
+    uint32_t low = 0, high = 0;
+    for (unsigned offset = HEADER_BYTES; offset < PARAM_BYTES;) {
+        const volatile uint32_t *record = sector + offset / 4;
+        uint32_t marker = record[0];
+        if (marker == UINT32_MAX) break;
+        unsigned remaining = PARAM_BYTES - offset;
+        if ((marker && marker != UINT32_C(0x08080808)) || remaining < RECORD_BYTES) return false;
+
+        unsigned size = record[1], value_size = record[2], key_size = record[4];
+        if (size < RECORD_BYTES || size > remaining || (size & 3u) ||
+            key_size > size - RECORD_BYTES || value_size > size - RECORD_BYTES - key_size) return false;
+
+        if (marker && key_size == 4 && record[5] == UINT32_C(0x4d414330)) {
+            if (value_size != 6 || (low | high)) return false;
+            low = record[6];
+            high = record[7] & UINT16_MAX;
+            /* The multicast bit also rejects the all-ones broadcast address. */
+            if (!(low | high) || (low & 1u)) return false;
+        }
+        offset += size;
+    }
+    if (!(low | high)) return false;
+    for (unsigned byte = 0; byte < 4; ++byte) mac[byte] = (uint8_t)(low >> (byte * 8));
+    mac[4] = (uint8_t)high;
+    mac[5] = (uint8_t)(high >> 8);
+    nx_board_log("LAN MAC source: factory MAC0\r\n");
+    return true;
+}
+#endif
 
 static void log_word(const char *label, uint32_t value)
 {
@@ -295,9 +348,9 @@ bool nx_board_eth_init(uint8_t mac[6])
         nx_board_log("LAN unavailable: direct uncached SRAM mapping required\r\n");
         return false;
     }
-    const uint64_t configured_mac = NX_BOARD_ETH_MAC;
-    for (unsigned byte = 0; byte < 6; ++byte) {
-        mac[byte] = (uint8_t)(configured_mac >> ((5 - byte) * 8));
+    if (!read_board_mac(mac)) {
+        nx_board_log("LAN unavailable: invalid factory MAC0\r\n");
+        return false;
     }
     if (ethernet.started) {
         return true;

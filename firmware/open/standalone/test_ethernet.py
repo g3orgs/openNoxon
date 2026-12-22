@@ -3,9 +3,10 @@
 
 from argparse import ArgumentParser
 from pathlib import Path
+from struct import pack
 
 from test_boot import ENTRY, load_symbols
-from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
+from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, UC_PROT_READ
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
     UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP, UC_CPU_ARM_926,
@@ -15,6 +16,8 @@ from unicorn.arm_const import (
 SILICON, UART, CLOCK = 0xE0000000, 0xE0002000, 0xE0007000
 MACB, COUNTER, TIMER_GPIO = 0xE0017000, 0xE001B000, 0xFFFF0000
 DMA_START, DMA_END = 0x00510000, 0x00517C00
+PARAM_ADDRESS, PARAM_BYTES = 0x40010000, 0x10000
+FACTORY_MAC = bytes.fromhex("02 34 56 78 9a bc")
 GPIO3, TX_USED, TX_COMPLETE = 1 << 3, 1 << 31, 1 << 5
 PHY_ADDRESS = 3
 
@@ -25,6 +28,31 @@ def read_word(vm, address):
 
 def write_word(vm, address, value):
     vm.mem_write(address, value.to_bytes(4, "little"))
+
+
+def parameter(key, value, *, active=True):
+    payload = (key + value).ljust((len(key) + len(value) + 3) & ~3, b"\xff")
+    return pack("<5I", 0x08080808 if active else 0, 20 + len(payload), len(value), 0, len(key)) + payload
+
+
+def persistent_parameters(mode):
+    header = pack("<4I12s", 0x80808080, PARAM_BYTES, PARAM_BYTES, 0, b"PersParam")
+    if mode == "bad_header":
+        header = bytes(len(header))
+    prefix = parameter(b"TEST", b"extra parameters shift the MAC record")
+    if mode == "malformed_size":
+        prefix = pack("<2I", 0x08080808, 0xFFFFFFF0) + prefix[8:]
+    stale = parameter(b"0CAM", bytes.fromhex("02 00 00 00 00 17"), active=False)
+    value = {
+        "zero_mac": bytes(6),
+        "broadcast_mac": b"\xff" * 6,
+        "multicast_mac": bytes.fromhex("01 34 56 78 9a bc"),
+        "short_mac": FACTORY_MAC[:5],
+    }.get(mode, FACTORY_MAC)
+    live = b"" if mode == "missing_mac" else parameter(b"0CAM", value)
+    if mode == "duplicate_mac":
+        live += parameter(b"0CAM", FACTORY_MAC[:-1] + b"\x3e")
+    return (header + prefix + stale + live).ljust(PARAM_BYTES, b"\xff")
 
 
 class EthernetBoard:
@@ -137,7 +165,7 @@ class EthernetBoard:
             self.registers[0x14] |= TX_COMPLETE
 
 
-def verify(image, symbols, mode):
+def verify(image, symbols, mode, *, reject_factory=False):
     board = EthernetBoard(mode)
     vm = Uc(UC_ARCH_ARM, UC_MODE_ARM)
     vm.ctl_set_cpu_model(UC_CPU_ARM_926)
@@ -149,6 +177,8 @@ def verify(image, symbols, mode):
     assert 0 < copy < len(image) and copy + amount <= len(image)
     vm.mem_write(start, image[copy:copy + amount])
     vm.mem_map(DMA_START, 0x8000)
+    vm.mem_map(PARAM_ADDRESS, PARAM_BYTES, UC_PROT_READ)
+    vm.mem_write(PARAM_ADDRESS, persistent_parameters(mode))
     vm.mmio_map(SILICON, 4096, board.read_silicon, None, None, None)
     vm.mmio_map(UART, 4096, board.read_uart, None, board.write_uart, None)
     vm.mmio_map(CLOCK, 4096, board.read_clock, None, board.write_clock, None)
@@ -176,6 +206,10 @@ def verify(image, symbols, mode):
     mac_address, tx_frame, rx_frame = stack - 64, stack - 256, stack - 2048
     initialized = call("nx_board_eth_init", mac_address)
     assert not serviced
+    if reject_factory:
+        assert not initialized and b"invalid factory MAC0" in board.messages
+        assert not board.clock_writes and not board.mac_reset
+        return
     assert board.oscillator[0x1C] == 0x00312000
     assert board.oscillator[0x290] == 0x20
     assert board.oscillator[0x2C0] == 0x000F3356
@@ -207,6 +241,11 @@ def verify(image, symbols, mode):
         assert b"PHY GPIO3 reset released" in board.messages
     mac = bytes(vm.mem_read(mac_address, 6))
     assert any(mac) and not mac[0] & 1
+    uses_factory = b"LAN MAC source: factory MAC0" in board.messages
+    if uses_factory:
+        assert mac == FACTORY_MAC
+    else:
+        assert b"LAN MAC source: override" in board.messages
     assert board.registers[0x98].to_bytes(4, "little") + board.registers[0x9C].to_bytes(2, "little") == mac
     rx_queue, tx_queue = board.registers[0x18], board.registers[0x1C]
     assert DMA_START <= rx_queue < tx_queue < DMA_END
@@ -241,19 +280,29 @@ def verify(image, symbols, mode):
     board.ticks += tick_rate
     assert call("nx_board_link") == 0
     assert b"PHY link down" in board.messages
+    return uses_factory
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("build", type=Path, help="directory built with a BOARD_MAC value")
+    parser.add_argument("build", type=Path, help="directory built with BOARD_ETHERNET=1 or BOARD_MAC")
     parser.add_argument("--nm", default="llvm-nm-21")
     args = parser.parse_args()
     image = (args.build / "openNoxon.bin").read_bytes()
     symbols = load_symbols(args.nm, args.build / "openNoxon.elf")
     if "nx_eth_clock_start" not in symbols:
-        parser.error("build standalone Ethernet with BOARD_MAC set and DCO2 integrated")
-    for mode in ("ready", "ahb_clock", "gpio_readback", "missing_phy", "mdio_timeout", "mdio_busy"):
+        parser.error("build standalone Ethernet with BOARD_ETHERNET=1 or BOARD_MAC")
+    factory = verify(image, symbols, "ready")
+    for mode in ("ahb_clock", "gpio_readback", "missing_phy", "mdio_timeout", "mdio_busy"):
         verify(image, symbols, mode)
+    if factory:
+        for mode in ("missing_mac", "bad_header", "malformed_size", "zero_mac", "broadcast_mac",
+                     "multicast_mac", "short_mac", "duplicate_mac"):
+            verify(image, symbols, mode, reject_factory=True)
+        print("ARM926 factory MAC0: moved record, stale records and invalid identities passed")
+    else:
+        assert not verify(image, symbols, "missing_mac")
+        print("ARM926 MAC override works without a factory record")
     print("ARM926 Ethernet DCO2, GPIO3, both timers, MDIO, link and DMA passed")
 
 

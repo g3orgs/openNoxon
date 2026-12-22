@@ -25,7 +25,7 @@ Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift a
 
 ## Installation
 
-Das Release-Archiv enthält den Quellcode und die Build-Skripte. Das installierbare BCD-Paket wird lokal mit dem TerraTec-Paket 6921 und der LAN-MAC-Adresse des Radios gebaut. Die Installation erfolgt per LAN über den Bootloader. [Build, Update und Wiederherstellung](docs/update.md)
+Das Installationspaket enthält die fertige openNoxon-Anwendung. Das beiliegende Skript erzeugt mit dem TerraTec-Paket 6921 die BCD für den Bootloader. Beim Start liest openNoxon die LAN-MAC aus den Geräteparametern des Radios. [Build, Update und Wiederherstellung](docs/update.md)
 
 ## Simulator
 
