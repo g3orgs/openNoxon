@@ -862,11 +862,21 @@ static void receive_wlan(const uint8_t *data, size_t size)
 }
 
 #ifdef NX_BOARD_AUDIO
+static bool wifi_resampled_playback(const struct standalone_radio *r)
+{
+    return r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
+           compressed.primed && r->audio.pipeline.source_rate == 48000u;
+}
+
 static bool audio_priority(const struct standalone_radio *r)
 {
-    unsigned reserve = r->audio.pipeline.source_rate == 48000u ? 49152u : 32768u;
+    bool resampled = r->audio.pipeline.source_rate == 48000u;
+    unsigned reserve = resampled ? 49152u : 32768u;
+    /* At 192 kbit/s, 32 KiB is still over a second of input. Keep refilling
+     * PCM before taking a full RX burst while that much data is available. */
+    unsigned input_reserve = resampled ? 32u * 1024u : 64u * 1024u;
     return r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
-           compressed.primed && compressed.size >= 64u * 1024u &&
+           compressed.primed && compressed.size >= input_reserve &&
            nx_board_audio_queued() < reserve;
 }
 #endif
@@ -1173,6 +1183,29 @@ static void sample_stream_buffer(struct standalone_radio *r, uint32_t now)
 }
 #endif
 
+#ifdef NX_BOARD_KEYS
+static bool read_hardware_key(struct standalone_radio *r)
+{
+    int button;
+    enum nx_press type;
+    if (!nx_keys_poll(&button, &type)) return false;
+#ifdef NX_BOARD_AUDIO
+    ++r->key_events;
+    if (nx_av_test_busy()) {
+        if (type == NX_PRESS) nx_av_test_stop();
+        return true;
+    }
+#endif
+    int key_page = nx_page();
+    nx_device_key(button, type);
+    if (type != NX_RELEASE || key_page == NX_KEY_TEST ||
+        (button >= NX_PRESET_1 && button <= NX_PRESET_5) ||
+        (button >= NX_DIGIT_1 && button <= NX_DIGIT_9))
+        r->ui_pending = true;
+    return true;
+}
+#endif
+
 static void read_key(void)
 {
     uint32_t now = nx_board_millis(NULL);
@@ -1184,24 +1217,7 @@ static void read_key(void)
         radio.ui_pending = true;
     }
 #ifdef NX_BOARD_KEYS
-    int button;
-    enum nx_press type;
-    if (nx_keys_poll(&button, &type)) {
-#ifdef NX_BOARD_AUDIO
-        ++radio.key_events;
-        if (nx_av_test_busy()) {
-            if (type == NX_PRESS) nx_av_test_stop();
-            return;
-        }
-#endif
-        int key_page = nx_page();
-        nx_device_key(button, type);
-        if (type != NX_RELEASE || key_page == NX_KEY_TEST ||
-            (button >= NX_PRESET_1 && button <= NX_PRESET_5) ||
-            (button >= NX_DIGIT_1 && button <= NX_DIGIT_9))
-            radio.ui_pending = true;
-        return;
-    }
+    if (read_hardware_key(&radio)) return;
 #endif
     const int key = nx_board_read_char();
 #ifdef NX_BOARD_AUDIO
@@ -1550,6 +1566,95 @@ static void service_audio(struct standalone_radio *r)
     }
 }
 
+static void service_ui(struct standalone_radio *r)
+{
+    if (!r->ui_pending) return;
+    r->ui_pending = false;
+#ifdef NX_BOARD_LCD_GRAPHICS
+    /* A clock redraw cannot be inferred from the eight diagnostic lines. */
+    if (nx_page() == NX_NOW_PLAYING || nx_page() == NX_CLOCK_INFO) {
+        const char *time = nx_clock_time();
+        for (unsigned i = 0; i < sizeof r->displayed_time; ++i)
+            if (r->displayed_time[i] != time[i]) r->device.redraw = 1;
+    }
+#endif
+    if (!nx_device_step(&r->device)) r->ui_pending = true;
+    const struct nx_clock_config *clock = nx_clock_config();
+    if (r->net_ready) nx_net_ntp_set_server(clock->ntp ? clock->server : "");
+}
+
+#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
+#ifdef __arm__
+static uint32_t service_ticks(void)
+{
+    return *(const volatile uint32_t *)UINT32_C(0xffff0230);
+}
+#endif
+
+static void playback_key_checkpoint(struct standalone_radio *r)
+{
+#ifdef NX_BOARD_KEYS
+    /* Decoder and RX callbacks may sample IR but cannot dispatch keys while
+     * those stacks are active. Dispatch the queued key between service calls. */
+    if (wifi_resampled_playback(r) && read_hardware_key(r)) service_ui(r);
+#else
+    (void)r;
+#endif
+}
+
+static void service_audio_turn(struct standalone_radio *r)
+{
+#ifdef __arm__
+    unsigned request = r->player_request;
+    uint32_t start = request ? service_ticks() : 0;
+#endif
+    service_audio(r);
+#ifdef __arm__
+    if (request && r->player_request == request) r->audio_ticks += service_ticks() - start;
+#endif
+    playback_key_checkpoint(r);
+}
+#endif
+
+static void service_radio_turn(struct standalone_radio *r)
+{
+#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
+    /* Split the two catch-up turns across network service when the decoder
+     * already has enough input and the PCM queue is below its reserve. */
+    bool refill_first = wifi_resampled_playback(r) && audio_priority(r);
+    if (refill_first) service_audio_turn(r);
+#ifdef __arm__
+    unsigned request = r->player_request;
+    uint32_t start = request ? service_ticks() : 0;
+#endif
+#endif
+#ifdef NX_BOARD_WPA2
+    service_wifi(r);
+#endif
+#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
+#ifdef __arm__
+    if (request && r->player_request == request) r->wifi_ticks += service_ticks() - start;
+#endif
+    playback_key_checkpoint(r);
+#ifdef __arm__
+    request = r->player_request;
+    start = request ? service_ticks() : 0;
+#endif
+#endif
+    service_network(r);
+#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
+#ifdef __arm__
+    if (request && r->player_request == request) r->net_ticks += service_ticks() - start;
+#endif
+    playback_key_checkpoint(r);
+    service_audio_turn(r);
+    if (!refill_first && wifi_resampled_playback(r) && audio_priority(r))
+        service_audio_turn(r);
+#else
+    service_audio(r);
+#endif
+}
+
 void nx_standalone_main(void)
 {
     nx_board_log("openNoxon standalone: SDRAM runtime\r\n");
@@ -1676,33 +1781,7 @@ void nx_standalone_main(void)
 #ifdef NX_BOARD_AUDIO
         nx_av_test_poll();
 #endif
-#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO) && defined(__arm__)
-        static const volatile uint32_t *const ticks = (const volatile uint32_t *)UINT32_C(0xffff0230);
-        unsigned measuring = radio.player_request;
-        uint32_t start = measuring ? *ticks : 0;
-#endif
-#ifdef NX_BOARD_WPA2
-        service_wifi(&radio);
-#endif
-#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO) && defined(__arm__)
-        uint32_t after_wifi = measuring ? *ticks : 0;
-#endif
-        service_network(&radio);
-#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO) && defined(__arm__)
-        uint32_t after_net = measuring ? *ticks : 0;
-#endif
-        service_audio(&radio);
-#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
-        if (radio.audio.pipeline.source_rate == 48000u && audio_priority(&radio))
-            service_audio(&radio);
-#endif
-#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO) && defined(__arm__)
-        if (measuring && radio.player_request == measuring) {
-            radio.wifi_ticks += after_wifi - start;
-            radio.net_ticks += after_net - after_wifi;
-            radio.audio_ticks += *ticks - after_net;
-        }
-#endif
+        service_radio_turn(&radio);
 #ifdef NX_BOARD_MQTT
         if (radio.net_ready) service_mqtt(&radio);
 #endif
@@ -1735,21 +1814,7 @@ void nx_standalone_main(void)
             radio.device.redraw = 1;
             radio.ui_pending = true;
         }
-        if (radio.ui_pending) {
-            radio.ui_pending = false;
-#ifdef NX_BOARD_LCD_GRAPHICS
-            /* The clock is graphical only. A change from the web can leave
-             * all eight diagnostic text lines unchanged. */
-            if (nx_page() == NX_NOW_PLAYING || nx_page() == NX_CLOCK_INFO) {
-                const char *time = nx_clock_time();
-                for (unsigned i = 0; i < sizeof radio.displayed_time; ++i)
-                    if (radio.displayed_time[i] != time[i]) radio.device.redraw = 1;
-            }
-#endif
-            if (!nx_device_step(&radio.device)) radio.ui_pending = true;
-            const struct nx_clock_config *clock = nx_clock_config();
-            if (radio.net_ready) nx_net_ntp_set_server(clock->ntp ? clock->server : "");
-        }
+        service_ui(&radio);
 #ifdef NX_BOARD_SETTINGS
         service_settings(&radio);
 #endif

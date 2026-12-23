@@ -138,7 +138,7 @@ Wähle im Webinterface **Sender → Sender hinzufügen** und speichere eine der 
 | Deutschlandfunk AAC | `https://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac?aggregator=web` |
 | Deutschlandfunk Opus | `https://st01.sslstream.dlf.de/dlf/01/high/opus/stream.opus?aggregator=web` |
 
-Beide Varianten liefen im Gerätetest durchgehend über LAN. Über WiFi können mit diesen Streams Wiedergabeaussetzer und verzögerte IR-Reaktionen auftreten.
+Beide Varianten liefen im Gerätetest über LAN mindestens eine Minute ohne gezählte Aussetzer. Über WiFi können bei beiden Varianten Aussetzer auftreten. Bei Opus reagierte außerdem die Fernbedienung vereinzelt verzögert. Wenn du Aussetzer bemerkst, verwende LAN oder probiere einen anderen Stream. Sunshine Live AAC mit 64 kbit/s lief im selben WiFi-Test 40 Sekunden ohne gezählte Aussetzer. [Messwerte und Simulation](wlan-audio.md)
 
 ### CSV und JSON sichern
 

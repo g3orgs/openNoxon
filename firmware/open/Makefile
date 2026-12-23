@@ -4,7 +4,7 @@ BUILD := build
 CFLAGS ?= -O2
 WARNINGS := -std=c11 -Wall -Wextra -Wpedantic -Werror
 
-.PHONY: all test test-c test-http test-mqtt test-arm test-codec test-wpa2 serve standalone
+.PHONY: all test test-c test-http test-mqtt test-arm test-codec test-wifi-stream test-wpa2 serve standalone
 all: $(BUILD)/noxon_ui.so $(BUILD)/dhcp.so $(BUILD)/journal.so $(BUILD)/radio_http.so
 
 $(BUILD):
@@ -79,6 +79,9 @@ test-codec:
 	$(CC) $(CFLAGS) $(WARNINGS) codec/test_noxon_ogg.c codec/noxon_ogg.c -o "$$temp_dir/ogg"; \
 	"$$temp_dir/ogg"
 	$(PYTHON) -m audio.test_pipeline "$(CC)" "$(FAAD_HOST_DIR)" "$(OPUS_HOST_DIR)"
+
+test-wifi-stream:
+	$(PYTHON) -m standalone.test_wifi_stream "$(CC)" "$(FAAD_HOST_DIR)" "$(OPUS_HOST_DIR)"
 
 # Offline. This target needs BearSSL built for the host, see network/WPA2.md.
 WPA2_SRC := network/wlan_wpa2.c network/wlan_crypto.c
