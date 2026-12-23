@@ -46,6 +46,10 @@ SECTIONS {
         *(.av_buffers .av_buffers.*)
         __av_end = .;
     } > AUDIO :NONE
+    /* Compressed network reserve for CPU use, with explicit initialization. */
+    .stream_buffer (NOLOAD) : ALIGN(32) {
+        *(.stream_buffer)
+    } > AUDIO :NONE
     /DISCARD/ : { *(.ARM.exidx* .ARM.extab* .comment) }
 }
 

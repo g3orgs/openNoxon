@@ -278,7 +278,7 @@ int main(void)
     assert(rx.stats.plcp_crc_ok == 2 && rx.stats.plcp_bit1 == 1 && rx.stats.phy_bit1_frames == 2);
 
     /* A 180-byte all-zero MPDU with an independently computed FCS.
-     * Exercise both slice boundaries and the padded final FIFO word. */
+     * Exercise the PIO slice, CRC service and padded final FIFO word. */
     queue_beacon(&m, 0);
     m.fifo[0] = 190;
     m.fifo_length = 212;
@@ -286,9 +286,9 @@ int main(void)
     memcpy(m.fifo + 206, "\xfe\x5b\x49\x35", 4);
     rx.service = sample;
     assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_FRAME);
-    assert(samples == 5 && m.cursor == m.fifo_length && frame.length == 180);
+    assert(samples == 3 && m.cursor == m.fifo_length && frame.length == 180);
     assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_IDLE);
-    assert(samples == 5);
+    assert(samples == 3);
 
     queue_beacon(&m, 0);
     m.fail_at = 24;

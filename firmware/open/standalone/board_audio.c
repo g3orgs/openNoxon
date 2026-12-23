@@ -9,7 +9,7 @@ enum {
     CAPACITY = 65536, PREBUFFER = 22050, FRAGMENT = 128, PACKET = 8,
     PREROLL = 2208, RAMP = 1024, STALL_MS = 250, SYNC_MS = 750,
     CAPTURE_FRAMES = 128, COPY_FRAMES = 64,
-    AAC_DMA_LEAD_TICKS = 98304, /* 4 ms at 24.576 MHz */
+    LONG_DMA_LEAD_TICKS = 98304, /* 4 ms at 24.576 MHz */
     AHB_TICKS_60_US = 4497, AHB_TICKS_120_US = 8994
 };
 static int16_t pcm[CAPACITY * 2];
@@ -22,7 +22,7 @@ static struct audio_output {
 #endif
     bool started, dma, draining, running, failed, waiting, reset_requested;
 } output;
-static bool muted, aac_playback;
+static bool muted, long_lead;
 static unsigned prebuffer = PREBUFFER;
 static bool fine_precision = true;
 static unsigned gain_q15 = 32768;
@@ -206,7 +206,7 @@ static bool begin(void)
     output.started = true;
     report_clock();
     output.began = output.progress = nx_board_millis(NULL);
-    if (!nx_av_dma_init_with_lead(44100, aac_playback ? AAC_DMA_LEAD_TICKS : 0)) {
+    if (!nx_av_dma_init_with_lead(44100, long_lead ? LONG_DMA_LEAD_TICKS : 0)) {
         nx_board_log("AV DMA init failed\r\n");
         nx_av_report();
         nx_av_dma_stop();
@@ -355,9 +355,9 @@ void nx_board_audio_buffered(bool buffered)
     if (!output.started) prebuffer = buffered ? 44100u : PREBUFFER;
 }
 
-void nx_board_audio_aac(bool enabled)
+void nx_board_audio_long_lead(bool enabled)
 {
-    if (!output.started) aac_playback = enabled;
+    if (!output.started) long_lead = enabled;
 }
 
 static int writable(void *unused)

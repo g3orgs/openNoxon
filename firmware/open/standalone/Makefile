@@ -49,6 +49,7 @@ BOARD_WLAN_FW_DIR ?=
 BOARD_SDRAM_INIT ?= 1
 LIBMAD_DIR ?=
 FAAD_DIR ?=
+OPUS_DIR ?=
 BEARSSL_DIR ?=
 HOST_BEARSSL_DIR ?=
 
@@ -67,7 +68,7 @@ LWIP_FILES := $(addprefix $(LWIP_SRC)/src/,$(addsuffix .c,$(LWIP_UNITS)))
 NETWORK := network/standalone_net.c network/link.c network/dhcp.c network/tcp/port.c \
 	stream/radio_http.c stream/radio_m3u.c
 RADIO := standalone/radio.c app/device.c ui/noxon_ui.c platform/st7565s.c \
-	audio/standalone_audio.c audio/pipeline.c audio/pcm.c codec/noxon_mp3.c
+	audio/standalone_audio.c audio/pipeline.c audio/pcm.c audio/resample.c codec/noxon_mp3.c
 BOARD := standalone/board.c standalone/board_eth.c platform/noxon_macb.c platform/macb_runtime.c
 ARM_SRC := $(NETWORK) $(RADIO) $(BOARD) standalone/strings.c codec/arm_test/memory.c
 ARM_OBJS := $(addprefix $(BUILD)/,$(ARM_SRC:.c=.o)) $(BUILD)/start.o $(LWIP_OBJS)
@@ -172,6 +173,11 @@ ARM_INCLUDE += -DNOXON_AAC -I"$(FAAD_DIR)"
 ARM_OBJS += $(BUILD)/codec/noxon_aac.o
 FAAD := $(FAAD_DIR)/libfaad.a
 endif
+ifneq ($(OPUS_DIR),)
+ARM_INCLUDE += -DNOXON_OPUS -I"$(OPUS_DIR)"
+ARM_OBJS += $(BUILD)/codec/noxon_opus.o $(BUILD)/codec/noxon_ogg.o
+OPUS := $(OPUS_DIR)/libopus.a
+endif
 
 .PHONY: all check package release test test-tls test-boot test-sdram test-lcd test-ethernet test-cache test-keys test-av test-reboot test-wlan-probe test-wlan-start test-wlan-passive test-wlan-station test-web test-mqtt FORCE
 all: check $(BUILD)/openNoxon.bin
@@ -182,6 +188,9 @@ check:
 ifneq ($(FAAD_DIR),)
 	@test -f "$(FAAD)" || { echo 'FAAD_DIR benötigt den ARM-Festkommabuild aus codec/build_faad.py.'; exit 1; }
 endif
+ifneq ($(OPUS_DIR),)
+	@test -f "$(OPUS)" || { echo 'OPUS_DIR benötigt den ARM-Festkommabuild aus codec/build_opus.py.'; exit 1; }
+endif
 ifneq ($(filter release,$(MAKECMDGOALS)),)
 	@test -n "$(LIBMAD)" && test -f "$(LIBMAD)" || { echo 'LIBMAD_DIR benötigt den ARM-Festkommabuild aus codec/build_libmad.py.'; exit 1; }
 	@test -f "$(BCD_STOCK)" || { echo 'BCD_STOCK benötigt das TerraTec-Paket 6921 für den NOXON 90elf.'; exit 1; }
@@ -189,7 +198,7 @@ endif
 
 $(BUILD)/flags: FORCE
 	@mkdir -p "$(@D)"
-	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(FAAD) $(BEARSSL) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
+	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(FAAD) $(OPUS) $(BEARSSL) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
 	@if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm "$@.tmp"; fi
 
 $(BUILD)/%.o: ../%.c $(BUILD)/flags Makefile
@@ -216,9 +225,9 @@ $(BUILD)/standalone/web_page.o: web_page.S ../web/ui/device.html $(BUILD)/flags 
 	@sed 's/{{LOCAL_TOKEN}}//' ../web/ui/device.html > "$(BUILD)/standalone/device.html"
 	$(CLANG) $(ARCH) -DNX_WEB_PAGE='"$(BUILD)/standalone/device.html"' -c "$<" -o "$@"
 
-$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(FAAD) $(BEARSSL)
+$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(FAAD) $(OPUS) $(BEARSSL)
 	$(LLD) --fatal-warnings --no-undefined --gc-sections --build-id=none -T "$<" \
-		$(ARM_OBJS) $(LIBMAD) $(FAAD) $(BEARSSL) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
+		$(ARM_OBJS) $(LIBMAD) $(FAAD) $(OPUS) $(BEARSSL) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
 
 $(BUILD)/openNoxon.bin: $(BUILD)/openNoxon.elf
 	$(OBJCOPY) -O binary "$<" "$@"

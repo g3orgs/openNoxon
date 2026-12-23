@@ -121,7 +121,7 @@ int main(void)
     blocked = false;
     sync_ready = true;
     nx_board_audio_buffered(true);
-    nx_board_audio_aac(true);
+    nx_board_audio_long_lead(true);
     assert(sink->start(NULL, 44100));
     for (unsigned i = 0; i < 172; ++i) assert(sink->write(NULL, block, 256));
     assert(!active);
@@ -137,7 +137,7 @@ int main(void)
     assert(sink->drained(NULL) && nonzero);
     sink->stop(NULL);
     nx_board_audio_buffered(false);
-    nx_board_audio_aac(false);
+    nx_board_audio_long_lead(false);
     assert(sink->start(NULL, 44100));
     for (unsigned i = 0; i < 87; ++i) assert(sink->write(NULL, block, 256));
     assert(active && min_lead == 0);

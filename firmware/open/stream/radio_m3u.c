@@ -80,6 +80,12 @@ static enum radio_m3u_result media_type(const unsigned char *line, size_t length
         (path_length == 4 && starts_with(path, path_length, "aacp")))
         return RADIO_M3U_AAC_ONLY;
 
+#ifdef NOXON_OPUS
+    if (ends_with(path, path_length, ".opus") || ends_with(path, path_length, ".ogg") ||
+        ends_with(path, path_length, ".oga"))
+        return RADIO_M3U_OPUS_ONLY;
+#endif
+
     static const char *const unsupported_extensions[] = {
         ".m3u8", ".pls", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".mp4", ".wma"
     };
@@ -97,8 +103,9 @@ enum radio_m3u_result radio_m3u_parse(const void *body, size_t size, char *url, 
     const unsigned char *text = body;
     size_t pos = 0;
     if (size >= 3 && text[0] == 0xef && text[1] == 0xbb && text[2] == 0xbf) pos = 3;
-    const unsigned char *first_url = NULL, *first_aac = NULL;
-    size_t url_size = 0, aac_size = 0;
+    const unsigned char *chosen = NULL;
+    size_t chosen_size = 0;
+    enum radio_m3u_result selected = RADIO_M3U_NO_URL;
     while (pos < size) {
         size_t start = pos;
         while (pos < size && text[pos] != '\n') ++pos;
@@ -114,21 +121,17 @@ enum radio_m3u_result radio_m3u_parse(const void *body, size_t size, char *url, 
             if (starts_with(line, length, "#ext-x-")) return RADIO_M3U_HLS;
             continue;
         }
-        if (first_url || length >= capacity) continue;
+        if (selected == RADIO_M3U_URL || length >= capacity) continue;
         enum radio_m3u_result type = media_type(line, length);
-        if (type == RADIO_M3U_URL) {
-            first_url = line;
-            url_size = length;
-        } else if (type == RADIO_M3U_AAC_ONLY && !first_aac) {
-            first_aac = line;
-            aac_size = length;
+        /* Prefer URL over AAC_ONLY over OPUS_ONLY, keeping the first of each. */
+        if (type != RADIO_M3U_NO_URL && (!chosen || type < selected)) {
+            chosen = line;
+            chosen_size = length;
+            selected = type;
         }
     }
 
-    const unsigned char *chosen = first_url ? first_url : first_aac;
-    if (!chosen) return RADIO_M3U_NO_URL;
-    size_t length = first_url ? url_size : aac_size;
-    for (size_t i = 0; i < length; ++i) url[i] = (char)chosen[i];
-    url[length] = '\0';
-    return first_url ? RADIO_M3U_URL : RADIO_M3U_AAC_ONLY;
+    for (size_t i = 0; i < chosen_size; ++i) url[i] = (char)chosen[i];
+    url[chosen_size] = '\0';
+    return selected;
 }

@@ -30,6 +30,19 @@ int main(void)
     CHECK("stream.mp3", RADIO_M3U_URL, "stream.mp3");
     CHECK("aacp?keep=token", RADIO_M3U_AAC_ONLY, "aacp?keep=token");
     CHECK("https://a.aac", RADIO_M3U_URL, "https://a.aac");
+    CHECK("#EXTM3U\nhttps://a.example/stream.opus\n/next/live.aac\n",
+          RADIO_M3U_AAC_ONLY, "/next/live.aac");
+#ifdef NOXON_OPUS
+    CHECK("#EXTM3U\n../dlf/stream.OPUS?aggregator=web&sid=fixture\n/fallback.opus\n",
+          RADIO_M3U_OPUS_ONLY, "../dlf/stream.OPUS?aggregator=web&sid=fixture");
+    CHECK("https://a.example/live.ogg", RADIO_M3U_OPUS_ONLY, "https://a.example/live.ogg");
+    CHECK("stream.oga", RADIO_M3U_OPUS_ONLY, "stream.oga");
+#else
+    CHECK("#EXTM3U\n../dlf/stream.OPUS?aggregator=web&sid=fixture\n/fallback.opus\n",
+          RADIO_M3U_NO_URL, "");
+    CHECK("https://a.example/live.ogg", RADIO_M3U_NO_URL, "");
+    CHECK("stream.oga", RADIO_M3U_NO_URL, "");
+#endif
 
     CHECK("#EXTM3U\nhttps://a.example/looks-like.mp3\n #EXT-X-TARGETDURATION:10\n",
           RADIO_M3U_HLS, "");
@@ -38,7 +51,7 @@ int main(void)
     CHECK("#EXTM3U\r\n\r\n  \r\n#EXTINF:-1,Empty\n", RADIO_M3U_NO_URL, "");
     CHECK("ftp://a.example/radio.mp3\nfile:/a.mp3\nhttp://u@a.example/radio\n"
           "https://a.example:65536/radio\n//a.example:0/radio\nhttps:///empty\n"
-          "http://a.example/radio.ogg\nhttp://a.example/list.m3u8\n?next=1",
+          "http://a.example/radio.flac\nhttp://a.example/list.m3u8\n?next=1",
           RADIO_M3U_NO_URL, "");
     CHECK("http://a.example/binary\0.mp3\n/line\rbreak\n/in\tside\n"
           "/del\x7f/p\n/bad\\path\n/a\xc2\xa0" "b\n", RADIO_M3U_NO_URL, "");

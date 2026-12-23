@@ -5,6 +5,9 @@
 
 int main(int argc, char **argv) {
     int mute = 0;
+#ifdef NOXON_OPUS
+    int opus = 0;
+#endif
 #ifdef NOXON_AAC
     int aac = 0, core = 0;
 #endif
@@ -13,6 +16,9 @@ int main(int argc, char **argv) {
 #ifdef NOXON_AAC
         else if (strcmp(argv[i], "aac") == 0) aac = 1;
         else if (strcmp(argv[i], "aac-core") == 0) aac = core = 1;
+#endif
+#ifdef NOXON_OPUS
+        else if (strcmp(argv[i], "opus") == 0) opus = 1;
 #endif
         else assert(!"unknown test option");
     }
@@ -32,6 +38,9 @@ int main(int argc, char **argv) {
     if (aac) nx_audio_select_aac(self, token);
     if (core) noxon_aac_use_core(&self->aac);
 #endif
+#ifdef NOXON_OPUS
+    if (opus) nx_audio_select_opus(self, token);
+#endif
     assert(nx_audio_volume(self, -20, mute));
 
     const size_t chunks[] = {1, 7, 377, 1019, 107, 12, 309};
@@ -44,9 +53,8 @@ int main(int argc, char **argv) {
         if (at == size) nx_audio_eof(self, token);
         nx_audio_pump(self, token);
         assert(self->status != NX_AUDIO_ERROR);
-#ifdef NOXON_AAC
-        if (aac && self->output.queued) assert(self->output.sample_rate == 44100);
-#endif
+        if (self->codec != NX_CODEC_MP3 && self->output.queued)
+            assert(self->output.sample_rate == 44100);
         if (self->output.queued >= 256 || self->decoder_ended) {
             unsigned next = self->output.queued < 256 ? self->output.queued : 256;
             unsigned ready = nx_audio_pull(self, token, block, next);

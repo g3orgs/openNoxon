@@ -790,6 +790,12 @@ int nx_net_stream_is_aac(unsigned request)
     return stream->active && stream->request == request && radio_http_is_aac(&stream->http);
 }
 
+int nx_net_stream_is_opus(unsigned request)
+{
+    const struct fetch *stream = &net.stream;
+    return stream->active && stream->request == request && radio_http_is_opus(&stream->http);
+}
+
 struct nx_net_stream_stats nx_net_stream_stats(void)
 {
     return net.stream.stats;
@@ -931,6 +937,9 @@ static void finish_playlist(struct fetch *stream)
     int supported = result == RADIO_M3U_URL;
 #ifdef NOXON_AAC
     supported = supported || result == RADIO_M3U_AAC_ONLY;
+#endif
+#ifdef NOXON_OPUS
+    supported = supported || result == RADIO_M3U_OPUS_ONLY;
 #endif
     if (supported) {
         trace_stream("LAN M3U stream selected\r\n");

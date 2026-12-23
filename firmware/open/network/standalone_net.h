@@ -71,6 +71,7 @@ void nx_net_play(unsigned request, const char *url);
 void nx_net_stop(unsigned request);
 /* Query the accepted MIME type of an active request, including in its audio callback. */
 int nx_net_stream_is_aac(unsigned request);
+int nx_net_stream_is_opus(unsigned request);
 /* Averages can be computed across two snapshots from one play request.
  * Counters span redirects and survive Stop, including the final occupancy.
  * A new play request clears them. */

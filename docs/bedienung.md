@@ -62,7 +62,7 @@ Oben im Hauptmenü steht der aktive Netzwerkmodus **LAN** oder **WiFi**. Das kle
 
 ## Sender, Favoriten und Kurzwahl
 
-Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender einen direkten MP3-Stream oder eine M3U-Playlist mit MP3-Stream. Builds mit AAC-Unterstützung spielen auf beiden Wegen auch AAC-LC und HE-AAC v1 im ADTS-Format mit einer Ausgaberate von 44,1 kHz ab. Die Adressen können mit `http://` oder `https://` beginnen. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
+Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Du kannst direkte MP3-Streams und M3U-Playlists hinterlegen. Je nach Firmware-Build stehen auch AAC-LC und HE-AAC v1 im ADTS-Format sowie Ogg Opus in Mono und Stereo zur Verfügung. 48-kHz-Streams werden für den Audioausgang auf 44,1 kHz umgerechnet. Die Adressen können mit `http://` oder `https://` beginnen. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
 
 Die vier Segmente rechts neben dem Wiedergabestatus zeigen, wie voll der Empfangspuffer ist. Beim Start und nach einem Senderwechsel füllt sich die Anzeige neu.
 
@@ -128,6 +128,17 @@ Der 64-kbit/s-Stream verwendet HE-AAC v1, also AAC-LC mit SBR-Erweiterung. Die A
 1. Öffne die IP-Adresse des Radios im Browser und wähle **Sender → Sender hinzufügen**.
 2. Gib als **Anzeigename** `Sunshine Live AAC` ein. Füge bei **Adresse des Streams oder der M3U-Playlist** die vollständige Adresse `https://stream.sunshine-live.de/live/aac-64/&utm_source=radio.menu/play.m3u` ein und klicke **Speichern**.
 3. Klicke in der Senderliste auf **Sunshine Live AAC**. Am Radio findest du ihn unter **Internetradio** und kannst ihn mit **Play** starten.
+
+#### Deutschlandfunk mit AAC oder Opus hinzufügen
+
+Wähle im Webinterface **Sender → Sender hinzufügen** und speichere eine der beiden Adressen. AAC nutzt 192 kbit/s. Opus nutzt 64 kbit/s und benötigt einen Build mit Opus-Unterstützung. Die Firmware folgt beim Start der Weiterleitung zum aktuellen Streamingserver. [Offizielle Livestream-Adressen](https://www.deutschlandfunk.de/livestream-100.html)
+
+| Anzeigename | Stream-Adresse |
+| --- | --- |
+| Deutschlandfunk AAC | `https://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac?aggregator=web` |
+| Deutschlandfunk Opus | `https://st01.sslstream.dlf.de/dlf/01/high/opus/stream.opus?aggregator=web` |
+
+Beide Varianten liefen im Gerätetest durchgehend über LAN. Über WiFi können mit diesen Streams Wiedergabeaussetzer und verzögerte IR-Reaktionen auftreten.
 
 ### CSV und JSON sichern
 

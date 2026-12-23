@@ -53,6 +53,9 @@ void radio_http_init(struct radio_http *response);
 void radio_http_expect_m3u(struct radio_http *response);
 /* True for an accepted AAC payload in a build with AAC support. */
 int radio_http_is_aac(const struct radio_http *response);
+/* True for an accepted Ogg payload in a build with Opus support.
+ * The Ogg decoder must verify the codec identification header. */
+int radio_http_is_opus(const struct radio_http *response);
 
 /*
  * Parse the next input fragment. On AUDIO, PLAYLIST or REDIRECT, *used ends at the

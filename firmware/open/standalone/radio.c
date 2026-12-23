@@ -20,6 +20,7 @@ extern const char nx_web_page_start[], nx_web_page_end[];
 #include "mp3_buffer.h"
 #include <string.h>
 enum wifi_phase { WIFI_IDLE, WIFI_PREPARE, WIFI_ASSOCIATE, WIFI_ADDRESS, WIFI_READY };
+enum { AUDIO_RX_INTERVAL_MS = 100 };
 #endif
 #ifdef NX_BOARD_TLS
 #include "bearssl.h"
@@ -92,12 +93,11 @@ struct standalone_radio {
 #ifdef NX_BOARD_WPA2
     enum wifi_phase wifi;
     unsigned wifi_config;
-    uint32_t wifi_deadline, wifi_attempt;
+    uint32_t wifi_deadline, wifi_attempt, wifi_rx_at;
     uint8_t wifi_first[6], wifi_retry_seed[NX_WLAN_SEED_BYTES];
     bool wifi_unicast_dhcp, wifi_basic_rates, wifi_second, wifi_fresh;
     bool wifi_cck, wifi_retry_address;
     unsigned rate_profile, buffer_profile;
-    struct nx_mp3_buffer buffer;
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
     uint64_t wifi_ticks, net_ticks, audio_ticks;
 #endif
@@ -129,6 +129,10 @@ struct standalone_radio {
 };
 
 static struct standalone_radio radio;
+#ifdef NX_BOARD_WPA2
+/* Keep the large sequential network reserve outside the cached decoder region. */
+static struct nx_mp3_buffer compressed __attribute__((section(".stream_buffer"), aligned(32)));
+#endif
 static volatile uint32_t startup_cookie = UINT32_C(0x4f4e5802);
 
 #ifdef NX_BOARD_MQTT
@@ -419,7 +423,7 @@ static void end_audio(struct standalone_radio *r, int state)
     r->alarm_pcm_stalled = false;
 #endif
 #ifdef NX_BOARD_WPA2
-    nx_mp3_buffer_reset(&r->buffer, 0);
+    nx_mp3_buffer_reset(&compressed, 0);
 #endif
     if (request) {
         r->ui_pending = true;
@@ -470,14 +474,20 @@ static void configure(void *context, unsigned request)
     nx_net_link(nx_board_link());
 }
 
+static const char *codec_name(enum nx_audio_codec codec)
+{
+    switch (codec) {
+    case NX_CODEC_AAC: return "AAC";
+    case NX_CODEC_OPUS: return "Opus";
+    default: return "MP3";
+    }
+}
+
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
 static void report_decode(const struct nx_audio *a)
 {
-#ifdef NOXON_AAC
-    nx_board_uint(a->using_aac ? "AAC perf frames=" : "MP3 perf frames=", a->decode_frames);
-#else
-    nx_board_uint("MP3 perf frames=", a->decode_frames);
-#endif
+    nx_board_log(codec_name(a->codec));
+    nx_board_uint(" perf frames=", a->decode_frames);
     uint32_t average = a->decode_frames ? (uint32_t)(a->decode_ticks / a->decode_frames) : 0;
     nx_board_uint(" avg_ahb_ticks=", average);
     nx_board_uint(" peak_ahb_ticks=", a->decode_peak_ticks);
@@ -498,8 +508,8 @@ static void report_decode(const struct nx_audio *a)
     nx_board_uint(" TLS_record_us=", net.tls_record_peak_us);
 #endif
 #ifdef NX_BOARD_WPA2
-    nx_board_uint(" prefetch=", radio.buffer.size);
-    nx_board_uint(" primed=", radio.buffer.primed);
+    nx_board_uint(" prefetch=", compressed.size);
+    nx_board_uint(" primed=", compressed.primed);
     /* Each interval includes the hardware service callbacks it invoked.
      * Decoder time above is a subset of audio_ms. */
     nx_board_uint("\r\nMP3 work wifi_ms=", (uint32_t)(radio.wifi_ticks / 74957u));
@@ -512,9 +522,7 @@ static void report_decode(const struct nx_audio *a)
 static bool prepare_playback(struct standalone_radio *r)
 {
 #ifdef NX_BOARD_AUDIO
-#ifdef NOXON_AAC
-    nx_board_audio_aac(false);
-#endif
+    nx_board_audio_long_lead(false);
     if (!r->cache_selected) {
         /* 11:46 passed sustained LAN playback with CPU SDRAM cached.
          * Configure it after the bootloader, Ethernet and GUI are ready. */
@@ -556,9 +564,9 @@ static void play(void *context, unsigned request, const char *url)
     r->stream_bytes = 0;
 #ifdef NX_BOARD_WPA2
     static const unsigned kib[] = {128, 256, 32, 0};
-    nx_mp3_buffer_reset(&r->buffer, r->lan_selected ? 0 : kib[r->buffer_profile] * 1024u);
+    nx_mp3_buffer_reset(&compressed, r->lan_selected ? 0 : kib[r->buffer_profile] * 1024u);
 #ifdef NX_BOARD_AUDIO
-    nx_board_audio_buffered(r->buffer.target != 0);
+    nx_board_audio_buffered(compressed.target != 0);
 #ifdef __arm__
     r->wifi_ticks = r->net_ticks = r->audio_ticks = 0;
 #endif
@@ -853,6 +861,16 @@ static void receive_wlan(const uint8_t *data, size_t size)
     nx_net_receive(data, size);
 }
 
+#ifdef NX_BOARD_AUDIO
+static bool audio_priority(const struct standalone_radio *r)
+{
+    unsigned reserve = r->audio.pipeline.source_rate == 48000u ? 49152u : 32768u;
+    return r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
+           compressed.primed && compressed.size >= 64u * 1024u &&
+           nx_board_audio_queued() < reserve;
+}
+#endif
+
 static void service_wifi(struct standalone_radio *r)
 {
     if (r->wifi == WIFI_IDLE) return;
@@ -863,16 +881,23 @@ static void service_wifi(struct standalone_radio *r)
         else wifi_failed(r, result == WPA_START_STORAGE ? NX_WEB_WLAN_STORAGE_FAILED : NX_WEB_WLAN_FAILED);
         return;
     }
-    bool audio_priority = false;
+    enum nx_wlan_receive mode = NX_WLAN_RX_NORMAL;
 #ifdef NX_BOARD_AUDIO
     /* With compressed data in reserve, give the decoder more turns to
      * refill the hardware PCM queue before draining another RX burst. */
-    audio_priority = r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
-                     r->buffer.primed && r->buffer.size >= 64u * 1024u &&
-                     nx_board_audio_queued() < 32768u;
+    uint32_t now = nx_board_millis(NULL);
+    if (audio_priority(r)) {
+        mode = NX_WLAN_RX_LIMITED;
+        if (r->audio.pipeline.source_rate == 48000u) {
+            if ((int32_t)(now - r->wifi_rx_at) >= 0)
+                r->wifi_rx_at = now + AUDIO_RX_INTERVAL_MS;
+            else mode = NX_WLAN_RX_DEFERRED;
+        }
+    } else {
+        r->wifi_rx_at = now;
+    }
 #endif
-    enum nx_wlan_link_state state = nx_wlan_link_step(r->lan_selected ? NULL : receive_wlan,
-                                                     audio_priority);
+    enum nx_wlan_link_state state = nx_wlan_link_step(r->lan_selected ? NULL : receive_wlan, mode);
 #ifdef NX_LIVE_SCAN
     if (r->scan_guard && (int32_t)(nx_board_millis(NULL) - r->scan_guard_until) >= 0)
         r->scan_guard = false;
@@ -986,8 +1011,8 @@ static void wlan_diagnostics(void)
     nx_board_uint(" peak=", link.peak);
     nx_board_uint(" max_poll_ms=", link.max_poll_ms);
     nx_board_uint(" rx_limit=", link.rx_limit);
-    nx_board_uint(" prefetch=", radio.buffer.size);
-    nx_board_uint(" target=", radio.buffer.target);
+    nx_board_uint(" prefetch=", compressed.size);
+    nx_board_uint(" target=", compressed.target);
     nx_board_log("\r\n");
     nx_board_uint("WLAN diag air retries=", rx.retries);
     nx_board_uint(" cck_data=", rx.cck_data);
@@ -1022,38 +1047,44 @@ static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t 
 {
     struct standalone_radio *r = context;
     if (request != r->player_request || r->audio.tone_active) return size;
+#if defined(NOXON_AAC) || defined(NOXON_OPUS)
+    if (!r->stream_bytes) {
 #ifdef NOXON_AAC
-    if (!r->stream_bytes && nx_net_stream_is_aac(request)) {
-        nx_audio_select_aac(&r->audio.pipeline, r->audio_token);
-        if (r->aac_force_core) noxon_aac_use_core(&r->audio.pipeline.aac);
+        if (nx_net_stream_is_aac(request)) {
+            nx_audio_select_aac(&r->audio.pipeline, r->audio_token);
+            if (r->aac_force_core) noxon_aac_use_core(&r->audio.pipeline.aac);
+        }
+#endif
+#ifdef NOXON_OPUS
+        if (nx_net_stream_is_opus(request)) nx_audio_select_opus(&r->audio.pipeline, r->audio_token);
+#endif
 #ifdef NX_BOARD_AUDIO
-        nx_board_audio_buffered(true);
-        nx_board_audio_aac(true);
+        if (r->audio.pipeline.codec != NX_CODEC_MP3) {
+            nx_board_audio_buffered(true);
+            nx_board_audio_long_lead(true);
+        }
 #endif
     }
 #endif
     size_t accepted;
 #ifdef NX_BOARD_WPA2
-    if (r->buffer.target) {
+    if (compressed.target) {
 #ifdef NX_BOARD_AUDIO
         /* Credit only a small burst above the compressed startup reserve while
          * PCM is low. More TCP work at that point delays the next MP3 decode. */
         unsigned queued = nx_board_audio_queued();
-        unsigned limit = r->buffer.target + 16u * 1024u;
+        unsigned limit = compressed.target + 16u * 1024u;
         if (queued > 44100u) limit += (queued - 44100u) * 8u;
-        unsigned room = r->buffer.size < limit ? limit - r->buffer.size : 0;
+        unsigned room = compressed.size < limit ? limit - compressed.size : 0;
         if (size > room) size = room;
 #endif
-        accepted = nx_mp3_buffer_push(&r->buffer, bytes, size);
+        accepted = nx_mp3_buffer_push(&compressed, bytes, size);
     } else
 #endif
         accepted = nx_standalone_audio_push(&r->audio, r->audio_token, bytes, size);
     if (!r->stream_bytes && accepted) {
-#ifdef NOXON_AAC
-        nx_board_log(r->audio.pipeline.using_aac ? "AAC HTTP data\r\n" : "MP3 HTTP data\r\n");
-#else
-        nx_board_log("MP3 HTTP data\r\n");
-#endif
+        nx_board_log(codec_name(r->audio.pipeline.codec));
+        nx_board_log(" HTTP data\r\n");
     }
     r->stream_bytes += (uint32_t)accepted;
     return accepted;
@@ -1070,8 +1101,8 @@ static void stream_end(void *context, unsigned request, int error)
     else {
         nx_board_log("MP3 source EOF\r\n");
 #ifdef NX_BOARD_WPA2
-        if (r->buffer.target) {
-            r->buffer.eof = true;
+        if (compressed.target) {
+            compressed.eof = true;
             return;
         }
 #endif
@@ -1122,8 +1153,8 @@ static void sample_stream_buffer(struct standalone_radio *r, uint32_t now)
         unsigned capacity = NX_COMPRESSED_CAPACITY + nx_net_stream_buffer_capacity();
 #ifdef NX_BOARD_WPA2
         /* Past the WiFi priming target the stream already has its intended reserve. */
-        filled += r->buffer.size;
-        if (r->buffer.target) capacity += NX_MP3_BUFFER_CAPACITY;
+        filled += compressed.size;
+        if (compressed.target) capacity += NX_MP3_BUFFER_CAPACITY;
 #endif
         if (filled > capacity) filled = capacity;
         level = (filled * NX_BUFFER_LEVEL_MAX + capacity - 1) / capacity;
@@ -1463,20 +1494,20 @@ static void service_audio(struct standalone_radio *r)
 {
     if (!r->player_request) return;
 #ifdef NX_BOARD_WPA2
-    if (r->buffer.target) {
+    if (compressed.target) {
         const uint8_t *input;
-        size_t count = nx_mp3_buffer_peek(&r->buffer, &input);
-        if (!r->buffer.primed) return;
-        /* A full MPEG-1 Layer III frame (320 kbit/s at 32 kHz, padded)
-         * plus libmad's lookahead needs at most 1449 bytes. Refill in
-         * batches instead of moving ~3.6 KiB after every 418-byte frame. */
-        if (count && r->audio.pipeline.input_size < 1536u) {
+        size_t count = nx_mp3_buffer_peek(&compressed, &input);
+        if (!compressed.primed) return;
+        /* Refill in batches for MP3. Refill earlier when the decoder
+         * needs the rest of a larger frame, including at a ring wrap. */
+        struct nx_audio *pipeline = &r->audio.pipeline;
+        if (count && (pipeline->input_size < 1536u || pipeline->awaiting_input)) {
             size_t used = nx_standalone_audio_push(&r->audio, r->audio_token, input, count);
-            nx_mp3_buffer_consume(&r->buffer, used);
+            nx_mp3_buffer_consume(&compressed, used);
         }
-        if (!r->buffer.size && r->buffer.eof) {
+        if (!compressed.size && compressed.eof) {
             nx_standalone_audio_eof(&r->audio, r->audio_token);
-            r->buffer.target = 0;
+            compressed.target = 0;
         }
     }
 #endif
@@ -1507,10 +1538,10 @@ static void service_audio(struct standalone_radio *r)
         r->ui_pending = true;
         nx_device_player(r->player_request, NX_PLAYING);
         if (tone) nx_board_log("Alarm tone PCM output\r\n");
-#ifdef NOXON_AAC
-        else if (r->audio.pipeline.using_aac) nx_board_log("AAC PCM output\r\n");
-#endif
-        else nx_board_log("MP3 PCM output\r\n");
+        else {
+            nx_board_log(codec_name(r->audio.pipeline.codec));
+            nx_board_log(" PCM output\r\n");
+        }
     } else if (status == NX_AUDIO_ENDED || status == NX_AUDIO_ERROR) {
         if (status == NX_AUDIO_ERROR)
             nx_board_log(tone ? "Alarm tone output error\r\n" : "MP3 output error\r\n");
@@ -1562,6 +1593,9 @@ void nx_standalone_main(void)
 #endif
     };
     radio.net_ready = radio.board->ethernet && nx_net_init(&net, radio.board->mac);
+#ifdef NX_BOARD_WPA2
+    nx_mp3_buffer_reset(&compressed, 0);
+#endif
 #ifdef NX_BOARD_MQTT
     if (radio.net_ready) {
         nx_mqtt_init(radio.board->mac);
@@ -1658,6 +1692,10 @@ void nx_standalone_main(void)
         uint32_t after_net = measuring ? *ticks : 0;
 #endif
         service_audio(&radio);
+#if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
+        if (radio.audio.pipeline.source_rate == 48000u && audio_priority(&radio))
+            service_audio(&radio);
+#endif
 #if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO) && defined(__arm__)
         if (measuring && radio.player_request == measuring) {
             radio.wifi_ticks += after_wifi - start;

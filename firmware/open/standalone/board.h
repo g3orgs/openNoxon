@@ -54,7 +54,7 @@ int nx_board_audio_state(void);
 unsigned nx_board_audio_queued(void);
 void nx_board_audio_mute(bool muted);
 void nx_board_audio_buffered(bool buffered);
-void nx_board_audio_aac(bool enabled);
+void nx_board_audio_long_lead(bool enabled);
 void nx_board_audio_report(void);
 void nx_board_audio_precision(bool fine);
 void nx_board_pcm_snapshot(void);

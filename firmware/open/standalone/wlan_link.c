@@ -273,7 +273,6 @@ static bool process_frames(void (*receive)(const uint8_t *, size_t), unsigned bu
         enum nx_wpa2_result action = nx_wpa2_receive(&wlan.wpa, frame.mpdu, frame.length,
                                                     wlan.receive, sizeof wlan.receive, &written);
         if (action == NX_WPA2_ERROR) return false;
-        memcpy(&wlan.stats.receive, &wlan.wpa.stats, sizeof wlan.stats.receive);
         if (action == NX_WPA2_SEND) {
             /* A key response can advance the TX PN. Rebuild any data that
              * was prepared but never accepted by the hardware. */
@@ -297,7 +296,7 @@ static bool process_frames(void (*receive)(const uint8_t *, size_t), unsigned bu
 }
 
 enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t),
-                                         bool audio_priority)
+                                         enum nx_wlan_receive receive_mode)
 {
     if (!wlan.active) return NX_WLAN_LINK_ERROR;
     uint32_t now = nx_board_millis(NULL);
@@ -306,8 +305,10 @@ enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_
     wlan.last_poll = now;
     if (wlan.tx_error || (!wlan.up && reached(now, wlan.expires)) || !tx_complete(now)) goto error;
     if (!wlan.tx_pending || !wlan.tx_handshake) {
-        unsigned budget = audio_priority && wlan.up ? RX_BUDGET_AUDIO : RX_BUDGET;
-        if (!wlan.pending_size && !process_frames(receive, budget)) goto error;
+        unsigned budget = RX_BUDGET;
+        if (wlan.up && receive_mode != NX_WLAN_RX_NORMAL)
+            budget = receive_mode == NX_WLAN_RX_LIMITED ? RX_BUDGET_AUDIO : 0;
+        if (budget && !wlan.pending_size && !process_frames(receive, budget)) goto error;
         now = nx_board_millis(NULL);
         if (wlan.phase != wlan.wpa.phase) {
             static const char *const steps[] = {

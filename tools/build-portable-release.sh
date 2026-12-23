@@ -35,6 +35,12 @@ if [ -f "$archives/faad2-2.11.4.tar.gz" ]; then
     python3 "$project_dir/firmware/open/codec/build_faad.py" --board-service \
         --archive "$archives/faad2-2.11.4.tar.gz" --output "$faad_dir"
 fi
+opus_dir=""
+if [ -f "$archives/opus-1.5.2.tar.gz" ]; then
+    opus_dir="$work/opus"
+    python3 "$project_dir/firmware/open/codec/build_opus.py" --board-service \
+        --headers "$ARM_C_HEADERS" --archive "$archives/opus-1.5.2.tar.gz" --output "$opus_dir"
+fi
 python3 "$project_dir/firmware/open/network/build_bearssl.py" --arm \
     --headers "$ARM_C_HEADERS" --archive "$archives/bearssl-0.6.tar.gz" \
     --destination "$work/bearssl"
@@ -47,7 +53,7 @@ PATH="$assembler:$PATH" make -C "$work/openfwwf-5.2"
 
 make -C "$project_dir/firmware/open/standalone" release \
     "BUILD=$work/build" "LWIP_SRC=$work/lwip" "LIBMAD_DIR=$work/libmad" \
-    "FAAD_DIR=$faad_dir" \
+    "FAAD_DIR=$faad_dir" "OPUS_DIR=$opus_dir" \
     "BEARSSL_DIR=$work/bearssl" "BOARD_WLAN_FW_DIR=$work/openfwwf-5.2" \
     "ARM_C_HEADERS=$ARM_C_HEADERS" "RELEASE_VERSION=$RELEASE_VERSION" \
     "BOARD_WEB_VERSION=$BOARD_WEB_VERSION" "BCD_TIMESTAMP=$BCD_TIMESTAMP" \

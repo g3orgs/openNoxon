@@ -12,6 +12,7 @@ enum {
     RXCTL = 0x308, RXDATA = 0x30c, FRAME_READY = 1u << 0, DATA_READY = 1u << 1,
     RX_HEADER = 20, PLCP_BYTES = 6, FCS_BYTES = 4, MIN_MAC_HEADER = 10,
     RX_SLICE = 64, /* Whole 32-bit FIFO words, including during IR sampling. */
+    CRC_SLICE = 256,
     PHY_STATUS = 4, PHY_JSSI = 6, MAC_STATUS = 12, RX_CHANNEL = 18,
     PHY_OFDM = 0x0001, PHY_BIT1 = 0x0002, PHY_ANTENNA_AUX = 0x0020, PHY_PLCP_ERROR = 0x0300,
     MAC_FCS_ERROR = 0x0001, MAC_DECRYPT_ATTEMPT = 0x0008, MAC_DECRYPT_ERROR = 0x0010,
@@ -167,7 +168,7 @@ static uint32_t frame_crc(const uint8_t *bytes, size_t length, void (*service)(v
     };
     uint32_t crc = UINT32_MAX;
     while (length) {
-        size_t count = service && length > RX_SLICE ? RX_SLICE : length;
+        size_t count = service && length > CRC_SLICE ? CRC_SLICE : length;
         if (service) service();
         for (size_t i = 0; i < count; ++i)
             crc = (crc >> 8) ^ table[(crc ^ bytes[i]) & 0xff];

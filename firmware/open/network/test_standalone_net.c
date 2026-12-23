@@ -42,14 +42,21 @@ static const uint8_t playlist_mp3[2][8] = {
 };
 static unsigned aac_stream_gets;
 static int expected_aac;
+static unsigned opus_redirects, opus_stream_gets;
+static int expected_opus;
 #define AAC_INPUT_PATH "/live/aac-64/&utm_source=radio.menu/play.m3u"
 #define PLAYLIST_HOST "http://example.test:8082"
+#define OPUS_INPUT_PATH "/dlf/01/high/opus/stream.opus?aggregator=web"
+#define OPUS_CDN_HOST "cdn.test:8082"
+#define OPUS_CDN_PATH "/ard/dlf/01/opus/64/stream.opus?aggregator=web&sid=fixture"
 static const char aac_url[] = PLAYLIST_HOST "/cdn/live.aac?token="
     "b79c72cd5b7448daa46bb2b287065e52bab216d7f47d491abb44c3c28bc7c30a"
     "81f887508a2a4c939b59b27485b2aacbd7102afed572441aaf5bea6a1a81883d"
     "16271265a64842ddb75eea3d8d73790ca6eef258ecf042898facb66eb5fb1234"
     "&codec=AAC&source=synthetic%2Fplaylist&bitrate=64";
 static const uint8_t playlist_aac[] = {0xff, 0xf1, 0x50, 0x80, 0x01, 0x1f, 0xfc, 0x42};
+/* Test transport of raw Ogg bytes; decoding is covered by the codec tests. */
+static const char opus_body[] = "OggS\0\x02" "OpusHead";
 #ifdef NX_BOARD_TLS
 static unsigned seed_requests;
 static int seed_result;
@@ -111,6 +118,8 @@ static size_t mp3_bytes(void *unused, unsigned request, const uint8_t *data, siz
     assert(request == player_request);
     assert(nx_net_stream_is_aac(request) == expected_aac);
     assert(!nx_net_stream_is_aac(request + 1));
+    assert(nx_net_stream_is_opus(request) == expected_opus);
+    assert(!nx_net_stream_is_opus(request + 1));
     if (!sink_started) {
         resume_at = clock_ms + 120;
         sink_started = 1;
@@ -609,12 +618,22 @@ static err_t serve_playlist(void *unused, struct tcp_pcb *tcp, struct pbuf *p, e
     assert(end);
     *end = '\0';
 
+    if (!strcmp(path, OPUS_INPUT_PATH)) {
+        static const char redirect[] = "HTTP/1.0 302 Found\r\n"
+            "Location: http://" OPUS_CDN_HOST OPUS_CDN_PATH "\r\nContent-Length: 0\r\n\r\n";
+        ++opus_redirects;
+        assert(tcp_write(tcp, redirect, sizeof redirect - 1, TCP_WRITE_FLAG_COPY) == ERR_OK);
+        assert(tcp_output(tcp) == ERR_OK);
+        return ERR_OK;
+    }
+
     const void *body;
     size_t body_size;
     const char *type;
     int close_delimited = 0;
     if (!strcmp(path, "/station/pick.m3u?list=1")) {
-        static const char first[] = "#EXTM3U\r\n/alternative/aacp\r\n../audio/one.mp3\r\n";
+        static const char first[] = "#EXTM3U\r\n" OPUS_INPUT_PATH "\r\n"
+            "/alternative/aacp\r\n../audio/one.mp3\r\n";
         static const char second[] = "#EXTM3U\nsecond.mp3?keep=yes\n";
         close_delimited = ++playlist_gets == 2;
         type = close_delimited ? "audio/x-mpegurl" : "text/plain";
@@ -636,6 +655,18 @@ static err_t serve_playlist(void *unused, struct tcp_pcb *tcp, struct pbuf *p, e
         type = "audio/aac";
         body = playlist_aac;
         body_size = sizeof playlist_aac;
+    } else if (!strcmp(path, "/station/opus.m3u")) {
+        static const char opus_playlist[] = "#EXTM3U\n.." OPUS_INPUT_PATH "\n";
+        type = "text/plain";
+        body = opus_playlist;
+        body_size = sizeof opus_playlist - 1;
+    } else if (!strcmp(path, OPUS_CDN_PATH)) {
+        assert(strstr(end + 1, "\r\nHost: " OPUS_CDN_HOST "\r\n"));
+        ++opus_stream_gets;
+        close_delimited = 1;
+        type = "application/ogg";
+        body = opus_body;
+        body_size = sizeof opus_body - 1;
     } else {
         unsigned index = strcmp(path, "/audio/one.mp3") != 0;
         assert(!index || !strcmp(path, "/station/second.mp3?keep=yes"));
@@ -667,6 +698,35 @@ static err_t accept_playlist(void *unused, struct tcp_pcb *tcp, err_t state)
     assert(state == ERR_OK);
     tcp_recv(tcp, serve_playlist);
     return ERR_OK;
+}
+
+static void test_opus_fetch(void)
+{
+    static const char *const urls[] = {
+        PLAYLIST_HOST OPUS_INPUT_PATH, PLAYLIST_HOST "/station/opus.m3u"
+    };
+#ifdef NOXON_OPUS
+    expected_opus = 1;
+#endif
+    assert(!opus_redirects && !opus_stream_gets);
+    for (unsigned attempt = 0; attempt < sizeof urls / sizeof urls[0]; ++attempt) {
+        unsigned previous = ended;
+        uint32_t deadline = clock_ms + 1000;
+        bytes_received = 0;
+        sink_started = 0;
+        nx_net_play(++player_request, urls[attempt]);
+        while (ended == previous && clock_ms < deadline) tick();
+        assert(ended == previous + 1 && !nx_net_stream_is_opus(player_request));
+#ifdef NOXON_OPUS
+        assert(opus_redirects == attempt + 1 && opus_stream_gets == attempt + 1);
+        assert(!error && bytes_received == sizeof opus_body - 1 &&
+               !memcmp(received, opus_body, bytes_received));
+#else
+        assert(opus_redirects == 1 && opus_stream_gets == 1 && error && !bytes_received);
+#endif
+    }
+    expected_opus = 0;
+    puts("Ogg Opus: redirect, MIME, playlist resolution and compile-time selection OK");
 }
 
 static void test_playlists(void)
@@ -711,6 +771,7 @@ static void test_playlists(void)
 #endif
     expected_aac = 0;
 
+    test_opus_fetch();
     assert(tcp_close(listener) == ERR_OK);
     puts("M3U: relative MP3, optional AAC, finite and close-delimited bodies, refresh and bounded loop OK");
 }

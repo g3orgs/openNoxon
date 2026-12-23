@@ -56,8 +56,8 @@ static int open_decoder(struct noxon_aac *aac, const uint8_t *input, size_t size
     return 0;
 }
 
-/* Preserve the I²S clock when SBR is too expensive. Interpolate the
- * 22.05 kHz core in place, keeping the previous sample across frames. */
+/* Preserve the output rate when SBR is too expensive. Interpolate the
+ * core in place, keeping the previous sample across frames. */
 static void double_rate(struct noxon_aac *aac, int16_t *pcm, unsigned frames, unsigned channels)
 {
     int16_t tail[2];
@@ -121,10 +121,10 @@ enum noxon_decode_result noxon_aac_decode(struct noxon_aac *aac, const uint8_t *
     frame->sample_rate = (unsigned)info.samplerate;
     frame->samples_per_channel = (unsigned)(info.samples / info.channels);
     aac->using_sbr = !aac->core_only && info.sbr != 0;
-    if (frame->sample_rate == 22050u) {
+    if (frame->sample_rate == 22050u || frame->sample_rate == 24000u) {
         if (info.samples > pcm_capacity / 2) return NOXON_DECODE_INVALID;
         double_rate(aac, pcm, frame->samples_per_channel, frame->channels);
-        frame->sample_rate = 44100;
+        frame->sample_rate *= 2;
         frame->samples_per_channel *= 2;
     } else {
         for (unsigned ch = 0; ch < frame->channels; ++ch)

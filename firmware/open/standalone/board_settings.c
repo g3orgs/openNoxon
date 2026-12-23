@@ -8,15 +8,17 @@ enum {
     APP_HEADER = 0x140000,
     APP_START = FLASH_BASE + APP_HEADER + 0x80,
     APP_LIMIT = FLASH_BASE + NX_STORE_NOR_BANK0,
+    AHB_TICKS_PER_MS = 74957,
 };
 
 extern const uint8_t __runtime_load[], __runtime_start[], __runtime_end[], __stack_bottom[];
 
+static const volatile uint32_t *const ahb_counter = (const volatile uint32_t *)UINT32_C(0xffff0230);
 static struct nx_store_nor nor;
 static struct nx_store_io io;
 static struct {
-    uint32_t start_ms, start_ahb, elapsed_ms, elapsed_ahb;
-    bool new_command;
+    uint32_t start, start_ahb, elapsed_ms, elapsed_ahb;
+    bool new_command, use_ahb;
 } timing;
 
 static uint16_t flash_read(void *context, unsigned offset)
@@ -35,18 +37,19 @@ static void flash_write(void *context, unsigned offset, uint16_t value)
 
 static uint32_t flash_millis(void *context)
 {
-    uint32_t now = nx_board_millis(context);
-    /* Sample the existing AHB counter without starting it or changing which
-     * counter the board clock uses. Compare both clocks on a NOR deadline. */
-    uint32_t ahb = *(const volatile uint32_t *)UINT32_C(0xffff0230);
+    /* The Ethernet time counter can jump while a word is being programmed.
+     * The shortest NOR deadline is 12 ms and needs a continuous counter. */
+    uint32_t ahb = *ahb_counter;
+    uint32_t now = timing.use_ahb ? ahb : nx_board_millis(context);
     if (timing.new_command) {
         timing.new_command = false;
-        timing.start_ms = now;
+        timing.start = now;
         timing.start_ahb = ahb;
     }
-    timing.elapsed_ms = now - timing.start_ms;
     timing.elapsed_ahb = ahb - timing.start_ahb;
-    return now;
+    uint32_t elapsed = now - timing.start;
+    timing.elapsed_ms = timing.use_ahb ? elapsed / AHB_TICKS_PER_MS : elapsed;
+    return timing.elapsed_ms;
 }
 
 static void service(void *context)
@@ -135,6 +138,12 @@ bool nx_board_settings_init(void)
     if (!nx_board_clock_init()) {
         nx_board_log("SETTINGS NOR probe failed: board clock\r\n");
         return false;
+    }
+    uint32_t first = *ahb_counter;
+    for (unsigned i = 0; i < 64; ++i) {
+        if (*ahb_counter == first) continue;
+        timing.use_ahb = true;
+        break;
     }
 
     const struct nx_store_nor_bus bus = {

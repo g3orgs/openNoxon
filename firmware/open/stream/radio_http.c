@@ -12,7 +12,8 @@ enum header_flag {
     TYPE_M3U = 1u << 8,
     TYPE_GENERIC = 1u << 9,
     HINT_M3U = 1u << 10,
-    TYPE_AAC = 1u << 11
+    TYPE_AAC = 1u << 11,
+    TYPE_OGG = 1u << 12
 };
 
 void radio_http_init(struct radio_http *response)
@@ -38,6 +39,11 @@ void radio_http_expect_m3u(struct radio_http *response)
 int radio_http_is_aac(const struct radio_http *response)
 {
     return response->result == RADIO_HTTP_AUDIO && (response->seen & TYPE_AAC);
+}
+
+int radio_http_is_opus(const struct radio_http *response)
+{
+    return response->result == RADIO_HTTP_AUDIO && (response->seen & TYPE_OGG);
 }
 
 static unsigned char lower_ascii(unsigned char ch)
@@ -194,6 +200,10 @@ static enum radio_http_error header(struct radio_http *response)
         else if (equal_word(value, end, "audio/aac") || equal_word(value, end, "audio/aacp"))
             response->seen |= TYPE_AAC;
 #endif
+#ifdef NOXON_OPUS
+        else if (equal_word(value, end, "application/ogg") || equal_word(value, end, "audio/ogg"))
+            response->seen |= TYPE_OGG;
+#endif
         else if (equal_word(value, end, "audio/x-mpegurl") ||
                  equal_word(value, end, "audio/mpegurl") ||
                  equal_word(value, end, "application/x-mpegurl") ||
@@ -237,7 +247,7 @@ static enum radio_http_error finish_line(struct radio_http *response)
         int playlist = (response->seen & TYPE_M3U) ||
             ((response->seen & HINT_M3U) &&
              (!(response->seen & SEEN_TYPE) || (response->seen & TYPE_GENERIC)));
-        if (!(response->seen & (TYPE_MP3 | TYPE_AAC)) && !playlist)
+        if (!(response->seen & (TYPE_MP3 | TYPE_AAC | TYPE_OGG)) && !playlist)
             return RADIO_HTTP_NOT_MP3;
         if (response->seen & HAS_ICY_METADATA)
             return RADIO_HTTP_ICY_METADATA;
