@@ -3,6 +3,7 @@
 #include "link.h"
 #include "tcp/port.h"
 #include "../stream/radio_http.h"
+#include "../stream/radio_m3u.h"
 #include "../ui/noxon_ui.h"
 #include "lwip/dns.h"
 #include "lwip/etharp.h"
@@ -10,6 +11,12 @@
 #include "lwip/tcp.h"
 #include "lwip/udp.h"
 #include <string.h>
+#ifdef NX_BOARD_TLS
+#include "stream_tls.h"
+#ifndef NX_TLS_MIN_UTC
+#define NX_TLS_MIN_UTC 1577836800u
+#endif
+#endif
 
 enum {
     DHCP_PACKET_SIZE = 300,
@@ -17,13 +24,17 @@ enum {
     BOOTP_FLAGS_HIGH = 10,
     BOOTP_BROADCAST = 0x80,
     HTTP_TIMEOUT_MS = 15000,
-    HTTP_REDIRECTS = 4,
+    HTTP_FOLLOW_LIMIT = 6,
     HTTP_HOST_MAX = 253,
     HTTP_PATH_MAX = RADIO_HTTP_LOCATION_LIMIT,
     HTTP_RX_CAPACITY = TCP_WND,
     HTTP_RX_CHUNK = TCP_MSS,
     HTTP_RX_STEPS = 2,
+    M3U_BODY_LIMIT = 8192,
     WINDOW_ACK_RETRY_MS = 2,
+    WINDOW_REFRESH_MS = 240,
+    WINDOW_REFRESH_MAX_MS = 1920,
+    WINDOW_IDLE_MS = 2500,
 };
 
 enum dhcp_state { DHCP_IDLE, DHCP_SELECTING, DHCP_REQUESTING, DHCP_BOUND };
@@ -50,11 +61,26 @@ struct fetch {
     struct nx_net_stream_stats stats;
     char host[HTTP_HOST_MAX + 1], path[HTTP_PATH_MAX + 1];
     uint8_t input[HTTP_RX_CAPACITY];
+    uint8_t playlist[M3U_BODY_LIMIT];
     unsigned port, redirects, request, token;
-    uint32_t last_progress, received, window_ack_at;
+    uint32_t last_progress, received, window_ack_at, window_refresh_at, last_received_at;
     unsigned input_head, input_size;
     int active, connected, request_sent, eof, failed, window_ack_pending;
+    int secure;
+    int relax_playlist;
+    size_t playlist_size;
+    unsigned window_refresh_delay;
+    int window_limited, saw_tcp_payload;
+#ifdef NX_BOARD_TLS
+    int tls_started;
+#endif
 };
+
+#ifdef NX_BOARD_TLS
+static struct nx_stream_tls tls;
+static br_hmac_drbg_context tls_random;
+static int tls_random_ready;
+#endif
 
 static struct {
     struct nx_net_ops ops;
@@ -291,6 +317,14 @@ static void close_transport(int graceful)
     stream->eof = 0;
     stream->failed = 0;
     stream->window_ack_pending = 0;
+    stream->window_refresh_delay = 0;
+    stream->window_limited = 0;
+    stream->saw_tcp_payload = 0;
+#ifdef NX_BOARD_TLS
+    if (stream->secure && !tls_random_ready && net.ops.tls_seed_cancel)
+        net.ops.tls_seed_cancel(net.ops.context);
+    stream->tls_started = 0;
+#endif
     if (!tcp) return;
     tcp_err(tcp, NULL);
     tcp_recv(tcp, NULL);
@@ -426,7 +460,8 @@ static int receive_dhcp(const uint8_t *frame, size_t size)
 void nx_net_receive(const uint8_t *frame, size_t size)
 {
     if (net.link && !receive_dhcp(frame, size))
-        (void)nx_lwip_receive(&net.ethernet, frame, size);
+        if (nx_lwip_receive(&net.ethernet, frame, size) != ERR_OK && net.stream.active)
+            ++net.stream.stats.ingress_rejected;
 }
 
 static int send_dhcp(void)
@@ -496,12 +531,80 @@ static int set_path(struct fetch *stream, const char *path)
     return 1;
 }
 
+static int scheme_is(const char *url, const char *scheme)
+{
+    for (; *scheme; ++url, ++scheme) {
+        char ch = *url;
+        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        if (ch != *scheme) return 0;
+    }
+    return 1;
+}
+
+static int host_is(const char *host, const char *expected)
+{
+    return strlen(host) == strlen(expected) && scheme_is(host, expected);
+}
+
+static int path_is(const char *path, const char *expected)
+{
+    size_t length = strlen(expected);
+    return !strncmp(path, expected, length) && (path[length] == '\0' || path[length] == '?');
+}
+
+static int relative_path(struct fetch *stream, const char *reference)
+{
+    if (!*reference || *reference == '#') return 0;
+    if (*reference == '/') return set_path(stream, reference);
+    for (const char *p = reference; *p && *p != '/' && *p != '?' && *p != '#'; ++p)
+        if (*p == ':') return 0;
+
+    size_t prefix = 0;
+    while (stream->path[prefix] && stream->path[prefix] != '?') ++prefix;
+    if (*reference != '?') {
+        while (prefix && stream->path[prefix - 1] != '/') --prefix;
+        while (scheme_is(reference, "./") || scheme_is(reference, "../")) {
+            if (reference[1] == '.') {
+                reference += 3;
+                if (prefix > 1) {
+                    --prefix;
+                    while (prefix > 1 && stream->path[prefix - 1] != '/') --prefix;
+                }
+            } else reference += 2;
+        }
+    }
+
+    size_t length = 0;
+    while (reference[length] && reference[length] != '#') {
+        if (reference[length] == '\\' || prefix + length == HTTP_PATH_MAX) return 0;
+        ++length;
+    }
+    memcpy(net.scratch, stream->path, prefix);
+    memcpy(net.scratch + prefix, reference, length);
+    net.scratch[prefix + length] = '\0';
+    return set_path(stream, net.scratch);
+}
+
+static int m3u_path(const char *path)
+{
+    size_t size = 0;
+    while (path[size] && path[size] != '?') ++size;
+    return (size >= 4 && scheme_is(path + size - 4, ".m3u")) ||
+           (size >= 5 && scheme_is(path + size - 5, ".m3u8"));
+}
+
 static int parse_url(struct fetch *stream, const char *url, int redirect)
 {
     if (!url) return 0;
-    if (strncmp(url, "http://", 7) == 0) url += 7;
-    else if (redirect && url[0] == '/' && url[1] == '/') url += 2;
-    else if (redirect && url[0] == '/') return set_path(stream, url);
+    if (scheme_is(url, "https://")) {
+        stream->secure = 1;
+        url += 8;
+    } else if (scheme_is(url, "http://")) {
+        if (redirect && stream->secure) return 0;
+        stream->secure = 0;
+        url += 7;
+    } else if (redirect && url[0] == '/' && url[1] == '/') url += 2;
+    else if (redirect) return relative_path(stream, url);
     else return 0;
 
     unsigned n = 0;
@@ -514,7 +617,13 @@ static int parse_url(struct fetch *stream, const char *url, int redirect)
     }
     if (!n) return 0;
     stream->host[n] = '\0';
-    stream->port = 80;
+    if (stream->secure) {
+        ip4_addr_t numeric;
+        /* This TLS verifier authenticates DNS names. */
+        if (ip4addr_aton(stream->host, &numeric)) return 0;
+        if (n > 1 && stream->host[n - 1] == '.') stream->host[n - 1] = '\0';
+    }
+    stream->port = stream->secure ? 443 : 80;
     if (*url == ':') {
         unsigned port = 0;
         ++url;
@@ -549,7 +658,6 @@ static err_t tcp_ready(void *context, struct tcp_pcb *tcp, err_t error)
 static err_t tcp_receive(void *context, struct tcp_pcb *tcp, struct pbuf *p, err_t error)
 {
     struct fetch *stream = context;
-    (void)tcp;
     if (error != ERR_OK) {
         if (p) pbuf_free(p);
         stream->failed = 1;
@@ -573,6 +681,15 @@ static err_t tcp_receive(void *context, struct tcp_pcb *tcp, struct pbuf *p, err
                                               (u16_t)first) != size - first)) {
             stream->failed = 1;
         } else {
+            uint32_t now = millis();
+            uint32_t pause = now - stream->last_received_at;
+            if (stream->saw_tcp_payload && pause > stream->stats.rx_pause_peak_ms)
+                stream->stats.rx_pause_peak_ms = pause;
+            stream->last_received_at = now;
+            stream->saw_tcp_payload = 1;
+            stream->window_refresh_at = now + WINDOW_IDLE_MS;
+            stream->window_refresh_delay = 0;
+            stream->window_limited = tcp->rcv_wnd <= TCP_MSS;
             stream->input_size += size;
             stream->stats.ring_bytes = stream->input_size;
             if (stream->input_size > stream->stats.ring_peak)
@@ -607,18 +724,31 @@ static void dns_done(const char *name, const ip_addr_t *address, void *token)
     }
 }
 
-static int open_fetch(struct fetch *stream)
+static int open_tcp(struct fetch *stream)
 {
     trace_stream("LAN DNS lookup\r\n");
-    radio_http_init(&stream->http);
-    stream->stats.ring_bytes = 0;
-    stream->last_progress = millis();
-    stream->received = 0;
-    ++stream->token;
     ip_addr_t address;
     err_t error = dns_gethostbyname(stream->host, &address, dns_done,
                                    (void *)(uintptr_t)stream->token);
     return error == ERR_INPROGRESS || (error == ERR_OK && connect_fetch(stream, &address));
+}
+
+static int open_fetch(struct fetch *stream)
+{
+    radio_http_init(&stream->http);
+    if (m3u_path(stream->path)) radio_http_expect_m3u(&stream->http);
+    stream->stats.ring_bytes = 0;
+    stream->last_progress = millis();
+    stream->received = 0;
+    stream->playlist_size = 0;
+    ++stream->token;
+    if (!stream->secure) return open_tcp(stream);
+#ifdef NX_BOARD_TLS
+    trace_stream("LAN HTTPS waiting for time and entropy\r\n");
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 void nx_net_play(unsigned request, const char *url)
@@ -630,7 +760,21 @@ void nx_net_play(unsigned request, const char *url)
     stream->active = 1;
     stream->request = request;
     stream->redirects = 0;
-    if (!net.ready || !parse_url(stream, url, 0) || !open_fetch(stream)) end_fetch(1);
+    stream->secure = 0;
+    stream->relax_playlist = 0;
+    if (!net.ready || !parse_url(stream, url, 0)) {
+        end_fetch(1);
+        return;
+    }
+    /* The publisher's Relax playlist currently selects AAC. Retain the
+     * saved playlist and check its contents at every Play. Use the
+     * documented MP3 entry only if this playlist still offers just AAC. */
+    stream->relax_playlist = stream->secure && stream->port == 443 &&
+        (host_is(stream->host, "absolutradio.de") ||
+         host_is(stream->host, "www.absolutradio.de")) &&
+        (path_is(stream->path, "/api/m3u/relax.m3u") ||
+         path_is(stream->path, "/playlist/absolut-relax-mp3.m3u"));
+    if (!open_fetch(stream)) end_fetch(1);
 }
 
 void nx_net_stop(unsigned request)
@@ -656,18 +800,24 @@ static char *append(char *out, const char *text)
     return out;
 }
 
-static void send_request(struct fetch *stream)
+static size_t make_request(const struct fetch *stream)
 {
     char *out = append(net.scratch, "GET ");
     out = append(out, stream->path);
     out = append(out, " HTTP/1.0\r\nHost: ");
     out = append(out, stream->host);
-    if (stream->port != 80) {
+    if (stream->port != (stream->secure ? 443u : 80u)) {
         *out++ = ':';
         out = decimal(out, stream->port);
     }
     out = append(out, "\r\nIcy-MetaData: 0\r\nConnection: close\r\n\r\n");
-    err_t error = tcp_write(stream->tcp, net.scratch, (u16_t)(out - net.scratch),
+    return (size_t)(out - net.scratch);
+}
+
+static void send_request(struct fetch *stream)
+{
+    size_t size = make_request(stream);
+    err_t error = tcp_write(stream->tcp, net.scratch, (u16_t)size,
                             TCP_WRITE_FLAG_COPY);
     if (error == ERR_MEM) return;
     if (error != ERR_OK) {
@@ -690,6 +840,11 @@ static void consume(struct fetch *stream, size_t consumed)
     int ack_was_pending = tcp->flags & TF_ACK_NOW;
     tcp_recved(tcp, (u16_t)consumed);
     stream->last_progress = millis();
+    if (stream->window_limited && tcp->rcv_ann_wnd >= TCP_WND_UPDATE_THRESHOLD) {
+        stream->window_refresh_at = stream->last_progress + WINDOW_REFRESH_MS;
+        stream->window_refresh_delay = WINDOW_REFRESH_MS;
+        stream->window_limited = 0;
+    }
     if (tcp->flags & TF_ACK_NOW) {
         /* tcp_recved tried to reopen the receive window, but transmission
          * can fail while the MACB descriptors are full. The lwIP fast
@@ -714,12 +869,87 @@ static void retry_window_ack(struct fetch *stream, uint32_t now)
         stream->window_ack_at = now + WINDOW_ACK_RETRY_MS;
 }
 
-static size_t read_response(struct fetch *stream)
+static void refresh_receive_window(struct fetch *stream, uint32_t now)
 {
-    const uint8_t *input = stream->input + stream->input_head;
+    /* A WiFi frame can be accepted by linkoutput and then lost on air. If
+     * the peer missed the reopening ACK it may wait for a persist probe.
+     * Retry promptly after a near closure, or after a payload pause with
+     * room in the receive ring. The latter covers a short final burst
+     * that did not itself close the local window. Stop on fresh payload
+     * or the normal transport timeout. lwIP owns the sequence and credit. */
+    if (!stream->saw_tcp_payload || stream->eof || stream->window_ack_pending ||
+        !deadline_reached(now, stream->window_refresh_at)) return;
+    unsigned delay = stream->window_refresh_delay;
+    if (!delay && (stream->input_size || stream->http.result != RADIO_HTTP_AUDIO)) return;
+    struct tcp_pcb *tcp = stream->tcp;
+    if (tcp->rcv_ann_wnd < TCP_WND_UPDATE_THRESHOLD) return;
+    tcp_set_flags(tcp, TF_ACK_NOW);
+    if (tcp_output(tcp) == ERR_OK && !(tcp->flags & TF_ACK_NOW)) {
+        ++stream->stats.window_resends;
+        stream->window_refresh_delay = delay && delay < WINDOW_REFRESH_MAX_MS ?
+                                       delay * 2 : WINDOW_REFRESH_MAX_MS;
+        stream->window_refresh_at = now + stream->window_refresh_delay;
+    } else {
+        /* Use the normal TX-backpressure retry when the frame wasn't queued. */
+        stream->window_ack_pending = 1;
+        stream->window_ack_at = now + WINDOW_ACK_RETRY_MS;
+        stream->window_refresh_at = now + (delay ? delay : WINDOW_REFRESH_MAX_MS);
+    }
+}
+
+static size_t buffered_input_size(const struct fetch *stream)
+{
     size_t size = HTTP_RX_CAPACITY - stream->input_head;
     if (size > stream->input_size) size = stream->input_size;
-    if (size > HTTP_RX_CHUNK) size = HTTP_RX_CHUNK;
+    return size > HTTP_RX_CHUNK ? HTTP_RX_CHUNK : size;
+}
+
+static void follow(struct fetch *stream, const char *location)
+{
+    close_transport(0);
+    if (++stream->redirects > HTTP_FOLLOW_LIMIT ||
+        !parse_url(stream, location, 1) || !open_fetch(stream)) end_fetch(1);
+}
+
+static void finish_playlist(struct fetch *stream)
+{
+    enum radio_m3u_result result = radio_m3u_parse(stream->playlist, stream->playlist_size,
+                                                   stream->http.location,
+                                                   sizeof stream->http.location);
+    if (result == RADIO_M3U_URL) {
+        trace_stream("LAN M3U stream selected\r\n");
+        follow(stream, stream->http.location);
+    } else if (result == RADIO_M3U_AAC_ONLY && stream->relax_playlist) {
+        stream->relax_playlist = 0;
+        trace_stream("LAN M3U: Absolut Relax MP3 entry\r\n");
+        follow(stream, "https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/mp3");
+    } else {
+        trace_stream("LAN M3U has no MP3 stream\r\n");
+        end_fetch(1);
+    }
+}
+
+static size_t read_playlist(struct fetch *stream, const uint8_t *input, size_t size)
+{
+    size_t capacity = sizeof stream->playlist;
+    if (stream->http.has_content_length) {
+        if (stream->http.content_length > capacity) {
+            end_fetch(1);
+            return 0;
+        }
+        capacity = stream->http.content_length;
+        if (size > capacity - stream->playlist_size) size = capacity - stream->playlist_size;
+    } else if (size > capacity - stream->playlist_size) {
+        end_fetch(1);
+        return 0;
+    }
+    memcpy(stream->playlist + stream->playlist_size, input, size);
+    stream->playlist_size += size;
+    return size;
+}
+
+static size_t read_response(struct fetch *stream, const uint8_t *input, size_t size)
+{
     size_t used;
     enum radio_http_result result = radio_http_feed(&stream->http, input, size, &used);
     if (result == RADIO_HTTP_ERROR) {
@@ -729,12 +959,14 @@ static size_t read_response(struct fetch *stream)
     }
     if (result == RADIO_HTTP_REDIRECT) {
         trace_stream("LAN HTTP redirect\r\n");
-        close_transport(0);
-        if (++stream->redirects > HTTP_REDIRECTS ||
-            !parse_url(stream, stream->http.location, 1) || !open_fetch(stream)) end_fetch(1);
+        follow(stream, stream->http.location);
         return 0;
     }
     size_t available = size - used;
+    if (result == RADIO_HTTP_PLAYLIST) {
+        size_t body = read_playlist(stream, input + used, available);
+        return stream->active ? used + body : 0;
+    }
     if (result == RADIO_HTTP_AUDIO && available) {
         if (stream->http.has_content_length) {
             uint32_t remaining = stream->http.content_length - stream->received;
@@ -753,14 +985,144 @@ static size_t read_response(struct fetch *stream)
             used += accepted;
         }
     }
-    consume(stream, used);
-    if (result == RADIO_HTTP_AUDIO && stream->http.has_content_length &&
+    return used;
+}
+
+static void complete_response(struct fetch *stream)
+{
+    if (stream->http.result == RADIO_HTTP_PLAYLIST && stream->http.has_content_length &&
+        stream->playlist_size == stream->http.content_length) {
+        finish_playlist(stream);
+        return;
+    }
+    if (stream->http.result == RADIO_HTTP_AUDIO && stream->http.has_content_length &&
         stream->received == stream->http.content_length) {
         trace_stream("LAN HTTP body complete\r\n");
         end_fetch(stream->received == 0);
     }
-    return used;
 }
+
+static void response_eof(struct fetch *stream)
+{
+    enum radio_http_result result = radio_http_eof(&stream->http);
+    if (result == RADIO_HTTP_PLAYLIST &&
+        (!stream->http.has_content_length || stream->playlist_size == stream->http.content_length)) {
+        finish_playlist(stream);
+        return;
+    }
+    end_fetch(result != RADIO_HTTP_AUDIO || !stream->received ||
+              (stream->http.has_content_length && stream->received != stream->http.content_length));
+}
+
+#ifdef NX_BOARD_TLS
+static void tls_failure(unsigned error)
+{
+    char log[40];
+    char *end = append(log, "LAN TLS error ");
+    end = decimal(end, error);
+    end = append(end, "\r\n");
+    *end = '\0';
+    trace_stream(log);
+    end_fetch(1);
+}
+
+static void open_tls(struct fetch *stream)
+{
+    unsigned char seed[NX_TLS_SEED_BYTES];
+    if (!tls_random_ready) {
+        int ready = net.ops.tls_seed ? net.ops.tls_seed(net.ops.context, seed) : -1;
+        if (ready == 0) return;
+        if (ready < 0) {
+            trace_stream("LAN TLS hardware entropy unavailable\r\n");
+            end_fetch(1);
+            return;
+        }
+        br_hmac_drbg_init(&tls_random, &br_sha256_vtable, seed, sizeof seed);
+        for (size_t i = 0; i < sizeof seed; ++i) ((volatile unsigned char *)seed)[i] = 0;
+        tls_random_ready = 1;
+    }
+    uint32_t utc;
+    if (!nx_clock_utc(&utc) || utc < NX_TLS_MIN_UTC) return;
+    br_hmac_drbg_generate(&tls_random, seed, sizeof seed);
+    int ok = nx_stream_tls_open(&tls, stream->host, utc, seed);
+    for (size_t i = 0; i < sizeof seed; ++i) ((volatile unsigned char *)seed)[i] = 0;
+    if (!ok) {
+        tls_failure((unsigned)br_ssl_engine_last_error(&tls.client.eng));
+        return;
+    }
+    stream->tls_started = 1;
+    stream->last_progress = millis();
+    if (!open_tcp(stream)) end_fetch(1);
+}
+
+static int tls_step(struct fetch *stream)
+{
+    br_ssl_engine_context *engine = &tls.client.eng;
+    unsigned state = br_ssl_engine_current_state(engine);
+    size_t size;
+    if (state == BR_SSL_CLOSED) {
+        int error = br_ssl_engine_last_error(engine);
+        if (error) tls_failure((unsigned)error);
+        else response_eof(stream);
+    } else if (state & BR_SSL_SENDREC) {
+        const unsigned char *data = br_ssl_engine_sendrec_buf(engine, &size);
+        if (size > HTTP_RX_CHUNK) size = HTTP_RX_CHUNK;
+        if (size > tcp_sndbuf(stream->tcp)) size = tcp_sndbuf(stream->tcp);
+        if (!size) return 0;
+        err_t error = tcp_write(stream->tcp, data, (u16_t)size, TCP_WRITE_FLAG_COPY);
+        if (error == ERR_MEM) return 0;
+        if (error != ERR_OK) {
+            end_fetch(1);
+            return 0;
+        }
+        br_ssl_engine_sendrec_ack(engine, size);
+        (void)tcp_output(stream->tcp);
+        stream->last_progress = millis();
+        return 1;
+    } else if ((state & BR_SSL_SENDAPP) && !stream->request_sent) {
+        unsigned char *data = br_ssl_engine_sendapp_buf(engine, &size);
+        size_t request_size = make_request(stream);
+        if (request_size > size) {
+            end_fetch(1);
+            return 0;
+        }
+        memcpy(data, net.scratch, request_size);
+        br_ssl_engine_sendapp_ack(engine, request_size);
+        br_ssl_engine_flush(engine, 0);
+        stream->request_sent = 1;
+        trace_stream("LAN HTTPS verified and GET\r\n");
+        return 1;
+    } else if (state & BR_SSL_RECVAPP) {
+        const unsigned char *data = br_ssl_engine_recvapp_buf(engine, &size);
+        if (size > HTTP_RX_CHUNK) size = HTTP_RX_CHUNK;
+        unsigned token = stream->token;
+        size_t used = read_response(stream, data, size);
+        if (!used) return 0;
+        br_ssl_engine_recvapp_ack(engine, used);
+        stream->last_progress = millis();
+        complete_response(stream);
+        return stream->active && stream->token == token;
+    } else if ((state & BR_SSL_RECVREC) && stream->input_size) {
+        unsigned char *data = br_ssl_engine_recvrec_buf(engine, &size);
+        size_t buffered = buffered_input_size(stream);
+        if (size > buffered) size = buffered;
+        memcpy(data, stream->input + stream->input_head, size);
+        uint32_t ticks = net.ops.tls_ticks ? net.ops.tls_ticks() : 0;
+        br_ssl_engine_recvrec_ack(engine, size);
+        if (net.ops.tls_ticks) {
+            uint32_t elapsed = net.ops.tls_ticks() - ticks;
+            uint32_t us = elapsed / 75;
+            if (us > stream->stats.tls_record_peak_us) stream->stats.tls_record_peak_us = us;
+        }
+        consume(stream, size);
+        return 1;
+    } else if (stream->eof && !stream->input_size) {
+        trace_stream("LAN TLS TCP EOF without close alert\r\n");
+        end_fetch(1);
+    }
+    return 0;
+}
+#endif
 
 static void fetch_run(uint32_t now)
 {
@@ -768,21 +1130,40 @@ static void fetch_run(uint32_t now)
     if (!stream->active) return;
     if (stream->failed || now - stream->last_progress >= HTTP_TIMEOUT_MS) {
         if (stream->failed) trace_stream("LAN transport failed\r\n");
+#ifdef NX_BOARD_TLS
+        else if (stream->secure && !stream->tls_started)
+            trace_stream("LAN HTTPS time or entropy not ready\r\n");
+#endif
         else if (stream->input_size) trace_stream("LAN decoder input stalled\r\n");
         else trace_stream("LAN transport timeout\r\n");
         end_fetch(1);
         return;
     }
     retry_window_ack(stream, now);
+    refresh_receive_window(stream, now);
+#ifdef NX_BOARD_TLS
+    if (stream->secure) {
+        if (!stream->tls_started) open_tls(stream);
+        else if (stream->connected) {
+            for (unsigned step = 0; step < 2 * HTTP_RX_STEPS; ++step) {
+                if (!tls_step(stream)) break;
+                if (net.ops.service) net.ops.service();
+            }
+        }
+        return;
+    }
+#endif
     if (stream->input_size) {
         for (unsigned step = 0; step < HTTP_RX_STEPS && stream->input_size; ++step) {
-            if (!read_response(stream)) break;
+            size_t used = read_response(stream, stream->input + stream->input_head,
+                                        buffered_input_size(stream));
+            if (!used) break;
+            consume(stream, used);
+            complete_response(stream);
         }
     } else if (stream->eof) {
         trace_stream("LAN TCP EOF\r\n");
-        end_fetch(radio_http_eof(&stream->http) != RADIO_HTTP_AUDIO || !stream->received ||
-                  (stream->http.has_content_length &&
-                   stream->received != stream->http.content_length));
+        response_eof(stream);
     } else if (stream->connected && !stream->request_sent) {
         send_request(stream);
     }

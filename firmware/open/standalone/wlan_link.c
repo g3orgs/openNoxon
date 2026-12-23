@@ -6,7 +6,7 @@
 enum {
     ASSOCIATION_MS = 8500, REQUEST_RETRY_MS = 750, TX_TIMEOUT_MS = 350,
     DATA_STATUS_MS = 1000,
-    HANDSHAKE_RETRIES = 3, HANDSHAKE_TX_MS = 1400, RX_BUDGET = 5,
+    HANDSHAKE_RETRIES = 3, HANDSHAKE_TX_MS = 1400, RX_BUDGET = 5, RX_BUDGET_AUDIO = 2,
     TX_DEPTH = 4, ETH_HEADER = 14, ETH_MAX = ETH_HEADER + 1500,
 };
 
@@ -257,16 +257,16 @@ struct nx_wlan_link_stats nx_wlan_link_stats(void)
     return snapshot;
 }
 
-static bool process_frames(void (*receive)(const uint8_t *, size_t))
+static bool process_frames(void (*receive)(const uint8_t *, size_t), unsigned budget)
 {
-    for (unsigned i = 0; i < RX_BUDGET; ++i) {
+    for (unsigned i = 0; i < budget; ++i) {
         struct nx_d11_pio_frame frame;
         enum nx_d11_pio_result result = nx_board_wlan_link_receive(&frame);
         if (result == NX_D11_PIO_IDLE || result == NX_D11_PIO_TIMEOUT) break;
         if (result == NX_D11_PIO_IO_ERROR) return false;
         /* Service audio after a FIFO drain, including rejected frames. */
         nx_board_service();
-        if (i + 1 == RX_BUDGET) ++wlan.stats.rx_limit;
+        if (i + 1 == budget) ++wlan.stats.rx_limit;
         if (result != NX_D11_PIO_FRAME) continue;
 
         size_t written = 0;
@@ -296,7 +296,8 @@ static bool process_frames(void (*receive)(const uint8_t *, size_t))
     return true;
 }
 
-enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t))
+enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t),
+                                         bool audio_priority)
 {
     if (!wlan.active) return NX_WLAN_LINK_ERROR;
     uint32_t now = nx_board_millis(NULL);
@@ -305,7 +306,8 @@ enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_
     wlan.last_poll = now;
     if (wlan.tx_error || (!wlan.up && reached(now, wlan.expires)) || !tx_complete(now)) goto error;
     if (!wlan.tx_pending || !wlan.tx_handshake) {
-        if (!wlan.pending_size && !process_frames(receive)) goto error;
+        unsigned budget = audio_priority && wlan.up ? RX_BUDGET_AUDIO : RX_BUDGET;
+        if (!wlan.pending_size && !process_frames(receive, budget)) goto error;
         now = nx_board_millis(NULL);
         if (wlan.phase != wlan.wpa.phase) {
             static const char *const steps[] = {

@@ -4,7 +4,7 @@
 #endif
 
 enum { MIN_DB = -60, MAX_DB = -15, START_DB = -35, UNITY_Q15 = 32768 };
-enum { INDEX_MASK = NX_PCM_CAPACITY - 1 };
+enum { INDEX_MASK = NX_PCM_CAPACITY - 1, COPY_FRAMES = 64 };
 _Static_assert(!(NX_PCM_CAPACITY & INDEX_MASK), "ring capacity must be a power of two");
 
 /* round(32768 * 10^(dB/20)), indexed by dB from -60 to -15. */
@@ -76,13 +76,19 @@ unsigned nx_pcm_write(struct nx_pcm *pcm, uint32_t token, const int16_t *input, 
     unsigned free_frames = NX_PCM_CAPACITY - pcm->queued;
     if (frames > free_frames) frames = free_frames;
     unsigned position = (pcm->read_position + pcm->queued) & INDEX_MASK;
-    for (unsigned i = 0; i < frames; ++i) {
+    for (unsigned copied = 0; copied < frames;) {
+        unsigned count = frames - copied;
+        if (count > NX_PCM_CAPACITY - position) count = NX_PCM_CAPACITY - position;
 #ifdef NX_BOARD_AUDIO
-        if (!(i & 63u)) nx_board_service();
+        if (count > COPY_FRAMES) count = COPY_FRAMES;
+        nx_board_service();
 #endif
-        pcm->samples[position][0] = *input++;
-        pcm->samples[position][1] = *input++;
-        position = (position + 1) & INDEX_MASK;
+        for (unsigned i = 0; i < count; ++i) {
+            pcm->samples[position + i][0] = *input++;
+            pcm->samples[position + i][1] = *input++;
+        }
+        copied += count;
+        position = (position + count) & INDEX_MASK;
     }
     pcm->queued += frames;
     return frames;
@@ -113,17 +119,24 @@ static unsigned render(struct nx_pcm *pcm, uint32_t token, int16_t *output,
             increment(&pcm->underrun_frames, frames - ready);
             increment(&pcm->underrun_events, 1);
         }
-        for (unsigned i = 0; i < ready; ++i) {
+        unsigned position = pcm->read_position;
+        for (unsigned copied = 0; copied < ready;) {
+            unsigned count = ready - copied;
+            if (count > NX_PCM_CAPACITY - position) count = NX_PCM_CAPACITY - position;
 #ifdef NX_BOARD_AUDIO
-            if (!(i & 63u)) nx_board_service();
+            if (count > COPY_FRAMES) count = COPY_FRAMES;
+            nx_board_service();
 #endif
-            unsigned position = pcm->read_position;
-            int16_t left = pcm->samples[position][0];
-            int16_t right = pcm->samples[position][1];
-            *output++ = use_gain ? attenuate(left, pcm->gain_q15) : left;
-            *output++ = use_gain ? attenuate(right, pcm->gain_q15) : right;
-            pcm->read_position = (position + 1) & INDEX_MASK;
+            for (unsigned i = 0; i < count; ++i) {
+                int16_t left = pcm->samples[position + i][0];
+                int16_t right = pcm->samples[position + i][1];
+                *output++ = use_gain ? attenuate(left, pcm->gain_q15) : left;
+                *output++ = use_gain ? attenuate(right, pcm->gain_q15) : right;
+            }
+            copied += count;
+            position = (position + count) & INDEX_MASK;
         }
+        pcm->read_position = position;
         pcm->queued -= ready;
     }
     for (unsigned i = ready; i < frames; ++i) {

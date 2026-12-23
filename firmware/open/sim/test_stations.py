@@ -93,7 +93,11 @@ class StationManager(TestCase):
             dict(action="station_move", station=1, value=6),
             dict(action="station_delete", station=6),
             dict(action="station_edit", station=0, name="  ", url=url),
-            dict(action="station_edit", station=1, name="A", url="https://example.test/"),
+            dict(action="station_edit", station=1, name="A", url="https://:443/"),
+            dict(action="station_edit", station=1, name="A", url="https://example.test:0/"),
+            dict(action="station_edit", station=1, name="A", url="https://example.test:65536/"),
+            dict(action="station_edit", station=1, name="A", url="https://user@example.test/"),
+            dict(action="station_edit", station=1, name="A", url="https:/example.test/"),
             dict(action="station_edit", station=0, name="A", url=url+" "*2),
             dict(action="station_import", stations=[["Valid", url], ["Bad","file://local"]]),
             dict(action="station_import", stations=[["Valid", url], ["X"*33,url]]),
@@ -108,6 +112,22 @@ class StationManager(TestCase):
                     self.radio.device_web_control(dumps(command).encode())
                 self.assertEqual(self.state(), before)
                 self.assertEqual(self.radio.saved, record)
+
+    def test_https_station_survives_restart_and_http_import(self):
+        url = "HtTpS://stream.sunshine-live.de:443/live/mp3-192?quality=High"
+        self.control("station_add", name="Sunshine HTTPS", url=url)
+        self.control("preset_save", slot=1, station=6)
+        self.assertEqual(self.reboot()["station_urls"][6], url)
+        self.control("preset_play", slot=1)
+        self.clock.now += 1
+        self.assertEqual(self.state()["player"]["status"], "Wiedergabe")
+        self.assertEqual(self.radio.snapshot()["http_statuses"], [302, 200])
+
+        mixed = [["HTTP", "http://example.test/a"], ["Sunshine HTTPS", url]]
+        self.control("station_import", stations=mixed)
+        state = self.reboot()
+        self.assertEqual(list(map(list, zip(state["stations"], state["station_urls"]))), mixed)
+        self.assertEqual(state["presets"][0], 1)
 
     def test_maximum_escaped_import_language_and_bank_rollover(self):
         self.control("language", value=3)

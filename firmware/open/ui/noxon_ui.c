@@ -143,7 +143,7 @@ static void open_clock_view(void);
 static void remember_lan(const struct network *c);
 static int alarm_check(void);
 static int alarm_expire(uint32_t now);
-static void enter_standby(void);
+static void dismiss_alarm(void);
 
 static void byte_copy(void *dest, const void *source, unsigned size)
 {
@@ -420,9 +420,13 @@ const char *nx_station_url(int i)
 
 static int station_url_valid(const char *url)
 {
-    const char *scheme = "http://";
-    while (*scheme && *url == *scheme) { ++url; ++scheme; }
-    if (*scheme) return 0;
+    for (const char *scheme = "http"; *scheme; ++scheme) {
+        char ch = *url++;
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 'a' - 'A');
+        if (ch != *scheme) return 0;
+    }
+    if (*url == 's' || *url == 'S') ++url;
+    if (*url++ != ':' || *url++ != '/' || *url++ != '/') return 0;
     const char *host = url;
     while ((*url >= 'a' && *url <= 'z') || (*url >= 'A' && *url <= 'Z') ||
            (*url >= '0' && *url <= '9') || *url == '-' || *url == '.') ++url;
@@ -1059,6 +1063,7 @@ void nx_player_result_for(unsigned request, int state)
         state > NX_OUTPUT_ERROR) return;
     if (!active_playback() && state != NX_STOPPED) return;
     radio.playing = state;
+    if (!active_playback()) nx_stream_buffer_update(0);
 }
 
 void nx_player_result(int state)
@@ -1167,6 +1172,7 @@ static void play(int index)
 {
     if (!valid_index(index)) return;
     radio.scene_start = 0;
+    nx_stream_buffer_update(0);
     radio.station = radio.active_station = index;
     radio.playing = NX_OPENING;
     radio.stream_request = queue(PLAYBACK_SLOT, NX_OPEN_STREAM, index);
@@ -1179,6 +1185,7 @@ static void stop(void)
     if (radio.playing != NX_STOPPED) {
         radio.stream_request = queue(PLAYBACK_SLOT, NX_STOP_STREAM, 0);
         radio.playing = NX_STOPPED;
+        nx_stream_buffer_update(0);
     }
 }
 
@@ -1711,6 +1718,17 @@ static void enter_standby(void)
     page(NX_STANDBY);
 }
 
+static void dismiss_alarm(void)
+{
+    int before = nx_backlight_level();
+    nx_user_activity();
+    radio.alarm_active = 0;
+    stop();
+    if (radio.page == NX_EDIT) editor_key(NX_HOME);
+    if (radio.page != NX_CLOCK_INFO) open_clock_view();
+    if (nx_backlight_level() != before) apply_brightness();
+}
+
 static void toggle_power(void)
 {
     if (radio.page == NX_STANDBY) {
@@ -1718,6 +1736,11 @@ static void toggle_power(void)
             radio.station = radio.active_station;
             page(NX_NOW_PLAYING);
         } else page(NX_MENU);
+        return;
+    }
+
+    if (radio.alarm_active) {
+        dismiss_alarm();
         return;
     }
 
@@ -2304,6 +2327,16 @@ static void render(void)
         unsigned bars = (unsigned)(radio.volume + 60) / 3u;
         for (unsigned i = 0; i < 15; ++i)
             radio.lines[4][i] = i < bars && !radio.muted ? '#' : '-';
+        if (active_playback()) {
+            const char *label = nx_label(NXL_BUFFER);
+            unsigned col = length(label);
+            unsigned level = nx_stream_buffer_level();
+            text_at(5, 0, label);
+            radio.lines[5][col++] = '[';
+            for (unsigned i = 0; i < NX_BUFFER_LEVEL_MAX; ++i)
+                radio.lines[5][col++] = i < level ? '#' : '-';
+            radio.lines[5][col] = ']';
+        }
         lan_status(6);
         text_at(7, 0, nx_label(NXL_PLAY_STOP));
         break;

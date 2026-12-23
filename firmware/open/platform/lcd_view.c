@@ -449,15 +449,26 @@ static void playback(uint8_t *f, int row, const char *s, const char *hhmm)
     if (row == 1) station_title(f);
     if (row == 2) {
         const char *notice = nx_notice();
+        unsigned width = 12 + length(s) * 6;
         if (notice) center(f, 38, notice);
-        else if (length(s) > 19) center(f, 38, s);
+        else if (width > NX_LCD_WIDTH) center(f, 38, s);
         else {
             int state = nx_player_status();
+            bool gauge = (state == NX_PLAYING || state == NX_OPENING) && width <= 96;
             const uint8_t *icon = state == NX_PLAYING ? play : state == NX_STOPPED ? stop :
                                   state == NX_OPENING ? antenna : warning;
-            unsigned x = (NX_LCD_WIDTH - 12 - length(s) * 6) / 2;
+            unsigned x = ((gauge ? 96 : NX_LCD_WIDTH) - width) / 2;
             stamp(f, x, 38, icon, 9);
             text(f, x + 12, 38, s);
+            if (gauge) {
+                unsigned level = nx_stream_buffer_level();
+                for (unsigned i = 0; i < NX_BUFFER_LEVEL_MAX; ++i) {
+                    unsigned left = 100 + i * 6;
+                    strip(f, left, 39, 1, 0x3f);
+                    strip(f, left + 1, 39, 2, i < level ? 0x3f : 0x21);
+                    strip(f, left + 3, 39, 1, 0x3f);
+                }
+            }
         }
         strip(f, 1, 36, 126, 0x7ff);
     }

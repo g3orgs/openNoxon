@@ -21,6 +21,17 @@ extern const char nx_web_page_start[], nx_web_page_end[];
 #include <string.h>
 enum wifi_phase { WIFI_IDLE, WIFI_PREPARE, WIFI_ASSOCIATE, WIFI_ADDRESS, WIFI_READY };
 #endif
+#ifdef NX_BOARD_TLS
+#include "bearssl.h"
+static uint32_t tls_ticks(void)
+{
+#ifdef __arm__
+    return *(const volatile uint32_t *)UINT32_C(0xffff0230);
+#else
+    return 0;
+#endif
+}
+#endif
 #ifdef NX_BOARD_LCD_GRAPHICS
 #include "board_eth.h"
 #include "../platform/lcd_view.h"
@@ -180,6 +191,30 @@ static void service_mqtt(struct standalone_radio *r)
 #endif
 
 #ifdef NX_BOARD_WPA2
+#ifdef NX_BOARD_TLS
+static int tls_seed(void *context, uint8_t seed[32])
+{
+    (void)context;
+    uint8_t raw[NX_WLAN_ENTROPY_RAW_BYTES];
+    enum nx_wlan_entropy_status status = nx_board_wlan_entropy_poll(raw);
+    if (status != NX_WLAN_ENTROPY_READY)
+        return status == NX_WLAN_ENTROPY_PENDING ? 0 : -1;
+    br_sha256_context hash;
+    br_sha256_init(&hash);
+    br_sha256_update(&hash, raw, sizeof raw);
+    br_sha256_out(&hash, seed);
+    for (size_t i = 0; i < sizeof raw; ++i) ((volatile uint8_t *)raw)[i] = 0;
+    for (size_t i = 0; i < sizeof hash; ++i) ((volatile uint8_t *)&hash)[i] = 0;
+    return 1;
+}
+
+static void tls_seed_cancel(void *context)
+{
+    (void)context;
+    nx_board_wlan_entropy_cancel();
+}
+#endif
+
 static void clear_nonce(uint8_t *bytes)
 {
     volatile uint8_t *out = bytes;
@@ -439,6 +474,12 @@ static void report_decode(const struct nx_audio *a)
     nx_board_uint(" decoder_blocked=", net.blocked_calls);
     nx_board_uint(" TCP_received=", net.tcp_input_calls);
     nx_board_uint(" TCP_credited=", net.credit_bytes);
+    nx_board_uint(" rx_pause_ms=", net.rx_pause_peak_ms);
+    nx_board_uint(" window_resends=", net.window_resends);
+    nx_board_uint(" net_rx_rejected=", net.ingress_rejected);
+#ifdef NX_BOARD_TLS
+    nx_board_uint(" TLS_record_us=", net.tls_record_peak_us);
+#endif
 #ifdef NX_BOARD_WPA2
     nx_board_uint(" prefetch=", radio.buffer.size);
     nx_board_uint(" primed=", radio.buffer.primed);
@@ -484,7 +525,7 @@ static void play(void *context, unsigned request, const char *url)
     r->player_request = request;
     r->stream_bytes = 0;
 #ifdef NX_BOARD_WPA2
-    static const unsigned kib[] = {96, 128, 32, 0};
+    static const unsigned kib[] = {128, 256, 32, 0};
     nx_mp3_buffer_reset(&r->buffer, r->lan_selected ? 0 : kib[r->buffer_profile] * 1024u);
 #ifdef NX_BOARD_AUDIO
     nx_board_audio_buffered(r->buffer.target != 0);
@@ -770,7 +811,16 @@ static void service_wifi(struct standalone_radio *r)
         else wifi_failed(r, result == WPA_START_STORAGE ? NX_WEB_WLAN_STORAGE_FAILED : NX_WEB_WLAN_FAILED);
         return;
     }
-    enum nx_wlan_link_state state = nx_wlan_link_step(r->lan_selected ? NULL : receive_wlan);
+    bool audio_priority = false;
+#ifdef NX_BOARD_AUDIO
+    /* With compressed data in reserve, give the decoder more turns to
+     * refill the hardware PCM queue before draining another RX burst. */
+    audio_priority = r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
+                     r->buffer.primed && r->buffer.size >= 64u * 1024u &&
+                     nx_board_audio_queued() < 32768u;
+#endif
+    enum nx_wlan_link_state state = nx_wlan_link_step(r->lan_selected ? NULL : receive_wlan,
+                                                     audio_priority);
 #ifdef NX_LIVE_SCAN
     if (r->scan_guard && (int32_t)(nx_board_millis(NULL) - r->scan_guard_until) >= 0)
         r->scan_guard = false;
@@ -893,9 +943,15 @@ static void wlan_diagnostics(void)
     nx_board_uint(" high_ofdm=", rx.high_ofdm);
     nx_board_uint(" plcp_crc_ok=", rx.pio.plcp_crc_ok);
     nx_board_uint(" plcp_bit1=", rx.pio.plcp_bit1);
+    nx_board_uint(" phy_bit1_ok=", rx.pio.phy_bit1_frames);
     nx_board_uint(" plcp_phy=", rx.pio.plcp_last_phy);
     nx_board_uint(" plcp_signal=", rx.pio.plcp_last_signal);
     nx_board_uint(" plcp_length=", rx.pio.plcp_last_length);
+    nx_board_log("\r\n");
+    nx_board_uint("WLAN diag JSSI cck_n=", rx.jssi_cck.samples);
+    nx_board_uint(" cck_raw=", rx.jssi_cck.last);
+    nx_board_uint(" ofdm_n=", rx.jssi_ofdm.samples);
+    nx_board_uint(" ofdm_raw=", rx.jssi_ofdm.last);
     nx_board_log("\r\n");
     nx_board_uint("WLAN diag CCMP pairwise=", link.receive.pairwise);
     nx_board_uint(" group=", link.receive.group);
@@ -916,8 +972,18 @@ static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t 
     if (request != r->player_request) return size;
     size_t accepted;
 #ifdef NX_BOARD_WPA2
-    if (r->buffer.target) accepted = nx_mp3_buffer_push(&r->buffer, bytes, size);
-    else
+    if (r->buffer.target) {
+#ifdef NX_BOARD_AUDIO
+        /* Credit only a small burst above the compressed startup reserve while
+         * PCM is low. More TCP work at that point delays the next MP3 decode. */
+        unsigned queued = nx_board_audio_queued();
+        unsigned limit = r->buffer.target + 16u * 1024u;
+        if (queued > 44100u) limit += (queued - 44100u) * 8u;
+        unsigned room = r->buffer.size < limit ? limit - r->buffer.size : 0;
+        if (size > room) size = room;
+#endif
+        accepted = nx_mp3_buffer_push(&r->buffer, bytes, size);
+    } else
 #endif
         accepted = nx_standalone_audio_push(&r->audio, r->audio_token, bytes, size);
     if (!r->stream_bytes && accepted) nx_board_log("MP3 HTTP data\r\n");
@@ -989,7 +1055,7 @@ static void sample_stream_buffer(struct standalone_radio *r, uint32_t now)
 #ifdef NX_BOARD_WPA2
         /* Past the WiFi priming target the stream already has its intended reserve. */
         filled += r->buffer.size;
-        capacity += r->buffer.target;
+        if (r->buffer.target) capacity += NX_MP3_BUFFER_CAPACITY;
 #endif
         if (filled > capacity) filled = capacity;
         level = (filled * NX_BUFFER_LEVEL_MAX + capacity - 1) / capacity;
@@ -1000,7 +1066,8 @@ static void sample_stream_buffer(struct standalone_radio *r, uint32_t now)
         }
     }
     r->buffer_sample = level;
-    if (nx_stream_buffer_update(level) && nx_page() == NX_MENU) {
+    if (nx_stream_buffer_update(level) &&
+        (nx_page() == NX_MENU || nx_page() == NX_NOW_PLAYING)) {
         r->device.redraw = 1;
         r->ui_pending = true;
     }
@@ -1382,6 +1449,12 @@ void nx_standalone_main(void)
     const struct nx_net_ops net = {
         .context = &radio, .millis = nx_board_millis, .random = nx_board_random,
         .network = network_status, .mp3 = mp3, .ended = stream_end,
+#ifdef NX_BOARD_TLS
+        .tls_seed = tls_seed,
+        .tls_seed_cancel = tls_seed_cancel,
+        .service = nx_board_service,
+        .tls_ticks = tls_ticks,
+#endif
 #ifdef NX_BOARD_WPA2
         .transmit = send_network, .dhcp_log = network_trace, .stream_log = network_trace,
 #else

@@ -133,8 +133,10 @@ bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8
 
 void nx_wlan_link_close(void) { active = false; }
 const uint8_t *nx_wlan_link_address(void) { assert(active); return station; }
-enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t))
+enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t),
+                                         bool audio_priority)
 {
+    assert(!audio_priority);
     assert(active && (receive != NULL) == wireless);
     if (receive && step == NX_WLAN_LINK_UP) receive(station, sizeof station);
     return step;

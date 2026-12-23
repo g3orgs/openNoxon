@@ -85,7 +85,7 @@ static int alarm_expire(uint32_t now)
 {
     if (!radio.alarm_active || !radio.alarm_duration_ms ||
         now - radio.alarm_started_ms < radio.alarm_duration_ms) return 0;
-    enter_standby();
+    dismiss_alarm();
     return 1;
 }
 

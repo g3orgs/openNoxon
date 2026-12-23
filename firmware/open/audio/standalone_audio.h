@@ -3,7 +3,8 @@
 
 #include "pipeline.h"
 
-enum { NX_AUDIO_BLOCK_FRAMES = 256 };
+/* Drain a full decoded PCM queue before returning to the main event loop. */
+enum { NX_AUDIO_BLOCK_FRAMES = NX_PCM_CAPACITY };
 
 struct nx_audio_sink {
     void *context;

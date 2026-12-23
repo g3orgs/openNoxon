@@ -239,26 +239,43 @@ int main(void)
     assert(rx.stats.fcs_mismatch == 2 && rx.stats.fcs_flag == 2);
     assert(rx.stats.frames == 5 && rx.stats.ofdm_frames == 2);
     assert(rx.stats.plcp_crc_ok == 1 && rx.stats.plcp_last_signal == 11);
+
+    /* The radio reported 0x43/0x4e for an OFDM frame with a valid FCS.
+     * Check both modulations with bit 1 set, then damage the MAC and PLCP
+     * separately to verify that both checks still apply to this header. */
     for (unsigned i = 0; i < 2; ++i) {
         queue_beacon(&m, i);
         m.fifo[4] |= 2;
-        m.fifo[33] ^= i;
-        assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_DROPPED);
-        assert(!frame.mpdu && rx.stats.plcp_bit1 == i + 1);
-        assert(rx.stats.plcp_crc_ok == 2 && rx.stats.plcp_last_phy == 2 + i);
+        if (i) {
+            m.fifo[4] = 0x43;
+            m.fifo[20] = 0x4e;
+        }
+        assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_FRAME);
+        assert(frame.ofdm == (i != 0) && frame.rate == (i ? 14 : 10));
     }
+    assert(rx.stats.frames == 7 && rx.stats.ofdm_frames == 3 && rx.stats.phy_bit1_frames == 2);
+
+    queue_beacon(&m, 1);
+    m.fifo[4] = 0x43;
+    m.fifo[20] = 0x4e;
+    m.fifo[33] ^= 1;
+    assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_DROPPED);
+    assert(frame.bad_fcs && frame.length == 24);
+    assert(rx.stats.fcs_mismatch == 3 && rx.stats.phy_bit1_frames == 2);
 
     /* No diagnostics for truncated address fields or unrecognized PLCP. */
     queue_beacon(&m, 0);
     m.fifo[0] = 6 + 23 + 4;
     m.fifo_length = 56;
     assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_DROPPED);
-    assert(!frame.mpdu && !frame.bad_fcs && rx.stats.fcs_mismatch == 3);
+    assert(!frame.mpdu && !frame.bad_fcs && rx.stats.fcs_mismatch == 4);
     queue_beacon(&m, 1);
+    m.fifo[4] = 0x43;
     m.fifo[20] = 0;
     assert(nx_d11_pio_receive(&rx, &io, wire, sizeof wire, &frame) == NX_D11_PIO_DROPPED);
-    assert(!frame.mpdu && !frame.bad_fcs && rx.stats.fcs_mismatch == 3);
-    assert(rx.stats.phy_error == 5 && rx.stats.phy_status_error == 1 && rx.stats.plcp_rate_error == 4);
+    assert(!frame.mpdu && !frame.bad_fcs && rx.stats.fcs_mismatch == 4);
+    assert(rx.stats.phy_error == 3 && rx.stats.phy_status_error == 1 && rx.stats.plcp_rate_error == 2);
+    assert(rx.stats.plcp_crc_ok == 2 && rx.stats.plcp_bit1 == 1 && rx.stats.phy_bit1_frames == 2);
 
     /* A 180-byte all-zero MPDU with an independently computed FCS.
      * Exercise both slice boundaries and the padded final FIFO word. */

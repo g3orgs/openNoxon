@@ -1,5 +1,5 @@
 """Radio clock, public controls and persistent settings. No live time service."""
-from ctypes import c_uint
+from ctypes import POINTER, byref, c_uint, c_uint32
 from datetime import datetime, timezone
 from json import dumps, loads
 from unittest import TestCase
@@ -53,6 +53,22 @@ class ClockTests(TestCase):
         self.configure(server="time.example.test")
         self.assertFalse(self.read()["clock"]["synced"])
         self.assertEqual(self.read()["clock"]["time"], "--:--")
+
+    def test_utc_requires_network_time_and_keeps_ticking(self):
+        utc = self.radio.core.nx_clock_utc
+        utc.argtypes = [POINTER(c_uint32)]
+        epoch = c_uint32()
+        self.assertFalse(utc(byref(epoch)))
+        from_ntp = 1780000000
+        self.assertTrue(self.sync(from_ntp))
+        self.assertTrue(utc(byref(epoch)))
+        self.assertEqual(epoch.value, from_ntp)
+        self.counter.now += 60
+        self.read()
+        self.assertTrue(utc(byref(epoch)))
+        self.assertEqual(epoch.value, from_ntp + 60)
+        self.configure(ntp=False, time="13:37")
+        self.assertFalse(utc(byref(epoch)))
 
     def test_radio_digits_and_cancel(self):
         for key in ("settings", "down", "down", "down", "down", "right", "right",

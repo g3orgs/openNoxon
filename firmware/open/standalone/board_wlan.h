@@ -3,6 +3,18 @@
 
 #include "../platform/bcm4318_pio.h"
 
+enum nx_wlan_entropy_status {
+    NX_WLAN_ENTROPY_PENDING, NX_WLAN_ENTROPY_READY, NX_WLAN_ENTROPY_UNAVAILABLE,
+};
+enum { NX_WLAN_ENTROPY_RAW_BYTES = 128 };
+/* Poll from the main loop, preferably starting before playback. READY returns
+ * raw D11 samples once per boot. Condition them before use and clear the caller
+ * buffer. The buffer remains untouched on PENDING or UNAVAILABLE. */
+enum nx_wlan_entropy_status nx_board_wlan_entropy_poll(uint8_t out[NX_WLAN_ENTROPY_RAW_BYTES]);
+/* Discard a pending collection and return any borrowed card aperture. An
+ * existing WLAN station and the terminal state of a completed poll are kept. */
+void nx_board_wlan_entropy_cancel(void);
+
 /* Passive, synchronous, and mutually exclusive with the infrastructure link.
  * Return true when accept() selects a frame. The callback must copy any data
  * it needs and must not enter the board WLAN driver recursively. */
@@ -20,11 +32,17 @@ int nx_board_wlan_scan_slice(unsigned request, unsigned channel);
 bool nx_board_wlan_link_start(unsigned channel, const uint8_t bssid[6], uint8_t station_mac[6]);
 void nx_board_wlan_link_stop(void);
 
+struct nx_board_wlan_jssi {
+    uint32_t samples;
+    uint8_t last; /* Raw, uncalibrated PHY value. */
+};
+
 struct nx_board_wlan_rx_stats {
     struct nx_d11_pio_rx_stats pio;
     uint32_t filtered, accepted_management, accepted_data, protected_unicast, protected_group;
     uint32_t ofdm_data, bad_ap_data, bad_ap_protected;
     uint32_t retries, cck_data, low_ofdm, high_ofdm;
+    struct nx_board_wlan_jssi jssi_cck, jssi_ofdm; /* Protected unicast frames from the AP. */
     unsigned channel, selected_channel, antenna, selected_antenna;
     bool active, promiscuous, selected_promiscuous;
     bool ofdm, selected_ofdm, rf_init, selected_rf_init;

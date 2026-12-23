@@ -23,6 +23,7 @@ KEYS = dict(zip(
 ))
 NETWORK = ("Getrennt", "Verbindet", "Verbunden", "Netzwerkfehler")
 PLAYER = ("Gestoppt", "Verbindet", "Wiedergabe", "Wiedergabefehler")
+BUFFER_LEVEL_MAX = 4
 SNAPSHOT = 4096
 SECTOR_SIZE = 65536
 PRESET_KEYS = frozenset([f"preset-{slot}" for slot in range(1, 6)] + list("123456789"))
@@ -254,6 +255,7 @@ class Radio:
                                  c_uint, c_int, POINTER(WlanNetwork), c_uint)
         self.scan_busy = _bind(self.core, "nx_wlan_scan_busy", None, c_uint, c_int)
         self.play_result = _bind(self.core, "nx_player_result_for", None, c_uint, c_int)
+        self.stream_buffer_update = _bind(self.core, "nx_stream_buffer_update", c_int, c_uint)
         _bind(self.core, "nx_network_result", None, c_int, c_char_p)
         _bind(self.core, "nx_player_result", None, c_int)
         self.export = _bind(self.core, "nx_config_snapshot", c_int, c_void_p, c_uint)
@@ -366,6 +368,9 @@ class Radio:
             available = self.core.nx_network_status() == 2 and self.links["stream"]
             received, self.http_statuses = self.streams.open(url, available)
             self.play_result(request, 2 if received else 3)
+            if received:
+                # The finite stream fixture arrives in one simulated delivery.
+                self.stream_buffer_update(BUFFER_LEVEL_MAX)
         self.mqtt.poll(now, self.core.nx_network_status() == 2)
         self.drain()
 

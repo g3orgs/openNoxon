@@ -49,6 +49,7 @@ NX_LABEL(STREAM_ERROR, "Streamfehler", "Stream error", "Error de emision", "Erre
 NX_LABEL(AUDIO_ERROR, "Audiofehler", "Audio error", "Error de audio", "Erreur audio")
 NX_LABEL(MUTED, "Stumm", "Muted", "Silencio", "Muet")
 NX_LABEL(LEVEL, "Pegel -", "Volume -", "Volumen -", "Volume -")
+NX_LABEL(BUFFER, "Puffer ", "Buffer ", "Bufer ", "Tampon ")
 NX_LABEL(SAVED, "Sender gespeichert", "Station saved", "Emisora guardada", "Station enregistree")
 NX_LABEL(UNASSIGNED, "Speicherplatz frei", "Empty preset", "Memoria vacia", "Favori vide")
 NX_LABEL(SET_PRESET, "Speicher 1-9 waehlen", "Choose preset 1-9", "Elegir memoria 1-9", "Choisir favori 1-9")

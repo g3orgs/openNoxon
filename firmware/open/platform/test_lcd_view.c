@@ -159,6 +159,35 @@ static void stations_and_audio(void)
     assert(nx_active_station() == -1 && !pixel(117, 54));
 }
 
+static void playback_buffer_gauge(void)
+{
+    nx_init();
+    assert(nx_play_station(0));
+    draw_time(NX_NOW_PLAYING, "08:15");
+    assert(strstr(nx_line(5), "Puffer [----]"));
+    nx_player_result(NX_PLAYING);
+    draw_time(NX_NOW_PLAYING, "08:15");
+    uint8_t empty[NX_LCD_BYTES];
+    memcpy(empty, screen.frame, sizeof empty);
+    for (unsigned level = 1; level <= NX_BUFFER_LEVEL_MAX; ++level) {
+        assert(nx_stream_buffer_update(level));
+        draw_time(NX_NOW_PLAYING, "08:15");
+        for (unsigned segment = 0; segment < NX_BUFFER_LEVEL_MAX; ++segment) {
+            unsigned x = 100 + 6 * segment;
+            assert(!pixel(x, 41) && pixel(x + 4, 41));
+            assert(pixel(x + 1, 41) == (segment >= level));
+        }
+        assert(!memcmp(empty, screen.frame, 4 * NX_LCD_WIDTH));
+        assert(!memcmp(empty + 6 * NX_LCD_WIDTH, screen.frame + 6 * NX_LCD_WIDTH, 2 * NX_LCD_WIDTH));
+    }
+    assert(strstr(nx_line(5), "Puffer [####]"));
+    nx_key(NX_NEXT);
+    assert(!nx_stream_buffer_level() && strstr(nx_line(5), "Puffer [----]"));
+    nx_key(NX_STOP);
+    draw_time(NX_NOW_PLAYING, "08:15");
+    assert(pixel(101, 41) && nx_line(5)[0] == ' ');
+}
+
 static void custom_stations(void)
 {
     for (int i = 0; i < 7; ++i)
@@ -615,6 +644,7 @@ int main(void)
     about();
     favorite_and_clock_views();
     clock_alarm_header_and_footer();
+    playback_buffer_gauge();
     home_alarms();
     wifi_buffer_and_address();
     standby_lcd();

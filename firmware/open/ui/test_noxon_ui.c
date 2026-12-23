@@ -1385,13 +1385,21 @@ static void standby_and_alarm(void)
     nx_input_time(431000);
     assert(nx_backlight_level() == 20 && nx_page() == NX_CLOCK_INFO);
     nx_key(NXK_POWER);
+    action(NX_SET_BRIGHTNESS, 70);
+    nx_key_long(NXK_POWER);
+    nx_key_up(NXK_POWER);
+    assert(nx_page() == NX_CLOCK_INFO && nx_player_status() == NX_STOPPED);
+    shows(3, "07:05");
+    nx_key(NX_INFO_KEY);
+    assert(nx_page() == NX_NOW_PLAYING && nx_poll() == NX_NONE);
+    nx_key(NXK_POWER);
     action(NX_SET_BRIGHTNESS, 0);
     nx_key(NXK_POWER);
     action(NX_SET_BRIGHTNESS, 70);
     assert(nx_poll() == NX_NONE);
 }
 
-static void timed_alarm_backlight_and_standby(void)
+static void timed_alarm_returns_to_clock(void)
 {
     uint32_t start = UINT32_MAX - 90000u;
     init();
@@ -1419,12 +1427,18 @@ static void timed_alarm_backlight_and_standby(void)
     nx_input_time(start + 119999u);
     assert(nx_page() == NX_CLOCK_INFO && nx_backlight_level() == 20 && nx_player_request() == request);
 
-    assert(nx_input_time(start + 120000u) && nx_page() == NX_STANDBY);
+    assert(nx_input_time(start + 120000u) && nx_page() == NX_CLOCK_INFO);
     assert(!strcmp(nx_clock_time(), "07:01") && nx_player_status() == NX_STOPPED);
     action(NX_STOP_STREAM, 0);
-    action(NX_SET_BRIGHTNESS, 0);
-    nx_key(NXK_POWER);
     action(NX_SET_BRIGHTNESS, 70);
+    assert(nx_poll() == NX_NONE);
+    nx_input_time(start + 121999u);
+    assert(nx_backlight_level() == 70 && nx_poll() == NX_NONE);
+    assert(nx_input_time(start + 122000u) && nx_page() == NX_CLOCK_INFO);
+    action(NX_SET_BRIGHTNESS, 10);
+    nx_key(NXK_POWER);
+    assert(nx_page() == NX_STANDBY);
+    action(NX_SET_BRIGHTNESS, 0);
     assert(nx_poll() == NX_NONE);
 }
 
@@ -1563,7 +1577,7 @@ int main(void)
     mqtt_snapshot();
     expanded_presets_and_clock_play();
     standby_and_alarm();
-    timed_alarm_backlight_and_standby();
+    timed_alarm_returns_to_clock();
     alarm_duration_menu_and_snapshot();
     saver_backlight();
     puts("openNoxon native UI tests passed");

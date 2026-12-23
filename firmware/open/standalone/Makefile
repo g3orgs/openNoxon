@@ -10,6 +10,7 @@ ARM_LIBGCC ?= $(shell arm-none-eabi-gcc -mcpu=arm926ej-s -mfloat-abi=soft -print
 ARM_C_HEADERS ?=
 BCD_STOCK ?= ../../original/TerraTec_NOXON_90elf_Firmware_6921.zip
 RELEASE_VERSION ?= v0.1.0
+BCD_TIMESTAMP ?= 2026-12-22T17:45:00
 
 ifneq ($(filter release,$(MAKECMDGOALS)),)
 BOARD_ETHERNET = 1
@@ -23,9 +24,9 @@ BOARD_WEB_VERSION = openNoxon-v0.1.0
 BOARD_MQTT = 1
 BOARD_SETTINGS = 1
 BOARD_WPA2 = 1
+BOARD_TLS = 1
 BOARD_WLAN_DIAG = 1
 BOARD_WLAN_CHANNEL ?= 1
-BCD_TIMESTAMP ?= 2026-12-22T17:45:00
 endif
 
 BOARD_MAC ?=
@@ -40,6 +41,7 @@ BOARD_WEB_VERSION ?= openNoxon
 BOARD_MQTT ?= 0
 BOARD_SETTINGS ?= 0
 BOARD_WPA2 ?= 0
+BOARD_TLS ?= 0
 BOARD_WLAN_DIAG ?= 0
 EXPERIMENTAL_LIVE_SCAN ?= 0
 BOARD_WLAN_CHANNEL ?= 0
@@ -47,6 +49,7 @@ BOARD_WLAN_FW_DIR ?=
 BOARD_SDRAM_INIT ?= 1
 LIBMAD_DIR ?=
 BEARSSL_DIR ?=
+HOST_BEARSSL_DIR ?=
 
 ARCH := --target=arm-none-eabi -mcpu=arm926ej-s -marm -mfloat-abi=soft
 WARN := -std=c11 -Wall -Wextra -Wpedantic -Werror
@@ -60,7 +63,8 @@ LWIP_UNITS := $(addprefix core/,$(CORE)) $(addprefix core/ipv4/,$(IP4)) netif/et
 LWIP_OBJS := $(addprefix $(BUILD)/lwip/,$(addsuffix .o,$(LWIP_UNITS)))
 LWIP_FILES := $(addprefix $(LWIP_SRC)/src/,$(addsuffix .c,$(LWIP_UNITS)))
 
-NETWORK := network/standalone_net.c network/link.c network/dhcp.c network/tcp/port.c stream/radio_http.c
+NETWORK := network/standalone_net.c network/link.c network/dhcp.c network/tcp/port.c \
+	stream/radio_http.c stream/radio_m3u.c
 RADIO := standalone/radio.c app/device.c ui/noxon_ui.c platform/st7565s.c \
 	audio/standalone_audio.c audio/pipeline.c audio/pcm.c codec/noxon_mp3.c
 BOARD := standalone/board.c standalone/board_eth.c platform/noxon_macb.c platform/macb_runtime.c
@@ -137,7 +141,16 @@ $(error BOARD_WLAN_CHANNEL must be 0 (automatic) or 1 to 13)
 endif
 ARM_INCLUDE += -DNX_BOARD_WPA2 -DNX_BOARD_WLAN_CHANNEL=$(BOARD_WLAN_CHANNEL) -I"$(BEARSSL_DIR)/inc"
 ARM_OBJS += $(BUILD)/standalone/wlan_link.o $(BUILD)/network/wlan_wpa2.o $(BUILD)/network/wlan_crypto.o
-WPA_CRYPTO := $(BEARSSL_DIR)/libbearssl.a
+BEARSSL := $(BEARSSL_DIR)/libbearssl.a
+endif
+ifeq ($(BOARD_TLS),1)
+ifneq ($(BOARD_WPA2),1)
+$(error BOARD_TLS requires BOARD_WPA2=1 for the NOXON hardware RNG)
+endif
+# Use the previous UTC day so a build performed in any time zone can start.
+TLS_MIN_UTC := $(shell $(PYTHON) -c 'from datetime import datetime, timezone; import sys; print(int(datetime.fromisoformat(sys.argv[1][:10]).replace(tzinfo=timezone.utc).timestamp()) - 86400)' "$(BCD_TIMESTAMP)")
+ARM_INCLUDE += -DNX_BOARD_TLS -DNX_TLS_MIN_UTC=$(TLS_MIN_UTC)u
+ARM_OBJS += $(BUILD)/network/stream_tls.o
 endif
 ifeq ($(BOARD_AUDIO),1)
 ARM_INCLUDE += -DNX_BOARD_AUDIO
@@ -154,7 +167,7 @@ ARM_INCLUDE += -DNOXON_MP3_LIBMAD -I"$(LIBMAD_DIR)"
 LIBMAD := $(LIBMAD_DIR)/libmad.a
 endif
 
-.PHONY: all check package release test test-boot test-sdram test-lcd test-ethernet test-cache test-keys test-av test-reboot test-wlan-probe test-wlan-start test-wlan-passive test-wlan-station test-web test-mqtt FORCE
+.PHONY: all check package release test test-tls test-boot test-sdram test-lcd test-ethernet test-cache test-keys test-av test-reboot test-wlan-probe test-wlan-start test-wlan-passive test-wlan-station test-web test-mqtt FORCE
 all: check $(BUILD)/openNoxon.bin
 
 check:
@@ -167,7 +180,7 @@ endif
 
 $(BUILD)/flags: FORCE
 	@mkdir -p "$(@D)"
-	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(WPA_CRYPTO) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
+	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(BEARSSL) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
 	@if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm "$@.tmp"; fi
 
 $(BUILD)/%.o: ../%.c $(BUILD)/flags Makefile
@@ -194,9 +207,9 @@ $(BUILD)/standalone/web_page.o: web_page.S ../web/ui/device.html $(BUILD)/flags 
 	@sed 's/{{LOCAL_TOKEN}}//' ../web/ui/device.html > "$(BUILD)/standalone/device.html"
 	$(CLANG) $(ARCH) -DNX_WEB_PAGE='"$(BUILD)/standalone/device.html"' -c "$<" -o "$@"
 
-$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(WPA_CRYPTO)
+$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(BEARSSL)
 	$(LLD) --fatal-warnings --no-undefined --gc-sections --build-id=none -T "$<" \
-		$(ARM_OBJS) $(LIBMAD) $(WPA_CRYPTO) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
+		$(ARM_OBJS) $(LIBMAD) $(BEARSSL) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
 
 $(BUILD)/openNoxon.bin: $(BUILD)/openNoxon.elf
 	$(OBJCOPY) -O binary "$<" "$@"
@@ -251,6 +264,15 @@ test-mqtt:
 		../network/test_mqtt_client.c ../network/mqtt_client.c ../network/tcp/mqtt_lwip.c ../app/mqtt_discovery.c \
 		../network/tcp/port.c $(LWIP_FILES) -o "$$build/mqtt"; \
 	"$$build/mqtt"
+
+test-tls:
+	@test -f "$(HOST_BEARSSL_DIR)/libbearssl.a" || { echo 'HOST_BEARSSL_DIR benötigt den Host-Build aus network/build_bearssl.py.'; exit 1; }
+	@set -eu; build=$$(mktemp -d); trap 'rm -rf -- "$$build"' EXIT; \
+	$(CC) $(WARN) -O2 -fsanitize=undefined $(LWIP_INCLUDE) -DNX_BOARD_TLS -I"$(HOST_BEARSSL_DIR)/inc" \
+		$(addprefix ../,$(NETWORK)) $(LWIP_FILES) ../network/test_lan_peer.c \
+		../network/test_standalone_net.c ../network/stream_tls.c ../ui/noxon_ui.c \
+		"$(HOST_BEARSSL_DIR)/libbearssl.a" -o "$$build/network"; \
+	"$$build/network"
 
 test-ethernet: all
 	$(PYTHON) -B test_ethernet.py "$(BUILD)" --nm "$(NM)"

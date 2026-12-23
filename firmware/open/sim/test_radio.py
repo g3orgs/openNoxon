@@ -27,6 +27,15 @@ class RadioTests(TestCase):
         for key in keys:
             self.radio.press(key)
 
+    def test_playback_buffer_matches_the_simulated_stream(self):
+        self.keys("stations", "play")
+        self.assertIn("Puffer [----]", self.radio.snapshot()["lcd"][5])
+        self.assertIn("Puffer [####]", self.wait()["lcd"][5])
+        frame = bytes.fromhex(self.radio.lcd_frame())
+        self.assertEqual(frame[5 * 128 + 101] & 2, 0)
+        self.keys("stop")
+        self.assertFalse(self.radio.snapshot()["lcd"][5].strip())
+
     def select_wlan_search(self):
         self.keys("up", "ok", "ok", "ok", "down")
         lines = self.radio.snapshot()["lcd"]

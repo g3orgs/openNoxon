@@ -12,7 +12,7 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 
 ## Funktionen
 
-- 📻 **Internetradio** · MP3-Streams über HTTP, eigene Senderlisten, Favoriten und neun Senderspeicher.
+- 📻 **Internetradio** · MP3-Streams direkt oder aus M3U-Listen über HTTP und HTTPS, eigene Senderlisten, Favoriten und neun Senderspeicher.
 - 📡 **Netzwerk** · LAN und 2,4-GHz-WiFi mit WPA2-Personal. IPv4-Konfiguration per DHCP oder manuell.
 - 📱 **Weboberfläche** · Steuerung und Einstellungen im Browser mit mobiler Ansicht. Sender lassen sich bearbeiten, sortieren und per CSV importieren oder exportieren.
 - 🕒 **Uhrenradio** · Große Uhr mit aktiven Alarmen und Wiedergabestatus, NTP und einstellbarer Bildschirmschoner. Fünf tägliche Alarme mit eigenem Sender, Pegel, Alarmhelligkeit und Weckdauer.

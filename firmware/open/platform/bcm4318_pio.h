@@ -12,6 +12,7 @@ struct nx_d11_pio_rx_stats {
     uint32_t ofdm_headers, ofdm_frames, aux_headers, aux_frames;
     uint32_t phy_status_error, plcp_rate_error; /* Disjoint parts of phy_error. */
     uint32_t plcp_crc_ok, plcp_bit1, plcp_last_phy, plcp_last_signal, plcp_last_length;
+    uint32_t phy_bit1_frames; /* Valid rate and FCS despite PHY status bit 1. */
 };
 
 struct nx_d11_pio_rx {

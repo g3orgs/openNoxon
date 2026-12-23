@@ -58,6 +58,50 @@ class AlarmTests(TestCase):
         self.assertEqual(self.state()["player"]["status"], "Gestoppt")
         self.assertEqual(self.radio.saved, saved)
 
+    def test_power_dismisses_alarm_to_the_clock_before_standby(self):
+        self.control("brightness", value=70)
+        self.local("06:59")
+        self.control("alarm", slot=1, time="07:00", station=5, volume=40, brightness=20,
+                     alarm_enabled=True, duration=1)
+        self.advance(60)
+        self.advance(1)
+        before = self.state()
+        self.assertEqual(before["player"]["status"], "Wiedergabe")
+        self.assertEqual(before["brightness"], 20)
+        self.assertFalse(before["clock_view"])
+
+        self.control("key", value=38)
+        dismissed = self.state()
+        self.assertEqual(dismissed["player"]["status"], "Gestoppt")
+        self.assertEqual(dismissed["brightness"], 70)
+        self.assertEqual(dismissed["screen"][3].strip(), "07:00")
+        self.assertTrue(dismissed["clock_view"])
+        self.assertFalse(dismissed["standby"])
+        self.assertEqual(dismissed["alarms"], before["alarms"])
+        self.advance(60)
+        self.assertEqual(self.state()["screen"][3].strip(), "07:01")
+        self.assertFalse(self.state()["standby"])
+        self.control("key", value=38)
+        self.assertTrue(self.state()["standby"])
+
+    def test_alarm_expires_to_clock_even_from_playback(self):
+        self.control("brightness", value=70)
+        self.local("06:59")
+        self.control("alarm", slot=1, time="07:00", station=5, volume=40, brightness=20,
+                     alarm_enabled=True, duration=1)
+        self.advance(60)
+        self.advance(1)
+        self.assertEqual(self.state()["player"]["status"], "Wiedergabe")
+        self.assertFalse(self.state()["clock_view"])
+
+        self.advance(59)
+        expired = self.state()
+        self.assertEqual(expired["player"]["status"], "Gestoppt")
+        self.assertEqual(expired["screen"][3].strip(), "07:01")
+        self.assertEqual(expired["brightness"], 70)
+        self.assertTrue(expired["clock_view"])
+        self.assertFalse(expired["standby"])
+
     def test_remap_disable_and_long_press_stay_separate(self):
         self.local("06:59")
         self.alarm(5, "07:00")

@@ -270,6 +270,82 @@ def verify(image, symbols, mode, request=0):
             assert "WLAN networks 0x00000000" in lines and "WLAN OEM RX skipped: SPROM unavailable" in lines
 
 
+def verify_entropy(image, symbols, mode):
+    class EntropyCard(ReceiveCard):
+        def __init__(self):
+            super().__init__("ready")
+            self.samples = []
+
+        def window(self, offset, read, value):
+            if not self.attribute and read and offset + 0x800 * self.config[MEMSEG] == 0x65A:
+                assert self.analog[-1] == 0 and not self.word(MACCTL) & MAC_ENABLED
+                assert self.tuned == [6] and self.psm_starts == 1
+                # Synthetic register values exercise transport and health
+                # checks without making claims about the chip's entropy.
+                word = (len(self.samples) + 1) * 0x9E37 & 0xFFFF
+                if mode == "stuck":
+                    word = 0xFFFF
+                if mode == "fixed_bit":
+                    word &= 0x7FFF
+                self.samples.append(word)
+                return word
+            return super().window(offset, read, value)
+
+    card = EntropyCard()
+    vm = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    vm.ctl_set_cpu_model(UC_CPU_ARM_926)
+    vm.reg_write(UC_ARM_REG_CPSR, 0xD3)
+    start, end = symbols["__runtime_start"], symbols["__stack_top"]
+    vm.mem_map(start, end - start)
+    copy = symbols["__runtime_load"] - ENTRY
+    size = symbols["__runtime_end"] - start
+    vm.mem_write(start, image[copy:copy + size])
+    for base in (GPIO, WINDOW, UART):
+        page = base & ~4095
+        vm.mem_map(page, 4096)
+        vm.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, card.access, begin=page, end=page + 4095)
+    output = end - 1024
+    unchanged = bytes([0xA5]) * 128
+    vm.mem_write(output, unchanged)
+
+    def call(name):
+        vm.reg_write(UC_ARM_REG_SP, end - 2048)
+        vm.reg_write(UC_ARM_REG_LR, end)
+        vm.reg_write(UC_ARM_REG_R0, output)
+        vm.emu_start(symbols[name], end, count=3_000_000)
+        assert vm.reg_read(UC_ARM_REG_PC) == end
+        return vm.reg_read(UC_ARM_REG_R0)
+
+    def poll():
+        return call("nx_board_wlan_entropy_poll")
+
+    cancel = "nx_board_wlan_entropy_cancel"
+    if mode == "restart":
+        assert poll() == 0 and len(card.samples) == 1
+        call(cancel)
+        assert card.config == card.initial and card.word(TMSLOW) & CORE_RESET
+        assert card.analog[-1] == 0xF4 and vm.mem_read(output, 128) == unchanged
+        # Reset the modeled card counters after the completed lease, while
+        # retaining the running firmware and its acquisition state.
+        card.__init__()
+
+    for _ in range(64):
+        result = poll()
+        if result:
+            break
+        assert vm.mem_read(output, 128) == unchanged
+    success = mode in ("ready", "restart")
+    assert result == (1 if success else 2)
+    expected = pack("<64H", *card.samples) if success else unchanged
+    assert vm.mem_read(output, 128) == expected
+    assert len(card.samples) == (5 if mode == "stuck" else 64)
+    assert card.config == card.initial and card.word(TMSLOW) & CORE_RESET
+    assert card.analog[-1] == 0xF4 and not card.resumed
+    if cancel in symbols:
+        call(cancel)
+    assert poll() == 2 and vm.mem_read(output, 128) == expected
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="directory built with WLAN firmware assets")
@@ -282,6 +358,13 @@ def main():
     verify(image, symbols, "ready", request=42)
     verify(image, symbols, "bad_receive", request=43)
     print("ARM926 passive WLAN: TX branches, analog wake, channels 1–13, suspend, FCS and COR teardown passed")
+    if "nx_board_wlan_entropy_poll" in symbols:
+        for mode in ("ready", "stuck", "fixed_bit"):
+            verify_entropy(image, symbols, mode)
+        print("ARM926 D11 RNG: serialized LAN lease, raw output, stuck/fixed bits, and no TX passed")
+        if "nx_board_wlan_entropy_cancel" in symbols:
+            verify_entropy(image, symbols, "restart")
+            print("ARM926 D11 RNG: cancel restores the lease and permits a fresh collection")
 
 
 if __name__ == "__main__":

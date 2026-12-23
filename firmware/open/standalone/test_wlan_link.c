@@ -123,13 +123,13 @@ static void gated(void)
 
 static void wait_step(void)
 {
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_PENDING);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_PENDING);
     gated();
 }
 
 static void fail_step(void)
 {
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_ERROR);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_ERROR);
     gated();
     assert(!active && !pending && starts == stops);
     nx_wlan_link_close();
@@ -200,14 +200,14 @@ static void connected(void)
     assert(rx_len && delivered == received && queued == before + 1);
     assert(tx_len == sizeof retry && !memcmp(tx, retry, sizeof retry));
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     assert(!memcmp(nx_wlan_link_address(), mac, 6) && delivered == received + 1);
     assert(nx_wlan_link_transmit(arp, sizeof arp) && tx[1] == 0x41);
     assert(nx_wlan_link_transmit(arp, sizeof arp)); /* wait behind the active TX */
     now += 349;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && pending);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && pending);
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     struct nx_wlan_link_stats stats = nx_wlan_link_stats();
     assert(stats.complete == 1 && stats.acked == 1 && stats.max_completed_ms == 349);
     assert(stats.first_sequence == stats.last_sequence && !stats.sequence_errors);
@@ -222,7 +222,7 @@ static void open_link(void)
 {
     handshake();
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     assert(!pending && !nx_wlan_link_stats().queued);
 }
 
@@ -244,7 +244,7 @@ static void check_queue(void)
     assert(stats.queued == 1 && stats.deferred == 4 && stats.full == 1 && stats.peak == 4);
     for (unsigned i = 2; i <= 9; ++i) {
         completion = ACK;
-        assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+        assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
         assert(pending && tx[21] == i && tx[24] == i);
         assert(tx_len == (i == 2 ? 1548 : 76));
         if (i <= 5) {
@@ -258,7 +258,7 @@ static void check_queue(void)
     input[13] = 1;
     assert(!nx_wlan_link_transmit(input, sizeof arp));
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     stats = nx_wlan_link_stats();
     assert(!pending && stats.queued == 9 && stats.complete == 9 && stats.acked == 9);
     assert(stats.deferred == 8 && stats.full == 1 && !stats.sequence_errors);
@@ -277,10 +277,10 @@ static void check_key_priority(void)
                         "52927f823518939142e5b58c2216d480b8d00548f9954eeb8b310ea604db49370f9ed40e05f0a45ae07e7cea40"
                         "c3dfe209bba0da554b2d5472cc6e32dede8ea5516a641407a02381fd5715d5738206ddaff18aa58e3061aa7f");
     blocked = false;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     assert(pending && tx[21] == 1 && tx[24] == 2 && !nx_wlan_link_stats().queued);
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     assert(pending && tx[21] == 0xff && tx[24] == 3 && nx_wlan_link_stats().queued == 1);
     nx_wlan_link_close();
 }
@@ -302,10 +302,12 @@ static void check_burst(void)
     rx_len = decode(rx, "0842000002000000000202000000000102000000000300000100002000000000"
                         "ead0ea07159eaaf3da4ca81f34e14befe0f6e7f9412fd42dae4512c13c5196a700"
                         "c3099ccbc6b97b5b1262cea77d722f4dadc370");
-    assert(nx_wlan_link_step(burst_reply) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(burst_reply, true) == NX_WLAN_LINK_UP);
+    assert(drop_count == 1 && rx_len && nx_wlan_link_stats().rx_limit == 1);
+    assert(nx_wlan_link_step(burst_reply, false) == NX_WLAN_LINK_UP);
     struct nx_wlan_link_stats stats = nx_wlan_link_stats();
     assert(stats.rx_limit == 1 && stats.queued == 2 && stats.acked == 1 && !stats.deferred);
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && !pending);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && !pending);
     nx_wlan_link_close();
 }
 
@@ -316,7 +318,7 @@ static void check_queued_timeout(void)
     blocked = true;
     assert(nx_wlan_link_transmit(arp, sizeof arp) && !pending);
     now += 349;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && !pending);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && !pending);
     ++now;
     fail_step();
     assert(nx_wlan_link_stats().timeout == 1 && nx_wlan_link_stats().max_poll_ms == 349);
@@ -332,19 +334,19 @@ static void check_late_data_status(void)
     assert(nx_wlan_link_transmit(arp, sizeof arp) && pending);
     unsigned sent = queued;
     now += 350;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && pending);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && pending);
     assert(nx_wlan_link_transmit(arp, sizeof arp));
     now += 248;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && queued == sent);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && queued == sent);
     assert(!nx_wlan_link_stats().late_complete);
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     struct nx_wlan_link_stats stats = nx_wlan_link_stats();
     assert(stats.late_complete == 1 && stats.max_completed_ms == 598);
     assert(!stats.timeout && stats.acked == 1 && stats.complete == 1);
     assert(queued == sent + 1 && pending);
     now += 999;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP && pending);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP && pending);
     ++now;
     fail_step();
     stats = nx_wlan_link_stats();
@@ -356,12 +358,12 @@ static void check_sequences(void)
     handshake();
     air_sequence = 0xffe;
     completion = ACK;
-    assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+    assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
     for (unsigned i = 0; i < 4; ++i) {
         assert(nx_wlan_link_transmit(arp, sizeof arp));
         if (i == 2) air_sequence = 0; /* duplicate after legitimate 4095 -> 0 */
         completion = ACK;
-        assert(nx_wlan_link_step(ethernet) == NX_WLAN_LINK_UP);
+        assert(nx_wlan_link_step(ethernet, false) == NX_WLAN_LINK_UP);
         struct nx_wlan_link_stats stats = nx_wlan_link_stats();
         assert(stats.first_sequence == 0xfff && stats.last_sequence == air_sequence);
         assert(stats.sequence_errors == (i >= 2));

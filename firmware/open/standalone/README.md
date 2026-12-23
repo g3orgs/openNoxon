@@ -70,10 +70,18 @@ make -C firmware/open/standalone release \
 - `LIBMAD_ARCHIVE` verweist auf
   [libmad 0.16.4](../codec/README.md#optionaler-festkomma-build-für-arm926).
   `LIBMAD_DIR` und `BEARSSL_DIR` sind die Zielpfade für die Bibliotheken.
-  Ein lokales BearSSL-Archiv lässt sich mit `--archive` angeben.
+  Ein lokales BearSSL-Archiv lässt sich mit `--archive` angeben. Für HTTPS
+  muss ein älterer BearSSL-Build, der nur WPA2 enthält, neu gebaut werden.
+- HTTPS-Streams verwenden BearSSL mit TLS 1.2, der per NTP synchronisierten
+  Uhr und dem BCM4318-Zufallsregister. Die verwendeten CA-Zertifikate stehen
+  in [stream_tls_roots.inc](../network/stream_tls_roots.inc). Aktualisiere die
+  daraus abgeleiteten Trust Anchors mit `brssl ta` aus BearSSL, wenn sich
+  die öffentlichen Zertifikatsketten ändern.
 - `BOARD_WLAN_FW_DIR` enthält `ucode5.fw`, `b0g0initvals5.fw`
   und `b0g0bsinitvals5.fw` aus [OpenFWWF 5.2](../platform/BCM4318.md#diagnosebuild-mit-funkfirmware).
-  Die stationäre WiFi-Konfiguration dieser Vorschau verwendet Kanal 1.
+  Diese Vorschau bevorzugt für die WiFi-Verbindung Kanal 1 und sucht
+  bei Bedarf auch auf anderen Kanälen. Sie startet mit der
+  TerraTec-Funkinitialisierung und der Antennenwahl des PHY.
 - `BCD_STOCK` verweist auf das vom Hersteller bereitgestellte **6921**
   für das NOXON 90elf als ZIP oder BCD. Das Werkzeug prüft dessen
   SHA-256 und übernimmt die passenden Konfigurations- und Ressourcenblöcke.
@@ -127,17 +135,17 @@ Die erzeugte Datei liegt für dieses Beispiel unter
   einen Kanal für den nächsten Verbindungsversuch. Kanal 0 sucht
   automatisch. Die Startvorgabe für diese Suche lässt sich beim Bauen
   mit `BOARD_WLAN_CHANNEL=1` auf Kanal 1 setzen. Ohne Angabe gilt 0.
-  `E` wählt die bisherige Antennenvorgabe (0), Main (1)
-  oder Aux (2, Startwert). `B` beschränkt die dem Zugangspunkt gemeldeten
+  `E` wählt die Antennenvorgabe des PHY (0, Startwert), Main (1)
+  oder Aux (2). `B` beschränkt die dem Zugangspunkt gemeldeten
   Datenraten auf seine Basisraten. `I` schaltet für den nächsten
-  Verbindungsversuch den zusätzlichen Funkstart nach TerraTec 6921 um.
+  Verbindungsversuch den standardmäßig aktiven Funkstart nach TerraTec 6921 um.
   `C` wechselt zwischen 6 Mbit/s OFDM und 1 Mbit/s CCK auf unterstützenden
   APs. `R` begrenzt optionale Raten auf 6, 12, 24 Mbit/s oder hebt die
   Grenze wieder auf. Die Basisraten des AP bleiben erhalten. DHCP fordert
   standardmäßig eine Unicast-Antwort an.
 - Bei gestoppter Wiedergabe wechselt `P` die MP3-Vorfüllung für den
-  nächsten WLAN-Stream. Die Profile 0 bis 3 wählen 96, 128, 32 KiB und
-  den direkten Decoderpfad. Der Ring fasst 128 KiB. Mit Ring startet
+  nächsten WLAN-Stream. Die Profile 0 bis 3 wählen 128, 256, 32 KiB und
+  den direkten Decoderpfad. Der Ring fasst 384 KiB. Mit Ring startet
   der Audioausgang mit einer Sekunde PCM-Reserve, direkt und über LAN
   mit einer halben Sekunde. Kurze Dateien starten auch bei frühem EOF.
   `v` meldet Vorfüllstand, PCM-Lücken und seit Wiedergabestart gemessene

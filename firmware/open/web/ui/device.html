@@ -181,8 +181,8 @@ button.danger:hover{background:#fee1dc}
         <fieldset id="addFields" disabled>
           <label for="stationName" data-i18n="name">Anzeigename</label>
           <input id="stationName" maxlength="32" required autofocus>
-          <label class="row" for="stationUrl" data-i18n="stream">HTTP-Adresse des MP3-Streams</label>
-          <input id="stationUrl" type="url" maxlength="191" placeholder="http://…" spellcheck="false" autocapitalize="none" required>
+          <label class="row" for="stationUrl" data-i18n="stream">MP3-Stream oder M3U-Playlist</label>
+          <input id="stationUrl" type="url" maxlength="191" placeholder="https://…" spellcheck="false" autocapitalize="none" required>
           <small data-i18n="limits">Maximal 32 ASCII-Zeichen für den Namen und 191 für die URL.</small>
           <div class="controls subsection">
             <button type="button" id="stationDelete" class="danger" data-i18n="remove">Löschen</button>
@@ -376,7 +376,7 @@ button.danger:hover{background:#fee1dc}
           <label><span data-i18n="alarmDuration">Weckdauer (Minuten)</span>
             <input id="alarmDuration" type="number" min="0" max="1440" step="1" inputmode="numeric"
                    required disabled aria-describedby="alarmDurationHelp"></label>
-          <small id="alarmDurationHelp" data-i18n="alarmDurationHelp">0 = bis Standby.</small>
+          <small id="alarmDurationHelp" data-i18n="alarmDurationHelp">0 = unbegrenzt. Mit ⏻ Standby beenden.</small>
         </div>
         <button id="alarmSave" type="submit" class="row" data-i18n="alarmSave">Alarm übernehmen</button>
       </fieldset>
@@ -489,7 +489,7 @@ const labels = {
   add:["Sender hinzufügen","Add station","Añadir emisora","Ajouter une station"],
   edit:["Sender bearbeiten","Edit station","Editar emisora","Modifier la station"],
   name:["Anzeigename","Display name","Nombre visible","Nom affiché"],
-  stream:["HTTP-Adresse des MP3-Streams","MP3 stream HTTP URL","URL HTTP del flujo MP3","Adresse HTTP du flux MP3"],
+  stream:["MP3-Stream oder M3U-Playlist","MP3 stream or M3U playlist","Flujo MP3 o lista M3U","Flux MP3 ou liste M3U"],
   limits:["Maximal 32 ASCII-Zeichen für den Namen und 191 für die URL.","Up to 32 ASCII characters for the name and 191 for the URL.","Máximo de 32 caracteres ASCII para el nombre y 191 para la URL.","32 caractères ASCII au maximum pour le nom et 191 pour l’URL."],
   save:["Speichern","Save","Guardar","Enregistrer"],
   cancel:["Abbrechen","Cancel","Cancelar","Annuler"],
@@ -634,7 +634,7 @@ const labels = {
   networkBusy:["Das Radio verarbeitet bereits eine Netzwerkeinstellung.","The radio is already applying network settings.","La radio ya está aplicando ajustes de red.","La radio applique déjà des réglages réseau."],
   checkNetwork:["Bitte prüfe WiFi-Name, Schlüssel und IP-Daten.","Check the WiFi name, password and IP settings.","Comprueba el nombre de red WiFi, la contraseña y los ajustes IP.","Vérifiez le nom du réseau WiFi, le mot de passe et les réglages IP."],
   checkDisplay:["Das Radio hat nicht geantwortet. Bei einem Verbindungswechsel steht die neue IP am Display.","No response. If the connection changed, check the radio display for its new IP.","Sin respuesta. Si cambió la conexión, busca la nueva IP en la pantalla de la radio.","Aucune réponse. Si la connexion a changé, consultez la nouvelle adresse IP sur l’écran de la radio."],
-  badStation:["Prüfe den Sendernamen und die HTTP-Adresse des MP3-Streams.","Check the station name and the MP3 stream HTTP URL.","Comprueba el nombre de la emisora y la URL HTTP del flujo MP3.","Vérifiez le nom de la station et l’adresse HTTP du flux MP3."],
+  badStation:["Prüfe den Sendernamen und die HTTP- oder HTTPS-Adresse.","Check the station name and the HTTP or HTTPS address.","Comprueba el nombre de la emisora y la dirección HTTP o HTTPS.","Vérifiez le nom de la station et l’adresse HTTP ou HTTPS."],
   confirmDelete:["„%“ aus der Senderliste und den Speicherplätzen löschen?","Delete “%” from the station list and presets?","¿Eliminar «%» de la lista de emisoras y de las presintonías?","Supprimer « % » de la liste des stations et des présélections ?"],
   deleted:["Sender gelöscht.","Station deleted.","Emisora eliminada.","Station supprimée."],
   changed:["Die Senderliste wurde geändert. Prüfe die neue Reihenfolge und versuche es erneut.","The station list changed. Check the new order and try again.","La lista ha cambiado. Revisa el orden y vuelve a intentarlo.","La liste a changé. Vérifiez le nouvel ordre et réessayez."],
@@ -974,8 +974,9 @@ labels.alarmSlot = ["Alarm", "Alarm", "Alarma", "Alarme"];
 labels.alarmEnabled = ["Täglich aktiv", "Daily enabled", "Activa cada día", "Active tous les jours"];
 labels.alarmDuration = ["Weckdauer (Minuten)", "Alarm duration (minutes)",
   "Duración de la alarma (minutos)", "Durée de l’alarme (minutes)"];
-labels.alarmDurationHelp = ["0 = bis Standby.", "0 = plays until standby.",
-  "0 = hasta el modo de espera.", "0 = jusqu’à la mise en veille."];
+labels.alarmDurationHelp = ["0 = unbegrenzt. Mit ⏻ Standby beenden.", "0 = unlimited. Press ⏻ Standby to dismiss the alarm.",
+  "0 = sin límite. Pulsa ⏻ En espera para detener la alarma.",
+  "0 = sans limite. Appuyez sur ⏻ Veille pour arrêter l’alarme."];
 labels.alarmSave = ["Alarm übernehmen", "Apply alarm", "Aplicar alarma", "Enregistrer l’alarme"];
 labels.alarmSaved = ["Alarm übernommen.", "Alarm accepted.", "Alarma aceptada.", "Alarme enregistrée."];
 labels.alarmChoose = ["Bitte einen Sender wählen.", "Select a station.", "Selecciona una emisora.", "Choisissez une station."];
@@ -1395,7 +1396,7 @@ let editIndex = -1;
 let listAtOpen = "";
 function validStation(name, url) {
   if (!name.trim() || !/^[ -~]{1,32}$/.test(name) || !/^[!-~]{1,191}$/.test(url)) return false;
-  const match = /^http:\/\/[a-zA-Z0-9.-]+(?::(\d+))?(?:[/?#].*)?$/.exec(url);
+  const match = /^https?:\/\/[a-z0-9.-]+(?::(\d+))?(?:[/?#].*)?$/i.exec(url);
   return match && (!match[1] || (Number(match[1]) > 0 && Number(match[1]) <= 65535));
 }
 function editStation(index) {

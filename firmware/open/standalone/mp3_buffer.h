@@ -6,7 +6,9 @@
 #include <stdint.h>
 #include <string.h>
 
-enum { NX_MP3_BUFFER_CAPACITY = 128 * 1024 };
+/* Keep the existing startup threshold while allowing a faster server burst
+ * to build a reserve for longer WiFi receive pauses at 192 kbit/s. */
+enum { NX_MP3_BUFFER_CAPACITY = 384 * 1024 };
 
 struct nx_mp3_buffer {
     uint8_t bytes[NX_MP3_BUFFER_CAPACITY];

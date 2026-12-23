@@ -8,7 +8,11 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { MP3_SIZE = 40 * 1024, TICK_MS = 10, SINK_BYTES_PER_TICK = 160 };
+enum {
+    MP3_SIZE = 40 * 1024, TICK_MS = 10, SINK_BYTES_PER_TICK = 160,
+    UPGRADE_PORT = 8081, PLAYLIST_PORT = 8082, SECURE_PORT = 8443,
+    WINDOW_OUTAGE_MS = 4100
+};
 
 static uint32_t clock_ms;
 static uint32_t rng = 0x37591a78;
@@ -17,15 +21,37 @@ static unsigned body_request, largest_burst, dropped;
 static uint32_t resume_at;
 static int lose_packet, sink_started;
 static int unicast_dhcp;
-static int fail_window_ack, saw_window, forced_ack_timer;
+enum window_ack_case { WINDOW_ACK_NORMAL, WINDOW_ACK_BACKPRESSURE, WINDOW_ACK_LOSS,
+                       WINDOW_ACK_OUTAGE };
+static enum window_ack_case window_ack_case;
+static int saw_window, forced_ack_timer;
 static unsigned window_ack_failures;
 static uint32_t window_ack_edge, window_ack_started, window_ack_delivered;
+static uint32_t window_resends_before_delivery;
 static size_t bytes_received, sink_credit;
 static uint8_t received[MP3_SIZE], response[MP3_SIZE];
 static unsigned ntp_requests;
 static int ntp_during_mp3;
 static uint8_t ntp_message[48];
 static struct nx_udp_packet ntp_reply;
+static unsigned upgrades, secure_payloads;
+static unsigned playlist_gets, playlist_loops, playlist_stream_gets[2];
+static const uint8_t playlist_mp3[2][8] = {
+    {0xff, 0xfb, 0x90, 0x64, 0x11, 0x22, 0x33, 0x44},
+    {0xff, 0xfb, 0x90, 0x64, 0x55, 0x66, 0x77, 0x88}
+};
+#ifdef NX_BOARD_TLS
+static unsigned seed_requests;
+static int seed_result;
+
+static int test_tls_seed(void *unused, uint8_t seed[32])
+{
+    (void)unused;
+    ++seed_requests;
+    if (seed_result > 0) memset(seed, 0xa5, 32);
+    return seed_result;
+}
+#endif
 
 static void ntp_time(uint32_t utc)
 {
@@ -78,6 +104,9 @@ static size_t mp3_bytes(void *unused, unsigned request, const uint8_t *data, siz
         sink_started = 1;
     }
     if (clock_ms < resume_at) return 0;
+    /* No further window credit can hide the lost reopening ACK. */
+    if ((window_ack_case == WINDOW_ACK_LOSS || window_ack_case == WINDOW_ACK_OUTAGE) &&
+        window_ack_failures && !window_ack_delivered) return 0;
     if (size > sink_credit) size = sink_credit;
     assert(size <= sizeof received - bytes_received);
     memcpy(received + bytes_received, data, size);
@@ -105,8 +134,55 @@ static int has_tcp_payload(const uint8_t *frame, size_t size)
     return ip_size > ip_header + tcp_header;
 }
 
+static int forward_window_ack(const uint8_t *tcp)
+{
+    unsigned window = (unsigned)tcp[14] << 8 | tcp[15];
+    uint32_t ack = (uint32_t)tcp[8] << 24 | (uint32_t)tcp[9] << 16 |
+                   (uint32_t)tcp[10] << 8 | tcp[11];
+    uint32_t edge = ack + window;
+    uint32_t advance = edge - window_ack_edge;
+    int reopens = saw_window && advance >= TCP_WND_UPDATE_THRESHOLD &&
+                  advance < UINT32_C(0x80000000);
+    if (window_ack_case == WINDOW_ACK_LOSS || window_ack_case == WINDOW_ACK_OUTAGE) {
+        if (!window_ack_failures && window <= TCP_MSS) saw_window = 1;
+        if (!window_ack_failures && window >= TCP_WND_UPDATE_THRESHOLD && reopens) {
+            window_ack_edge = edge;
+            window_ack_started = clock_ms;
+            ++window_ack_failures;
+            return 1; /* Accepted by linkoutput, but lost before reaching the peer. */
+        }
+        if (window_ack_failures && !window_ack_delivered &&
+            window >= TCP_WND_UPDATE_THRESHOLD && edge == window_ack_edge) {
+            if (window_ack_case == WINDOW_ACK_OUTAGE &&
+                clock_ms - window_ack_started < WINDOW_OUTAGE_MS) {
+                ++window_ack_failures;
+                return 1;
+            }
+            window_ack_delivered = clock_ms;
+            window_resends_before_delivery = nx_net_stream_stats().window_resends;
+        }
+        if (!window_ack_failures) window_ack_edge = edge;
+    } else {
+        /* Target explicit updates from tcp_recved. A delayed ACK
+         * can already advertise a smaller increase in the window. */
+        if (reopens && window_ack_failures < 2) {
+            if (!window_ack_failures) window_ack_started = clock_ms;
+            ++window_ack_failures;
+            return 0;
+        }
+        if (reopens && !window_ack_delivered) window_ack_delivered = clock_ms;
+        saw_window = 1;
+        window_ack_edge = edge;
+    }
+    return -1;
+}
+
 static int transmit(void *context, const uint8_t *frame, size_t size)
 {
+    if (has_tcp_payload(frame, size)) {
+        const uint8_t *tcp = frame + 14 + (frame[14] & 15u) * 4;
+        if (((unsigned)tcp[2] << 8 | tcp[3]) == SECURE_PORT) ++secure_payloads;
+    }
     struct nx_udp_packet packet;
     int udp = nx_udp_parse(frame, size, &packet);
     if (udp && packet.destination.port == 123) {
@@ -134,29 +210,14 @@ static int transmit(void *context, const uint8_t *frame, size_t size)
         assert(packet.payload[10] == (unicast_dhcp ? 0 : 0x80) && packet.payload[11] == 0);
     }
 
-    if (fail_window_ack && nx_test_lan_stats.http_requests == body_request &&
+    if (window_ack_case != WINDOW_ACK_NORMAL && nx_test_lan_stats.http_requests == body_request &&
         size >= 54 && frame[12] == 8 && frame[13] == 0 && frame[23] == 6) {
         unsigned ip_header = (frame[14] & 15u) * 4;
         if (ip_header + 34 <= size) {
             const uint8_t *tcp = frame + 14 + ip_header;
             if (tcp[13] == TCP_ACK && !has_tcp_payload(frame, size)) {
-                uint32_t ack = (uint32_t)tcp[8] << 24 | (uint32_t)tcp[9] << 16 |
-                               (uint32_t)tcp[10] << 8 | tcp[11];
-                uint32_t edge = ack + ((unsigned)tcp[14] << 8 | tcp[15]);
-                uint32_t advance = edge - window_ack_edge;
-                /* Target explicit updates from tcp_recved. A delayed ACK
-                 * can already advertise a smaller increase in the window. */
-                if (saw_window && advance >= TCP_WND_UPDATE_THRESHOLD &&
-                    advance < UINT32_C(0x80000000)) {
-                    if (window_ack_failures < 2) {
-                        if (!window_ack_failures) window_ack_started = clock_ms;
-                        ++window_ack_failures;
-                        return 0;
-                    }
-                    if (!window_ack_delivered) window_ack_delivered = clock_ms;
-                }
-                saw_window = 1;
-                window_ack_edge = edge;
+                int result = forward_window_ack(tcp);
+                if (result >= 0) return result;
             }
         }
     }
@@ -186,6 +247,10 @@ static void tick(void)
         if (body_request && nx_test_lan_stats.http_requests == body_request &&
             has_tcp_payload(frame, (size_t)bytes)) {
             ++burst;
+            /* In the outage case even peer window probes were lost.
+             * Only a later locally generated window report can resume. */
+            if (window_ack_case == WINDOW_ACK_OUTAGE && window_ack_failures &&
+                !window_ack_delivered) continue;
             if (lose_packet && !dropped && bytes_received >= 4096) {
                 ++dropped;
                 continue;
@@ -201,39 +266,59 @@ static void tick(void)
         ntp_during_mp3 = 0;
         deliver_time();
     }
-    if (fail_window_ack && window_ack_failures == 1) {
+    if (window_ack_case == WINDOW_ACK_BACKPRESSURE && window_ack_failures == 1) {
         /* Drive the fast timer before the standalone retry is due. Its
          * failed output clears the flags that tcp_recved had set. */
         forced_ack_timer = 1;
         tcp_fasttmr();
         assert(window_ack_failures == 2);
     }
+    if (window_ack_delivered == clock_ms) {
+        if (window_ack_case == WINDOW_ACK_LOSS)
+            assert(nx_net_stream_stats().window_resends == 1);
+        else if (window_ack_case == WINDOW_ACK_OUTAGE)
+            assert(nx_net_stream_stats().window_resends == window_resends_before_delivery + 1);
+    }
     clock_ms += TICK_MS;
 }
 
-static void play_body(int with_loss, int with_tx_pressure)
+static void play_body(int with_loss, enum window_ack_case ack_case)
 {
     ++player_request;
     unsigned expected_end = ended + 1;
     body_request = nx_test_lan_stats.http_requests + 2;
     unsigned initial_drops = lwip_stats.tcp.drop;
-    uint32_t deadline = clock_ms + 7500;
+    uint32_t deadline = clock_ms + (ack_case == WINDOW_ACK_OUTAGE ? 10000 : 7500);
     bytes_received = 0;
     dropped = largest_burst = 0;
     lose_packet = with_loss;
-    fail_window_ack = with_tx_pressure;
+    window_ack_case = ack_case;
     saw_window = forced_ack_timer = 0;
     window_ack_edge = window_ack_started = window_ack_delivered = window_ack_failures = 0;
+    window_resends_before_delivery = 0;
     sink_started = 0;
-    nx_net_play(player_request, "http://example.test:8080/start");
+    nx_net_play(player_request, with_loss ? "HtTp://example.test:8080/start" :
+                                          "http://example.test:8080/start");
     while (ended < expected_end && clock_ms < deadline) tick();
     assert(ended == expected_end && !error && nx_test_lan_stats.http_requests == body_request);
     assert(bytes_received == MP3_SIZE && memcmp(received, response, MP3_SIZE) == 0);
     assert(largest_burst >= 3 && dropped == (unsigned)with_loss);
     if (!with_loss) assert(lwip_stats.tcp.drop == initial_drops);
-    if (with_tx_pressure) {
+    if (ack_case == WINDOW_ACK_BACKPRESSURE) {
         assert(forced_ack_timer && window_ack_failures == 2 && window_ack_delivered);
         assert(window_ack_delivered - window_ack_started <= 2 * TICK_MS);
+    } else if (ack_case == WINDOW_ACK_LOSS) {
+        assert(window_ack_failures == 1 && window_ack_delivered);
+        assert(window_ack_delivered - window_ack_started <= 30 * TICK_MS);
+        assert(nx_net_stream_stats().window_resends > 0);
+        printf("TCP window refresh: reopening ACK recovered after %u ms\n",
+               (unsigned)(window_ack_delivered - window_ack_started));
+    } else if (ack_case == WINDOW_ACK_OUTAGE) {
+        assert(window_ack_failures >= 5 && window_ack_delivered);
+        assert(window_ack_delivered - window_ack_started >= WINDOW_OUTAGE_MS);
+        assert(window_ack_delivered - window_ack_started <= WINDOW_OUTAGE_MS + 2000);
+        printf("TCP window refresh: recovered after losing %u ACKs across a %u ms outage\n",
+               window_ack_failures, WINDOW_OUTAGE_MS);
     }
     body_request = 0;
 }
@@ -254,7 +339,7 @@ static void test_ntp(void)
     assert(nx_net_ntp_set_server("clock.test"));
     unsigned dns = nx_test_lan_stats.dns_requests;
     ntp_during_mp3 = 1;
-    play_body(0, 0);
+    play_body(0, WINDOW_ACK_NORMAL);
     assert(!ntp_during_mp3 && ntp_requests == 1 && nx_test_lan_stats.dns_requests == dns + 1);
     assert(nx_net_ntp_take(&utc) && utc == 1780000000u && !nx_net_ntp_take(&utc));
     assert(nx_net_ntp_set_server("clock.test"));
@@ -343,11 +428,260 @@ static void test_ntp(void)
     puts("SNTP: DNS during MP3, Ethernet link, IPv4, invalid replies, 2036, timeout and backoff OK");
 }
 
+static err_t close_fixture_connection(struct tcp_pcb *tcp)
+{
+    tcp_recv(tcp, NULL);
+    if (tcp_close(tcp) == ERR_OK) return ERR_OK;
+    tcp_abort(tcp);
+    return ERR_ABRT;
+}
+
+static struct tcp_pcb *listen_fixture(unsigned port, tcp_accept_fn accept)
+{
+    ip_addr_t address;
+    IP_ADDR4(&address, 192, 0, 2, 1);
+    struct tcp_pcb *listener = tcp_new_ip_type(IPADDR_TYPE_V4);
+    assert(listener && tcp_bind(listener, &address, (u16_t)port) == ERR_OK);
+    tcp_bind_netif(listener, netif_default->next);
+    listener = tcp_listen(listener);
+    assert(listener);
+    tcp_accept(listener, accept);
+    return listener;
+}
+
+static struct tcp_pcb *paused_peer;
+static const char paused_body[] = "mp3 test";
+
+static err_t serve_partial_audio(void *unused, struct tcp_pcb *tcp, struct pbuf *p, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    if (!p) {
+        paused_peer = NULL;
+        return close_fixture_connection(tcp);
+    }
+    assert(!paused_peer);
+    tcp_recved(tcp, p->tot_len);
+    pbuf_free(p);
+    paused_peer = tcp;
+    static const char header[] =
+        "HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 8\r\n\r\n";
+    assert(tcp_write(tcp, header, sizeof header - 1, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    assert(tcp_write(tcp, paused_body, 4, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    assert(tcp_output(tcp) == ERR_OK);
+    return ERR_OK;
+}
+
+static err_t accept_partial_audio(void *unused, struct tcp_pcb *tcp, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    tcp_recv(tcp, serve_partial_audio);
+    return ERR_OK;
+}
+
+static void test_idle_window_refresh(void)
+{
+    struct tcp_pcb *listener = listen_fixture(8083, accept_partial_audio);
+    const unsigned previous = ended;
+    const uint32_t started = clock_ms;
+    bytes_received = 0;
+    sink_started = 0;
+    nx_net_play(++player_request, "http://192.0.2.1:8083/partial");
+    /* A short burst never closes the receive window. The peer sends more
+     * only after the client has advertised its open receive window again. */
+    while (!nx_net_stream_stats().window_resends && clock_ms - started < 3500) tick();
+    assert(paused_peer && ended == previous && bytes_received == 4);
+    assert(nx_net_stream_stats().window_resends == 1 && clock_ms - started >= 2500);
+    assert(tcp_write(paused_peer, paused_body + 4, 4, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    assert(tcp_output(paused_peer) == ERR_OK);
+    while (ended == previous && clock_ms - started < 4000) tick();
+    assert(ended == previous + 1 && !error && bytes_received == sizeof paused_body - 1);
+    assert(!memcmp(received, paused_body, bytes_received));
+    while (paused_peer && clock_ms - started < 4500) tick();
+    assert(!paused_peer && tcp_close(listener) == ERR_OK);
+}
+
+static err_t serve_upgrade(void *unused, struct tcp_pcb *tcp, struct pbuf *p, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    if (!p) return close_fixture_connection(tcp);
+
+    static const char request[] = "GET /secure HTTP/1.0\r\n";
+    char first[sizeof request - 1];
+    assert(pbuf_copy_partial(p, first, sizeof first, 0) == sizeof first);
+    assert(!memcmp(first, request, sizeof first));
+    tcp_recved(tcp, p->tot_len);
+    pbuf_free(p);
+    ++upgrades;
+
+    static const char redirect[] =
+        "HTTP/1.0 302 Found\r\nLocation: HtTpS://secure.test:8443/audio\r\nContent-Length: 0\r\n\r\n";
+    assert(tcp_write(tcp, redirect, sizeof redirect - 1, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    assert(tcp_output(tcp) == ERR_OK);
+    return ERR_OK;
+}
+
+static err_t accept_upgrade(void *unused, struct tcp_pcb *tcp, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    tcp_recv(tcp, serve_upgrade);
+    return ERR_OK;
+}
+
+static void wait_secure_failure(unsigned previous, size_t body_before)
+{
+    uint32_t deadline = clock_ms + 1000;
+    while (ended == previous && clock_ms < deadline) tick();
+    assert(ended == previous + 1 && error);
+    assert(bytes_received == body_before && secure_payloads == 0);
+}
+
+static void test_https_prerequisites(void)
+{
+    unsigned previous = ended;
+    size_t body_before = bytes_received;
+    nx_net_play(++player_request, "hTtPs://secure.test:8443/audio");
+#ifdef NX_BOARD_TLS
+    for (unsigned i = 0; i < 10; ++i) tick();
+    assert(seed_requests && ended == previous && !secure_payloads);
+    seed_result = -1;
+#endif
+    wait_secure_failure(previous, body_before);
+
+    struct tcp_pcb *listener = listen_fixture(UPGRADE_PORT, accept_upgrade);
+
+    previous = ended;
+#ifdef NX_BOARD_TLS
+    unsigned seeds_before = seed_requests;
+#endif
+    nx_net_play(++player_request, "http://example.test:8081/secure");
+    wait_secure_failure(previous, body_before);
+    assert(upgrades == 1 && tcp_close(listener) == ERR_OK);
+#ifdef NX_BOARD_TLS
+    assert(seed_requests == seeds_before + 1);
+
+    /* A user-set display time has no date for certificate validation. */
+    nx_init();
+    const struct nx_clock_config manual = {.server = "clock.test"};
+    assert(nx_clock_configure(&manual, "12:00"));
+    previous = ended;
+    seeds_before = seed_requests;
+    seed_result = 1;
+    nx_net_play(++player_request, "https://secure.test:8443/audio");
+    for (unsigned i = 0; i < 10; ++i) tick();
+    assert(seed_requests == seeds_before + 1 && ended == previous && !secure_payloads);
+    nx_net_stop(player_request);
+    tick();
+    assert(ended == previous);
+#endif
+    puts("HTTPS: mixed-case URLs, HTTP redirect and no plaintext without TLS prerequisites OK");
+}
+
+static err_t serve_playlist(void *unused, struct tcp_pcb *tcp, struct pbuf *p, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    if (!p) return close_fixture_connection(tcp);
+
+    char request[128] = {0};
+    assert(p->tot_len < sizeof request);
+    assert(pbuf_copy_partial(p, request, p->tot_len, 0) == p->tot_len);
+    tcp_recved(tcp, p->tot_len);
+    pbuf_free(p);
+    assert(!strncmp(request, "GET ", 4));
+    char *path = request + 4;
+    char *end = strchr(path, ' ');
+    assert(end);
+    *end = '\0';
+
+    const void *body;
+    size_t body_size;
+    const char *type;
+    int close_delimited = 0;
+    if (!strcmp(path, "/station/pick.m3u?list=1")) {
+        static const char first[] = "#EXTM3U\r\n/alternative/aacp\r\n../audio/one.mp3\r\n";
+        static const char second[] = "#EXTM3U\nsecond.mp3?keep=yes\n";
+        close_delimited = ++playlist_gets == 2;
+        type = close_delimited ? "audio/x-mpegurl" : "text/plain";
+        body = close_delimited ? second : first;
+        body_size = close_delimited ? sizeof second - 1 : sizeof first - 1;
+    } else if (!strcmp(path, "/station/loop.m3u")) {
+        static const char loop[] = "#EXTM3U\nloop.m3u\n";
+        ++playlist_loops;
+        type = "audio/x-mpegurl";
+        body = loop;
+        body_size = sizeof loop - 1;
+    } else {
+        unsigned index = strcmp(path, "/audio/one.mp3") != 0;
+        assert(!index || !strcmp(path, "/station/second.mp3?keep=yes"));
+        ++playlist_stream_gets[index];
+        type = "audio/mpeg";
+        body = playlist_mp3[index];
+        body_size = sizeof playlist_mp3[index];
+    }
+
+    char header[128];
+    int size;
+    if (close_delimited)
+        size = snprintf(header, sizeof header, "HTTP/1.0 200 OK\r\nContent-Type: %s\r\n\r\n", type);
+    else
+        size = snprintf(header, sizeof header, "HTTP/1.0 200 OK\r\nContent-Type: %s\r\n"
+                        "Content-Length: %zu\r\n\r\n", type, body_size);
+    assert(size > 0 && (size_t)size < sizeof header);
+    assert(tcp_write(tcp, header, (u16_t)size, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    assert(tcp_write(tcp, body, (u16_t)body_size, TCP_WRITE_FLAG_COPY) == ERR_OK);
+    /* A finite response must be acted on even when the peer leaves TCP open. */
+    if (close_delimited) assert(tcp_shutdown(tcp, 0, 1) == ERR_OK);
+    assert(tcp_output(tcp) == ERR_OK);
+    return ERR_OK;
+}
+
+static err_t accept_playlist(void *unused, struct tcp_pcb *tcp, err_t state)
+{
+    (void)unused;
+    assert(state == ERR_OK);
+    tcp_recv(tcp, serve_playlist);
+    return ERR_OK;
+}
+
+static void test_playlists(void)
+{
+    struct tcp_pcb *listener = listen_fixture(PLAYLIST_PORT, accept_playlist);
+    window_ack_case = WINDOW_ACK_NORMAL;
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        unsigned previous = ended;
+        uint32_t deadline = clock_ms + 1000;
+        bytes_received = 0;
+        sink_started = 0;
+        nx_net_play(++player_request, "http://example.test:8082/station/pick.m3u?list=1");
+        while (ended == previous && clock_ms < deadline) tick();
+        assert(ended == previous + 1 && !error);
+        assert(playlist_gets == attempt + 1 && playlist_stream_gets[attempt] == 1);
+        assert(bytes_received == sizeof playlist_mp3[attempt] &&
+               !memcmp(received, playlist_mp3[attempt], bytes_received));
+    }
+    unsigned previous = ended;
+    size_t body_before = bytes_received;
+    uint32_t deadline = clock_ms + 1000;
+    nx_net_play(++player_request, "http://example.test:8082/station/loop.m3u");
+    while (ended == previous && clock_ms < deadline) tick();
+    assert(ended == previous + 1 && error && bytes_received == body_before);
+    assert(playlist_loops > 1 && playlist_loops < 10);
+    assert(tcp_close(listener) == ERR_OK);
+    puts("M3U: relative MP3, finite and close-delimited bodies, per-Play refresh, bounded loop OK");
+}
+
 int main(void)
 {
     const struct nx_net_ops ops = {
         .millis = time_now, .random = random_value, .transmit = transmit,
-        .network = network_status, .mp3 = mp3_bytes, .ended = stream_done
+        .network = network_status, .mp3 = mp3_bytes, .ended = stream_done,
+#ifdef NX_BOARD_TLS
+        .tls_seed = test_tls_seed,
+#endif
     };
     assert(nx_net_init(&ops, nx_test_lan_mac));
     for (size_t i = 0; i < sizeof response; ++i) response[i] = (uint8_t)random_value(NULL);
@@ -361,9 +695,9 @@ int main(void)
     uint32_t bound_at = clock_ms;
 
     player_request = 1;
-    play_body(0, 0);
-    play_body(1, 0);
-    play_body(0, 1);
+    play_body(0, WINDOW_ACK_NORMAL);
+    play_body(1, WINDOW_ACK_NORMAL);
+    play_body(0, WINDOW_ACK_BACKPRESSURE);
     assert(nx_test_lan_stats.dns_requests == 1);
 
     /* A Stop with DNS in flight cancels the later callback. */
@@ -390,7 +724,18 @@ int main(void)
         assert(net_up == expected_up);
     }
     assert(nx_test_lan_stats.discoveries == 5 && nx_test_lan_stats.dhcp_requests == 4);
+    play_body(0, WINDOW_ACK_LOSS);
+    test_https_prerequisites();
+    test_playlists();
     test_ntp();
+    /* These tests introduce several seconds of TCP silence. Keep the
+     * fixture's 12 s DHCP lease from interrupting those artificial delays. */
+    const struct nx_net_ipv4 fixed = {
+        {192, 0, 2, 42}, {255, 255, 255, 0}, {192, 0, 2, 1}, {192, 0, 2, 1}
+    };
+    nx_net_configure(++net_request, 0, &fixed);
+    play_body(0, WINDOW_ACK_OUTAGE);
+    test_idle_window_refresh();
     nx_net_link(0);
     nx_test_lan_close();
 

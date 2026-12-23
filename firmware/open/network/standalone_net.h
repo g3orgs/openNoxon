@@ -13,7 +13,13 @@ struct nx_net_stream_stats {
     uint32_t refused_bytes;    /* TCP payload refused by a full ring, including retries. */
     uint32_t blocked_calls;    /* Decoder calls that accepted fewer bytes than offered. */
     uint32_t tcp_input_calls;  /* TCP callbacks offering payload, including retries. */
-    uint32_t credit_bytes;     /* Bytes credited back to TCP, including HTTP headers. */
+    uint32_t credit_bytes;     /* Stream bytes credited to TCP, including protocol overhead. */
+    uint32_t rx_pause_peak_ms; /* Longest interval between accepted TCP payloads. */
+    uint32_t window_resends;  /* Window updates sent again during receive pauses. */
+    uint32_t ingress_rejected; /* Ethernet frames rejected by the IP stack during playback. */
+#ifdef NX_BOARD_TLS
+    uint32_t tls_record_peak_us;
+#endif
 };
 
 struct nx_net_ops {
@@ -28,6 +34,13 @@ struct nx_net_ops {
     void (*dhcp_log)(const char *message);
     /* Stage markers only, without URLs or response headers. */
     void (*stream_log)(const char *message);
+    /* HTTPS only. 1 provides fresh entropy, 0 is pending, -1 is unavailable. */
+    int (*tls_seed)(void *context, uint8_t seed[32]);
+    void (*tls_seed_cancel)(void *context);
+#ifdef NX_BOARD_TLS
+    void (*service)(void);
+    uint32_t (*tls_ticks)(void);
+#endif
 };
 
 /* A single LAN service shares the app's event loop. Calls and callbacks must

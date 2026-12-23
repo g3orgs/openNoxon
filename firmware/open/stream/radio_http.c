@@ -8,7 +8,10 @@ enum header_flag {
     SEEN_METAINT = 1u << 4,
     SEEN_LENGTH = 1u << 5,
     TYPE_MP3 = 1u << 6,
-    HAS_ICY_METADATA = 1u << 7
+    HAS_ICY_METADATA = 1u << 7,
+    TYPE_M3U = 1u << 8,
+    TYPE_GENERIC = 1u << 9,
+    HINT_M3U = 1u << 10
 };
 
 void radio_http_init(struct radio_http *response)
@@ -24,6 +27,11 @@ void radio_http_init(struct radio_http *response)
     response->line_length = 0;
     response->fields = 0;
     response->pending_cr = 0;
+}
+
+void radio_http_expect_m3u(struct radio_http *response)
+{
+    response->seen |= HINT_M3U;
 }
 
 static unsigned char lower_ascii(unsigned char ch)
@@ -176,6 +184,15 @@ static enum radio_http_error header(struct radio_http *response)
             --end;
         if (equal_word(value, end, "audio/mpeg"))
             response->seen |= TYPE_MP3;
+        else if (equal_word(value, end, "audio/x-mpegurl") ||
+                 equal_word(value, end, "audio/mpegurl") ||
+                 equal_word(value, end, "application/x-mpegurl") ||
+                 equal_word(value, end, "application/mpegurl") ||
+                 equal_word(value, end, "application/vnd.apple.mpegurl"))
+            response->seen |= TYPE_M3U;
+        else if (equal_word(value, end, "text/plain") ||
+                 equal_word(value, end, "application/octet-stream"))
+            response->seen |= TYPE_GENERIC;
     } else if (flag == SEEN_TRANSFER || flag == SEEN_ENCODING) {
         if (!equal_word(value, size, "identity"))
             return RADIO_HTTP_UNSUPPORTED_ENCODING;
@@ -207,12 +224,15 @@ static enum radio_http_error finish_line(struct radio_http *response)
             return RADIO_HTTP_BAD_LOCATION;
         response->result = RADIO_HTTP_REDIRECT;
     } else {
-        if (!(response->seen & TYPE_MP3))
+        int playlist = (response->seen & TYPE_M3U) ||
+            ((response->seen & HINT_M3U) &&
+             (!(response->seen & SEEN_TYPE) || (response->seen & TYPE_GENERIC)));
+        if (!(response->seen & TYPE_MP3) && !playlist)
             return RADIO_HTTP_NOT_MP3;
         if (response->seen & HAS_ICY_METADATA)
             return RADIO_HTTP_ICY_METADATA;
         response->location[0] = '\0';
-        response->result = RADIO_HTTP_AUDIO;
+        response->result = playlist ? RADIO_HTTP_PLAYLIST : RADIO_HTTP_AUDIO;
     }
     return RADIO_HTTP_NO_ERROR;
 }

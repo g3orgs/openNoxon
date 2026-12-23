@@ -219,6 +219,8 @@ def verify_station(build, symbols, live_scan):
     radio = Radio(build, symbols, card)
     vm, work = radio.vm, radio.work
     vm.mem_write(work, AP)
+    assert radio.call("set_rf_init", 0) == 1
+    assert radio.call("set_rx_antenna", 2) == 1
     assert radio.call("link_start", 11, work, work + 8) == 1, bytes(card.uart)
     assert radio.call("set_ofdm", 0) == 0
     assert radio.call("set_rf_init", 1) == 0
@@ -278,7 +280,6 @@ def verify_rf_init(build, symbols, fail=False):
     card = StationCard(rf_init=True, fail_b6=fail)
     radio = Radio(build, symbols, card)
     radio.vm.mem_write(radio.work, AP)
-    assert radio.call("set_rf_init", 1) == 1
     assert radio.call("set_cck_tx", 1) == 1
     assert radio.call("link_start", 11, radio.work, radio.work + 8) == int(not fail), bytes(card.uart)
     assert radio.call("set_rf_init", 0) == int(fail)
@@ -347,8 +348,7 @@ def verify_candidate(build, symbols, pinned=0, rf_init=False):
     radio.vm.hook_add(UC_HOOK_CODE, check, begin=radio.work, end=radio.work)
     assert radio.call("set_station_channel", 14) == 0
     assert radio.call("set_station_channel", pinned) == 1
-    if rf_init:
-        assert radio.call("set_rf_init", 1) == 1
+    assert radio.call("set_rf_init", int(rf_init)) == 1
     assert radio.call("find", radio.work, 0) == 1
     assert len(accepted) == 1 and b"Open radio" in accepted[0]
     expected_channels = [pinned] if pinned else list(range(1, 7))

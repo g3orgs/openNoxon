@@ -11,15 +11,17 @@
 #include "../platform/bcm4318_pio.h"
 #include <string.h>
 static bool wlan_link_leased;
+static void entropy_yield_card(void);
 static bool station_ofdm = true;
-static bool station_rf_init;
+/* Start with the TerraTec RF setup and leave antenna selection to the PHY. */
+static bool station_rf_init = true;
 static bool station_cck;
 #ifndef NX_BOARD_WLAN_CHANNEL
 #define NX_BOARD_WLAN_CHANNEL 0
 #endif
 static unsigned station_channel = NX_BOARD_WLAN_CHANNEL;
 static bool station_channel_override;
-static enum nx_board_wlan_antenna station_antenna = NX_WLAN_ANTENNA_AUX;
+static enum nx_board_wlan_antenna station_antenna = NX_WLAN_ANTENNA_LEGACY;
 #endif
 
 static volatile uint32_t *const gpio = (volatile uint32_t *)UINT32_C(0xffff0400);
@@ -74,6 +76,9 @@ static const struct nx_bcm4318_pccard card = {
 
 static void prepare_pccard(void)
 {
+#ifdef NX_BOARD_WLAN_FW_DIAG
+    entropy_yield_card();
+#endif
     /* Match PcmciaHal in 6921, 0x601b6978–0x601b6a78. The existing
      * memory timings are set during SDRAM startup. Leave RF disabled. */
     gpio[GPIO_INPUT] = WLAN_IRQ;
@@ -507,6 +512,105 @@ static bool close_radio(struct nx_bcm4318_access *access, bool enabled)
     return orderly;
 }
 
+enum {
+    D11_RNG = 0x65a, /* Linux b43 B43_MMIO_RNG, read as a halfword. */
+    ENTROPY_WORDS = NX_WLAN_ENTROPY_RAW_BYTES / 2,
+    ENTROPY_SAMPLE_TICKS = 74957, /* One millisecond at 74.9568 MHz. */
+    ENTROPY_REPEAT_LIMIT = 4,
+    ENTROPY_MIN_DISTINCT = ENTROPY_WORDS / 2,
+    ENTROPY_CLOCK_STALL_LIMIT = 1024,
+};
+
+static struct {
+    struct nx_bcm4318_access access;
+    uint16_t words[ENTROPY_WORDS];
+    uint16_t varied_bits;
+    uint32_t last_sample, last_clock;
+    unsigned collected, distinct, repeats, stalled_polls;
+    bool terminal, borrowed, enabled, station;
+} wlan_entropy;
+
+static void entropy_wipe_samples(void)
+{
+    volatile uint16_t *words = wlan_entropy.words;
+    for (unsigned i = 0; i < ENTROPY_WORDS; ++i) words[i] = 0;
+    wlan_entropy.collected = 0;
+    wlan_entropy.distinct = 0;
+    wlan_entropy.repeats = 0;
+    wlan_entropy.stalled_polls = 0;
+    wlan_entropy.varied_bits = 0;
+}
+
+static bool entropy_close(void)
+{
+    if (!wlan_entropy.borrowed) return true;
+    wlan_entropy.borrowed = false;
+    return close_radio(&wlan_entropy.access, wlan_entropy.enabled);
+}
+
+void nx_board_wlan_entropy_cancel(void)
+{
+    if (!entropy_close()) wlan_entropy.terminal = true;
+    entropy_wipe_samples();
+}
+
+static void entropy_yield_card(void)
+{
+    if (wlan_entropy.borrowed) nx_board_wlan_entropy_cancel();
+}
+
+static bool entropy_open(void)
+{
+    if (!open_d11(&wlan_entropy.access, NULL)) return false;
+    wlan_entropy.borrowed = true;
+    wlan_entropy.enabled = nx_bcm4318_d11_enable(&wlan_entropy.access, wait_us);
+    if (!wlan_entropy.enabled) return false;
+
+    /* Boot the proven PSM image and wake the PHY as b43 does before use.
+     * The MAC stays suspended. No scan, association, or TX engine is started. */
+    const struct nx_d11_io io = d11_io(&wlan_entropy.access);
+    struct nx_d11_pio_rx rx;
+    return start_openfwwf(&io, nx_wlan_ucode_start, ASSET_SIZE(ucode), &rx) &&
+           radio_wake(&io);
+}
+
+static bool entropy_sample(struct nx_bcm4318_access *access)
+{
+    uint16_t word;
+    if (!nx_bcm4318_read16(access, D11_RNG, &word)) return false;
+    unsigned count = wlan_entropy.collected;
+    if (count && word == wlan_entropy.words[count - 1]) {
+        if (++wlan_entropy.repeats >= ENTROPY_REPEAT_LIMIT) return false;
+    } else wlan_entropy.repeats = 0;
+
+    unsigned i = 0;
+    while (i < count && word != wlan_entropy.words[i]) ++i;
+    if (i == count) ++wlan_entropy.distinct;
+    wlan_entropy.words[count] = word;
+    wlan_entropy.varied_bits |= word ^ wlan_entropy.words[0];
+    ++wlan_entropy.collected;
+    return true;
+}
+
+static enum nx_wlan_entropy_status entropy_finish(uint8_t *out, bool valid)
+{
+    bool closed = entropy_close();
+    wlan_entropy.terminal = true;
+    /* These checks reject failed buses, fixed bits and stuck/repetitive
+     * output. They do not estimate the entropy of passing hardware. */
+    valid = valid && closed && wlan_entropy.varied_bits == UINT16_MAX &&
+            wlan_entropy.distinct >= ENTROPY_MIN_DISTINCT;
+    if (valid) {
+        for (unsigned i = 0; i < ENTROPY_WORDS; ++i) {
+            uint16_t word = wlan_entropy.words[i];
+            out[2 * i] = (uint8_t)word;
+            out[2 * i + 1] = (uint8_t)(word >> 8);
+        }
+    }
+    entropy_wipe_samples();
+    return valid ? NX_WLAN_ENTROPY_READY : NX_WLAN_ENTROPY_UNAVAILABLE;
+}
+
 static bool run_scan(unsigned request, struct scan_target *target)
 {
     static uint8_t ucode[UCODE_52_SIZE];
@@ -596,6 +700,33 @@ static struct {
     uint16_t antenna;
     uint8_t wire[NX_D11_PIO_MAX_WIRE];
 } link;
+
+enum nx_wlan_entropy_status nx_board_wlan_entropy_poll(uint8_t out[NX_WLAN_ENTROPY_RAW_BYTES])
+{
+    if (!out || wlan_entropy.terminal) return NX_WLAN_ENTROPY_UNAVAILABLE;
+    if (wlan_entropy.station != wlan_link_leased) {
+        entropy_wipe_samples();
+        wlan_entropy.station = wlan_link_leased;
+    }
+    if (!wlan_link_leased && !wlan_entropy.borrowed && !entropy_open())
+        return entropy_finish(out, false);
+
+    uint32_t now = *ahb_counter;
+    if (wlan_entropy.collected && now - wlan_entropy.last_sample < ENTROPY_SAMPLE_TICKS) {
+        if (now == wlan_entropy.last_clock) {
+            if (++wlan_entropy.stalled_polls >= ENTROPY_CLOCK_STALL_LIMIT)
+                return entropy_finish(out, false);
+        } else wlan_entropy.stalled_polls = 0;
+        wlan_entropy.last_clock = now;
+        return NX_WLAN_ENTROPY_PENDING;
+    }
+
+    wlan_entropy.last_clock = wlan_entropy.last_sample = now;
+    struct nx_bcm4318_access *access = wlan_link_leased ? &link.access : &wlan_entropy.access;
+    if (!entropy_sample(access)) return entropy_finish(out, false);
+    if (wlan_entropy.collected == ENTROPY_WORDS) return entropy_finish(out, true);
+    return NX_WLAN_ENTROPY_PENDING;
+}
 
 static bool station_promiscuous;
 static struct nx_board_wlan_rx_stats station_rx;
@@ -875,7 +1006,12 @@ enum nx_d11_pio_result nx_board_wlan_link_receive(struct nx_d11_pio_frame *frame
             else ++station_rx.low_ofdm;
             if (mpdu[1] & 0x40) {
                 if (mpdu[4] & 1) ++station_rx.protected_group;
-                else ++station_rx.protected_unicast;
+                else {
+                    ++station_rx.protected_unicast;
+                    struct nx_board_wlan_jssi *jssi = frame->ofdm ? &station_rx.jssi_ofdm : &station_rx.jssi_cck;
+                    ++jssi->samples;
+                    jssi->last = frame->jssi;
+                }
             }
             return NX_D11_PIO_FRAME;
         }

@@ -172,10 +172,39 @@ static void caps(void)
     assert(response.error == RADIO_HTTP_HEADER_TOO_LARGE && used == RADIO_HTTP_HEADER_LIMIT + 1);
 }
 
+static void playlists(void)
+{
+    struct radio_http response;
+    size_t used;
+    static const char explicit_m3u[] =
+        "HTTP/1.0 200 OK\r\nContent-Type: Audio/X-MpegURL; charset=UTF-8\r\n"
+        "Content-Length: 8\r\n\r\n#EXTM3U\n";
+    radio_http_init(&response);
+    assert(radio_http_feed(&response, explicit_m3u, sizeof explicit_m3u - 1, &used)
+           == RADIO_HTTP_PLAYLIST);
+    assert(response.has_content_length && response.content_length == 8);
+    assert(sizeof explicit_m3u - 1 - used == 8);
+
+    static const char generic_m3u[] = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n";
+    radio_http_init(&response);
+    assert(radio_http_feed(&response, generic_m3u, sizeof generic_m3u - 1, &used)
+           == RADIO_HTTP_ERROR);
+    radio_http_init(&response);
+    radio_http_expect_m3u(&response);
+    assert(radio_http_feed(&response, generic_m3u, sizeof generic_m3u - 1, &used)
+           == RADIO_HTTP_PLAYLIST);
+
+    static const char html[] = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n";
+    radio_http_init(&response);
+    radio_http_expect_m3u(&response);
+    assert(radio_http_feed(&response, html, sizeof html - 1, &used) == RADIO_HTTP_ERROR);
+}
+
 int main(void)
 {
     mp3_and_icy();
     redirects();
+    playlists();
     invalid_responses();
     caps();
     puts("HTTP 1.0/1.1, ICY, alle Redirect-Codes, Fragmentgrenzen und Fehler geprüft.");

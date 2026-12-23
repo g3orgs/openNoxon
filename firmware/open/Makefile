@@ -50,6 +50,8 @@ test-c:
 	"$$temp_dir/nor"; \
 	$(CC) $(CFLAGS) $(WARNINGS) stream/test_radio_http.c stream/radio_http.c -o "$$temp_dir/stream"; \
 	"$$temp_dir/stream"; \
+	$(CC) $(CFLAGS) $(WARNINGS) stream/test_radio_m3u.c stream/radio_m3u.c -o "$$temp_dir/m3u"; \
+	"$$temp_dir/m3u"; \
 	$(CC) $(CFLAGS) $(WARNINGS) standalone/test_mp3_buffer.c -o "$$temp_dir/mp3-buffer"; \
 	"$$temp_dir/mp3-buffer"; \
 	$(CC) $(CFLAGS) $(WARNINGS) network/test_link.c network/link.c -o "$$temp_dir/link"; \

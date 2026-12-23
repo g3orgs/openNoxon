@@ -8,7 +8,8 @@
 enum {
     CAPACITY = 65536, PREBUFFER = 22050, FRAGMENT = 128, PACKET = 8,
     PREROLL = 2208, RAMP = 1024, STALL_MS = 250, SYNC_MS = 750,
-    CAPTURE_FRAMES = 128
+    CAPTURE_FRAMES = 128, COPY_FRAMES = 64,
+    AHB_TICKS_60_US = 4497, AHB_TICKS_120_US = 8994
 };
 static int16_t pcm[CAPACITY * 2];
 static const int16_t silence[FRAGMENT * 2];
@@ -16,7 +17,7 @@ static struct audio_output {
     unsigned head, queued, zeros, peak, faded, gaps;
     uint32_t played, began, progress, last_sync, reset_at;
 #ifdef __arm__
-    uint32_t poll_ticks, max_poll_gap_ticks;
+    uint32_t poll_ticks, polls, max_poll_gap_ticks;
 #endif
     bool started, dma, draining, running, failed, waiting, reset_requested;
 } output;
@@ -126,6 +127,7 @@ void nx_board_audio_report(void)
     nx_board_uint(" queued=", output.queued);
     nx_board_uint(" gaps=", output.gaps);
 #ifdef __arm__
+    nx_board_uint(" polls=", output.polls);
     nx_board_uint(" max_poll_gap_ticks=", output.max_poll_gap_ticks);
 #endif
     nx_board_uint(" gain_q15=", gain_q15);
@@ -227,13 +229,17 @@ void nx_board_audio_poll(void)
 #ifdef __arm__
     uint32_t ticks = *(const volatile uint32_t *)UINT32_C(0xffff0230);
     uint32_t gap = ticks - output.poll_ticks;
-    /* A packet lasts 181 us. During buffered playback avoid doing all
-     * the DMA register reads again within 60 us of a successful poll.
-     * Key sampling and the startup sequence run at their usual cadence. */
-    if (prebuffer > PREBUFFER && output.running && !output.draining &&
-        gap && gap < 4497u) return;
+    /* A packet lasts 181 us. Limit repeated DMA register reads during
+     * buffered playback, using the shorter interval near an empty queue
+     * and while rebuffering. The DMA still paces each packet by timestamp. */
+    if (prebuffer > PREBUFFER && output.running && !output.draining && output.polls) {
+        unsigned interval = !output.waiting && output.queued >= PACKET
+                            ? AHB_TICKS_120_US : AHB_TICKS_60_US;
+        if (gap < interval) return;
+    }
     if (output.poll_ticks && gap > output.max_poll_gap_ticks) output.max_poll_gap_ticks = gap;
     output.poll_ticks = ticks;
+    ++output.polls;
 #endif
     if (!nx_av_dma_poll()) {
         fail("AV DMA fault\r\n");
@@ -330,6 +336,11 @@ int nx_board_audio_state(void)
     return output.failed ? -1 : (output.running && !output.waiting);
 }
 
+unsigned nx_board_audio_queued(void)
+{
+    return output.queued;
+}
+
 void nx_board_audio_mute(bool value)
 {
     muted = value;
@@ -353,16 +364,24 @@ static int write_samples(void *unused, const int16_t *samples, unsigned frames)
 {
     (void)unused;
     if (output.failed || frames > CAPACITY - output.queued) return 0;
-    unsigned tail = (output.head + output.queued) % CAPACITY;
+    unsigned position = (output.head + output.queued) % CAPACITY;
     unsigned peak = 0;
-    for (unsigned i = 0; i < 2 * frames; ++i) {
+    for (unsigned copied = 0; copied < frames;) {
+        unsigned count = frames - copied;
+        if (count > CAPACITY - position) count = CAPACITY - position;
 #ifdef __arm__
-        if (i && !(i & 127u)) nx_board_service();
+        if (count > COPY_FRAMES) count = COPY_FRAMES;
+        if (copied) nx_board_service();
 #endif
-        int sample = samples[i];
-        unsigned level = (unsigned)(sample < 0 ? -sample : sample);
-        if (level > peak) peak = level;
-        pcm[(2 * tail + i) % (2 * CAPACITY)] = (int16_t)sample;
+        int16_t *dest = pcm + 2 * position;
+        for (unsigned i = 0; i < 2 * count; ++i) {
+            int sample = *samples++;
+            unsigned level = (unsigned)(sample < 0 ? -sample : sample);
+            if (level > peak) peak = level;
+            *dest++ = (int16_t)sample;
+        }
+        copied += count;
+        position = (position + count) % CAPACITY;
     }
     peak = (peak * gain_q15 + 16384u) >> 15;
     if (peak > output.peak) output.peak = peak;

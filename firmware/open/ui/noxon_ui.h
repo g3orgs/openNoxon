@@ -1,6 +1,8 @@
 #ifndef NOXON_UI_H
 #define NOXON_UI_H
 
+#include <stdint.h>
+
 /* The radio core runs in one event loop. Drain actions after input or a
  * platform result. The driver reports completions in this same event loop. */
 enum nx_keycode {
@@ -40,6 +42,8 @@ int nx_settings_item(int index);
 const struct nx_clock_config *nx_clock_config(void);
 const char *nx_clock_time(void);
 int nx_clock_synced(void);
+/* Seconds since the Unix epoch after a successful NTP update. */
+int nx_clock_utc(uint32_t *unix_time);
 int nx_clock_configure(const struct nx_clock_config *config, const char *time);
 int nx_clock_sync(unsigned unix_time);
 enum { NX_ALARM_COUNT = 5, NX_ALARM_MAX_DURATION_MINUTES = 1440 };

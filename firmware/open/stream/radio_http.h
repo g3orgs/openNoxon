@@ -12,7 +12,8 @@ enum radio_http_result {
     RADIO_HTTP_MORE,
     RADIO_HTTP_AUDIO,
     RADIO_HTTP_REDIRECT,
-    RADIO_HTTP_ERROR
+    RADIO_HTTP_ERROR,
+    RADIO_HTTP_PLAYLIST
 };
 
 enum radio_http_error {
@@ -48,9 +49,11 @@ struct radio_http {
 };
 
 void radio_http_init(struct radio_http *response);
+/* Call after init for .m3u paths served with a generic content type. */
+void radio_http_expect_m3u(struct radio_http *response);
 
 /*
- * Parse the next input fragment. On AUDIO or REDIRECT, *used ends at the
+ * Parse the next input fragment. On AUDIO, PLAYLIST or REDIRECT, *used ends at the
  * empty line after the last header. Bytes in [used, length) belong to the
  * body and are still in input. Further calls on a terminal result use zero
  * bytes. REDIRECT returns the Location for the caller to validate and

@@ -23,8 +23,8 @@ def verify(build, symbols):
     source = (Path(__file__).resolve().parents[1] / "web/ui/device.html").read_bytes()
     assert page == source.replace(b"{{LOCAL_TOKEN}}", b"")
     assert b"station_import" in page and b"exportSettings" in page
-    workspace = 0x60180000
-    assert symbols["__bss_end"] < workspace and workspace + 0x6000 < stack - 65536
+    workspace = (symbols["__bss_end"] + 0xfff) & ~0xfff
+    assert workspace + 0x6000 < stack - 65536
     scratch = workspace + 0x4000
     sentinel = stack - 4
 

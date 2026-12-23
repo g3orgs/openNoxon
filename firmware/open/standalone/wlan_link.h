@@ -20,7 +20,10 @@ struct nx_wlan_link_stats {
 bool nx_wlan_link_find(const char *ssid, const uint8_t exclude[6], struct nx_wpa2_ap *ap);
 bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8_t snonce[32]);
 void nx_wlan_link_close(void);
-enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t));
+/* In playback, a smaller RX burst returns control to the PCM producer sooner.
+ * The link still handles TX completions and key exchanges on each pass. */
+enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_t),
+                                         bool audio_priority);
 const uint8_t *nx_wlan_link_address(void);
 /* Copies a valid Ethernet frame on success, also when the radio is busy.
  * Returns zero if the caller must retry or the frame is not admissible. */

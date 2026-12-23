@@ -18,6 +18,38 @@ SOURCES = ("bit.c", "fixed.c", "frame.c", "huffman.c", "layer12.c", "layer3.c",
            "stream.c", "synth.c", "timer.c", "imdct_l_arm.S")
 
 
+def pack_synthesis_window(source):
+    """Keep the original SSO coefficients, in contiguous cyclic phase order."""
+    data = (source / "D.dat").read_text()
+    coefficients = re.findall(r"-?PRESHIFT\(0x[\da-f]{8}\)", data)
+    if len(coefficients) != 17 * 32:
+        raise ValueError("D.dat: unexpected synthesis window")
+
+    with (source / "nx_mad_window.h").open("w") as header:
+        header.write("static const mad_fixed_t window[17][4][16] = {\n")
+        for start in range(0, len(coefficients), 32):
+            row = coefficients[start:start + 16]
+            if row != coefficients[start + 16:start + 32]:
+                raise ValueError("D.dat: unexpected phase repetition")
+            header.write("  {\n")
+            # Match BACK_EVEN, BACK_ODD, FORWARD_EVEN and FORWARD_ODD.
+            for step in (-2, 2):
+                for parity in (0, 1):
+                    phase = [row[(parity + step * i) % 16] for i in range(8)]
+                    # The repeated phases allow a contiguous load at any offset.
+                    header.write("    { " + ", ".join(phase + phase) + " },\n")
+            header.write("  },\n")
+        header.write("};\n")
+
+    synth = source / "synth.c"
+    code = synth.read_text()
+    start = code.index("static\nvoid synth_full(")
+    end = code.index("\n# endif\n", start)
+    arm = "libmad_synth_arm.inc"
+    (source / arm).write_bytes((ROOT / arm).read_bytes())
+    synth.write_text(code[:start] + f'# include "{arm}"' + code[end:])
+
+
 def add_service_points(source):
     """Yield during the longer fixed-point loops on the polling ARM board."""
     for unit, hooks in {
@@ -70,6 +102,7 @@ def build(archive, output, cc, ar, board_service=False):
         source = stage / "libmad-0.16.4"
         if board_service:
             add_service_points(source)
+        pack_synthesis_window(source)
 
         header = (source / "mad.h.in").read_text()
         header = re.sub(r"^#cmakedefine (FPM_\w+)$",
@@ -97,11 +130,13 @@ def build(archive, output, cc, ar, board_service=False):
 
         flags = [
             "--target=arm-none-eabi", "-mcpu=arm926ej-s", "-marm", "-mfloat-abi=soft",
-            "-O2", "-ffreestanding", "-fno-builtin", "-ffunction-sections", "-fdata-sections",
+            "-O3", "-ffreestanding", "-fno-builtin", "-ffunction-sections", "-fdata-sections",
             "-DNDEBUG", "-DOPT_SPEED", "-DASO_IMDCT", "-DASO_INTERLEAVE1",
             "-Dmalloc=nx_mad_malloc", "-Dcalloc=nx_mad_calloc", "-Dfree=nx_mad_free",
             "-I", str(stage), "-I", str(ROOT / "arm_test"),
         ]
+        if board_service:
+            flags.append("-DNX_MAD_BOARD_SERVICE")
         objects = []
         for file in [allocator, *(source / name for name in SOURCES)]:
             obj = stage / (file.stem + ".o")

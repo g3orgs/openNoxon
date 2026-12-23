@@ -35,6 +35,11 @@ void __aeabi_memcpy4(void *destination, const void *source, size_t count)
     memcpy(destination, source, count);
 }
 
+void __aeabi_memcpy8(void *destination, const void *source, size_t count)
+{
+    memcpy(destination, source, count);
+}
+
 void __aeabi_memclr(void *destination, size_t count)
 {
     memset(destination, 0, count);

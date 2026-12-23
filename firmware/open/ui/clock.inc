@@ -4,6 +4,13 @@ const struct nx_clock_config *nx_clock_config(void) { return &radio.clock; }
 const char *nx_clock_time(void) { return radio.hhmm; }
 int nx_clock_synced(void) { return radio.clock.ntp && radio.clock_valid; }
 
+int nx_clock_utc(uint32_t *unix_time)
+{
+    if (!unix_time || !nx_clock_synced()) return 0;
+    *unix_time = radio.clock_seconds;
+    return 1;
+}
+
 static int clock_config_valid(const struct nx_clock_config *cfg)
 {
     return (unsigned)cfg->ntp <= 1 && (unsigned)cfg->dst <= 1 &&

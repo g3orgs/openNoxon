@@ -1,4 +1,4 @@
-"""Small deterministic HTTP peer for parser/transport integration tests."""
+"""Deterministic HTTP response fixtures for HTTP and HTTPS station URLs."""
 from ctypes import (
     CDLL, POINTER, Structure, byref, c_char, c_char_p, c_int, c_size_t, c_uint,
     c_ubyte, c_uint32,
@@ -38,7 +38,7 @@ class Streams:
             return b"HTTP/1.1 503 Service Unavailable\r\n\r\n"
         if host == SUNSHINE_HOST:
             return (b"HTTP/1.0 302 Found\r\n"
-                    b"Location: http://audio.example.invalid/sunshine-live.mp3\r\n\r\n")
+                    b"Location: https://audio.example.invalid/sunshine-live.mp3\r\n\r\n")
         return b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n" + AUDIO_START
 
     def open(self, url, available):
@@ -46,7 +46,7 @@ class Streams:
         allowed = {"ice1.somafm.com", SUNSHINE_HOST, SIM_CONTENT_HOST}
         for _ in range(3):
             parsed = urlsplit(url)
-            if parsed.scheme != "http" or parsed.netloc not in allowed:
+            if parsed.scheme not in ("http", "https") or parsed.hostname not in allowed:
                 break
             response = Response()
             consumed = c_size_t()

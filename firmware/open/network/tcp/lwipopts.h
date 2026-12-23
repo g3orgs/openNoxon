@@ -43,6 +43,7 @@
 /* One four-segment window can have three full segments behind a gap.
  * Both limits are per connection. The eight-buffer pool stays fixed. */
 #define TCP_QUEUE_OOSEQ                1
+#define LWIP_TCP_SACK_OUT              1
 #define TCP_OOSEQ_MAX_BYTES            (3 * TCP_MSS)
 #define TCP_OOSEQ_MAX_PBUFS            3
 
