@@ -50,10 +50,10 @@ static int parse_header(const uint8_t *header, struct mp3_header *parsed)
     return 1;
 }
 
-static enum noxon_mp3_result skip(struct noxon_mp3_frame *frame, size_t count)
+static enum noxon_decode_result skip(struct noxon_audio_frame *frame, size_t count)
 {
     frame->consumed = count;
-    return count ? NOXON_MP3_SKIP : NOXON_MP3_MORE;
+    return count ? NOXON_DECODE_SKIP : NOXON_DECODE_MORE;
 }
 
 #ifdef NOXON_MP3_LIBMAD
@@ -66,10 +66,10 @@ static int16_t signed_pcm(mad_fixed_t sample)
     return (int16_t)((sample + ROUND) >> SHIFT);
 }
 
-static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
+static enum noxon_decode_result decode_aligned(struct noxon_mp3 *mp3,
                                            const uint8_t *input, size_t length,
                                            int end_of_stream, struct mp3_header header,
-                                           int16_t *pcm, struct noxon_mp3_frame *frame)
+                                           int16_t *pcm, struct noxon_audio_frame *frame)
 {
     size_t size = header.bytes + MAD_BUFFER_GUARD;
     /* Libmad looks ahead into the next header and side information to
@@ -77,7 +77,7 @@ static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
     if (size <= length) {
         memcpy(mp3->input, input, size);
     } else {
-        if (!end_of_stream) return NOXON_MP3_MORE;
+        if (!end_of_stream) return NOXON_DECODE_MORE;
         memcpy(mp3->input, input, header.bytes);
         memset(mp3->input + header.bytes, 0, MAD_BUFFER_GUARD);
     }
@@ -85,18 +85,18 @@ static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
     mad_stream_buffer(&mp3->stream, mp3->input, size);
     frame->consumed = header.bytes;
     mp3->sample_rate = header.sample_rate;
-    if (mad_frame_decode(&mp3->frame, &mp3->stream)) return NOXON_MP3_SKIP;
+    if (mad_frame_decode(&mp3->frame, &mp3->stream)) return NOXON_DECODE_SKIP;
     if (mp3->stream.next_frame != mp3->input + header.bytes ||
         mp3->frame.header.layer != MAD_LAYER_III ||
         mp3->frame.header.samplerate != header.sample_rate) {
         noxon_mp3_init(mp3);
-        return NOXON_MP3_SKIP;
+        return NOXON_DECODE_SKIP;
     }
 
     mad_synth_frame(&mp3->synth, &mp3->frame);
     const struct mad_pcm *output = &mp3->synth.pcm;
     if (output->length != 1152 || (output->channels != 1 && output->channels != 2))
-        return NOXON_MP3_SKIP;
+        return NOXON_DECODE_SKIP;
     /* The last synthesis callback precedes all 1152 frames of PCM.
      * Keep feeding the short AV FIFO during conversion as well. */
     const unsigned channels = output->channels;
@@ -111,15 +111,15 @@ static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
     frame->channels = output->channels;
     frame->sample_rate = output->samplerate;
     frame->bitrate_kbps = mp3->frame.header.bitrate / 1000;
-    return NOXON_MP3_PCM;
+    return NOXON_DECODE_PCM;
 }
 
 #else
 
-static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
+static enum noxon_decode_result decode_aligned(struct noxon_mp3 *mp3,
                                            const uint8_t *input, size_t length,
                                            int end_of_stream, struct mp3_header header,
-                                           int16_t *pcm, struct noxon_mp3_frame *frame)
+                                           int16_t *pcm, struct noxon_audio_frame *frame)
 {
     (void)length;
     (void)end_of_stream;
@@ -130,41 +130,41 @@ static enum noxon_mp3_result decode_aligned(struct noxon_mp3 *mp3,
         info.layer != 3 || info.hz != (int)header.sample_rate ||
         (info.channels != 1 && info.channels != 2)) {
         noxon_mp3_init(mp3);
-        return NOXON_MP3_SKIP;
+        return NOXON_DECODE_SKIP;
     }
 
     mp3->sample_rate = header.sample_rate;
     if (samples != 1152)
-        return NOXON_MP3_SKIP;
+        return NOXON_DECODE_SKIP;
     frame->samples_per_channel = (unsigned)samples;
     frame->channels = (unsigned)info.channels;
     frame->sample_rate = (unsigned)info.hz;
     frame->bitrate_kbps = (unsigned)info.bitrate_kbps;
-    return NOXON_MP3_PCM;
+    return NOXON_DECODE_PCM;
 }
 
 #endif
 
-enum noxon_mp3_result noxon_mp3_decode(struct noxon_mp3 *mp3, const uint8_t *input,
+enum noxon_decode_result noxon_mp3_decode(struct noxon_mp3 *mp3, const uint8_t *input,
                                        size_t length, int end_of_stream, int16_t *pcm,
-                                       size_t pcm_capacity, struct noxon_mp3_frame *frame)
+                                       size_t pcm_capacity, struct noxon_audio_frame *frame)
 {
     if (!frame)
-        return NOXON_MP3_INVALID;
-    *frame = (struct noxon_mp3_frame){0};
+        return NOXON_DECODE_INVALID;
+    *frame = (struct noxon_audio_frame){0};
     if (!mp3 || (!input && length) || !pcm || pcm_capacity < NOXON_MP3_PCM_CAPACITY ||
         length > NOXON_MP3_INPUT_LIMIT)
-        return NOXON_MP3_INVALID;
+        return NOXON_DECODE_INVALID;
     if (!length && end_of_stream)
-        return NOXON_MP3_END;
+        return NOXON_DECODE_END;
     if (length < 4)
-        return end_of_stream ? skip(frame, length) : NOXON_MP3_MORE;
+        return end_of_stream ? skip(frame, length) : NOXON_DECODE_MORE;
 
     struct mp3_header first, next;
     if (mp3->sample_rate) {
         if (parse_header(input, &first) && first.sample_rate == mp3->sample_rate) {
             if (length < first.bytes)
-                return end_of_stream ? skip(frame, length) : NOXON_MP3_MORE;
+                return end_of_stream ? skip(frame, length) : NOXON_DECODE_MORE;
             return decode_aligned(mp3, input, length, end_of_stream, first, pcm, frame);
         }
         noxon_mp3_init(mp3);

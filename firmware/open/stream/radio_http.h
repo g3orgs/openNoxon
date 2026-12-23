@@ -51,6 +51,8 @@ struct radio_http {
 void radio_http_init(struct radio_http *response);
 /* Call after init for .m3u paths served with a generic content type. */
 void radio_http_expect_m3u(struct radio_http *response);
+/* True for an accepted AAC payload in a build with AAC support. */
+int radio_http_is_aac(const struct radio_http *response);
 
 /*
  * Parse the next input fragment. On AUDIO, PLAYLIST or REDIRECT, *used ends at the

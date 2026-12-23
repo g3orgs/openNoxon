@@ -48,6 +48,7 @@ BOARD_WLAN_CHANNEL ?= 0
 BOARD_WLAN_FW_DIR ?=
 BOARD_SDRAM_INIT ?= 1
 LIBMAD_DIR ?=
+FAAD_DIR ?=
 BEARSSL_DIR ?=
 HOST_BEARSSL_DIR ?=
 
@@ -166,6 +167,11 @@ ifneq ($(LIBMAD_DIR),)
 ARM_INCLUDE += -DNOXON_MP3_LIBMAD -I"$(LIBMAD_DIR)"
 LIBMAD := $(LIBMAD_DIR)/libmad.a
 endif
+ifneq ($(FAAD_DIR),)
+ARM_INCLUDE += -DNOXON_AAC -I"$(FAAD_DIR)"
+ARM_OBJS += $(BUILD)/codec/noxon_aac.o
+FAAD := $(FAAD_DIR)/libfaad.a
+endif
 
 .PHONY: all check package release test test-tls test-boot test-sdram test-lcd test-ethernet test-cache test-keys test-av test-reboot test-wlan-probe test-wlan-start test-wlan-passive test-wlan-station test-web test-mqtt FORCE
 all: check $(BUILD)/openNoxon.bin
@@ -173,6 +179,9 @@ all: check $(BUILD)/openNoxon.bin
 check:
 	@test -f "$(LWIP_SRC)/src/core/init.c" || { echo 'LWIP_SRC benötigt die Quellen aus network/tcp/fetch_lwip.py.'; exit 1; }
 	@test -f "$(ARM_LIBGCC)" || { echo 'ARM_LIBGCC benötigt libgcc.a für ARM926 Softfloat.'; exit 1; }
+ifneq ($(FAAD_DIR),)
+	@test -f "$(FAAD)" || { echo 'FAAD_DIR benötigt den ARM-Festkommabuild aus codec/build_faad.py.'; exit 1; }
+endif
 ifneq ($(filter release,$(MAKECMDGOALS)),)
 	@test -n "$(LIBMAD)" && test -f "$(LIBMAD)" || { echo 'LIBMAD_DIR benötigt den ARM-Festkommabuild aus codec/build_libmad.py.'; exit 1; }
 	@test -f "$(BCD_STOCK)" || { echo 'BCD_STOCK benötigt das TerraTec-Paket 6921 für den NOXON 90elf.'; exit 1; }
@@ -180,7 +189,7 @@ endif
 
 $(BUILD)/flags: FORCE
 	@mkdir -p "$(@D)"
-	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(BEARSSL) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
+	@printf '%s\n' '$(CLANG) $(ARM_FLAGS) $(ARM_INCLUDE) $(LLD) $(ARM_LIBGCC) $(LIBMAD) $(FAAD) $(BEARSSL) $(BOARD_WEB_VERSION) $(BCD_TIMESTAMP)' > "$@.tmp"
 	@if ! cmp -s "$@.tmp" "$@"; then mv "$@.tmp" "$@"; else rm "$@.tmp"; fi
 
 $(BUILD)/%.o: ../%.c $(BUILD)/flags Makefile
@@ -207,9 +216,9 @@ $(BUILD)/standalone/web_page.o: web_page.S ../web/ui/device.html $(BUILD)/flags 
 	@sed 's/{{LOCAL_TOKEN}}//' ../web/ui/device.html > "$(BUILD)/standalone/device.html"
 	$(CLANG) $(ARCH) -DNX_WEB_PAGE='"$(BUILD)/standalone/device.html"' -c "$<" -o "$@"
 
-$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(BEARSSL)
+$(BUILD)/openNoxon.elf: standalone.ld $(ARM_OBJS) $(LIBMAD) $(FAAD) $(BEARSSL)
 	$(LLD) --fatal-warnings --no-undefined --gc-sections --build-id=none -T "$<" \
-		$(ARM_OBJS) $(LIBMAD) $(BEARSSL) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
+		$(ARM_OBJS) $(LIBMAD) $(FAAD) $(BEARSSL) "$(ARM_LIBGCC)" -Map="$(BUILD)/openNoxon.map" -o "$@"
 
 $(BUILD)/openNoxon.bin: $(BUILD)/openNoxon.elf
 	$(OBJCOPY) -O binary "$<" "$@"

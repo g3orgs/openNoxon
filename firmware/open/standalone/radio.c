@@ -65,6 +65,9 @@ struct standalone_radio {
     uint32_t received, key_events;
     unsigned player_request;
     bool player_announced, net_ready, lan_selected, ui_pending;
+#ifdef NOXON_AAC
+    bool aac_force_core;
+#endif
 #ifdef NX_BOARD_AUDIO
     bool alarm_pcm_stalled;
     uint32_t alarm_pcm_stall_at;
@@ -470,7 +473,11 @@ static void configure(void *context, unsigned request)
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
 static void report_decode(const struct nx_audio *a)
 {
+#ifdef NOXON_AAC
+    nx_board_uint(a->using_aac ? "AAC perf frames=" : "MP3 perf frames=", a->decode_frames);
+#else
     nx_board_uint("MP3 perf frames=", a->decode_frames);
+#endif
     uint32_t average = a->decode_frames ? (uint32_t)(a->decode_ticks / a->decode_frames) : 0;
     nx_board_uint(" avg_ahb_ticks=", average);
     nx_board_uint(" peak_ahb_ticks=", a->decode_peak_ticks);
@@ -505,6 +512,9 @@ static void report_decode(const struct nx_audio *a)
 static bool prepare_playback(struct standalone_radio *r)
 {
 #ifdef NX_BOARD_AUDIO
+#ifdef NOXON_AAC
+    nx_board_audio_aac(false);
+#endif
     if (!r->cache_selected) {
         /* 11:46 passed sustained LAN playback with CPU SDRAM cached.
          * Configure it after the bootloader, Ethernet and GUI are ready. */
@@ -1006,6 +1016,16 @@ static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t 
 {
     struct standalone_radio *r = context;
     if (request != r->player_request || r->audio.tone_active) return size;
+#ifdef NOXON_AAC
+    if (!r->stream_bytes && nx_net_stream_is_aac(request)) {
+        nx_audio_select_aac(&r->audio.pipeline, r->audio_token);
+        if (r->aac_force_core) noxon_aac_use_core(&r->audio.pipeline.aac);
+#ifdef NX_BOARD_AUDIO
+        nx_board_audio_buffered(true);
+        nx_board_audio_aac(true);
+#endif
+    }
+#endif
     size_t accepted;
 #ifdef NX_BOARD_WPA2
     if (r->buffer.target) {
@@ -1022,7 +1042,13 @@ static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t 
     } else
 #endif
         accepted = nx_standalone_audio_push(&r->audio, r->audio_token, bytes, size);
-    if (!r->stream_bytes && accepted) nx_board_log("MP3 HTTP data\r\n");
+    if (!r->stream_bytes && accepted) {
+#ifdef NOXON_AAC
+        nx_board_log(r->audio.pipeline.using_aac ? "AAC HTTP data\r\n" : "MP3 HTTP data\r\n");
+#else
+        nx_board_log("MP3 HTTP data\r\n");
+#endif
+    }
     r->stream_bytes += (uint32_t)accepted;
     return accepted;
 }
@@ -1197,6 +1223,15 @@ static void read_key(void)
     case 'o': code = NXK_POWER; break;
     case 'p': code = NX_PLAY; break;
     case 'x': code = NX_STOP; break;
+#ifdef NOXON_AAC
+    case 'u':
+        if (radio.player_request) nx_board_log("AAC policy requires stopped playback\r\n");
+        else {
+            radio.aac_force_core = !radio.aac_force_core;
+            nx_board_log(radio.aac_force_core ? "AAC policy: core\r\n" : "AAC policy: automatic\r\n");
+        }
+        return;
+#endif
     case '+': code = NX_VOL_UP; break;
     case '-': code = NX_VOL_DOWN; break;
     case 'm': code = NX_MUTE; break;
@@ -1465,7 +1500,11 @@ static void service_audio(struct standalone_radio *r)
         r->player_announced = true;
         r->ui_pending = true;
         nx_device_player(r->player_request, NX_PLAYING);
-        nx_board_log(tone ? "Alarm tone PCM output\r\n" : "MP3 PCM output\r\n");
+        if (tone) nx_board_log("Alarm tone PCM output\r\n");
+#ifdef NOXON_AAC
+        else if (r->audio.pipeline.using_aac) nx_board_log("AAC PCM output\r\n");
+#endif
+        else nx_board_log("MP3 PCM output\r\n");
     } else if (status == NX_AUDIO_ENDED || status == NX_AUDIO_ERROR) {
         if (status == NX_AUDIO_ERROR)
             nx_board_log(tone ? "Alarm tone output error\r\n" : "MP3 output error\r\n");

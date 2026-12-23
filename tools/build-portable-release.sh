@@ -29,6 +29,12 @@ python3 "$project_dir/firmware/open/network/tcp/fetch_lwip.py" \
     --archive "$archives/lwip.tar.gz" --destination "$work/lwip"
 python3 "$project_dir/firmware/open/codec/build_libmad.py" --board-service \
     --archive "$archives/libmad_0.16.4.orig.tar.xz" --output "$work/libmad"
+faad_dir=""
+if [ -f "$archives/faad2-2.11.4.tar.gz" ]; then
+    faad_dir="$work/faad"
+    python3 "$project_dir/firmware/open/codec/build_faad.py" --board-service \
+        --archive "$archives/faad2-2.11.4.tar.gz" --output "$faad_dir"
+fi
 python3 "$project_dir/firmware/open/network/build_bearssl.py" --arm \
     --headers "$ARM_C_HEADERS" --archive "$archives/bearssl-0.6.tar.gz" \
     --destination "$work/bearssl"
@@ -41,6 +47,7 @@ PATH="$assembler:$PATH" make -C "$work/openfwwf-5.2"
 
 make -C "$project_dir/firmware/open/standalone" release \
     "BUILD=$work/build" "LWIP_SRC=$work/lwip" "LIBMAD_DIR=$work/libmad" \
+    "FAAD_DIR=$faad_dir" \
     "BEARSSL_DIR=$work/bearssl" "BOARD_WLAN_FW_DIR=$work/openfwwf-5.2" \
     "ARM_C_HEADERS=$ARM_C_HEADERS" "RELEASE_VERSION=$RELEASE_VERSION" \
     "BOARD_WEB_VERSION=$BOARD_WEB_VERSION" "BCD_TIMESTAMP=$BCD_TIMESTAMP" \

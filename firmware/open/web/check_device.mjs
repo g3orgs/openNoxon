@@ -351,6 +351,14 @@ try {
   assert.equal((await state()).presets[0],-1);
   assert.equal((await state()).presets[8],-1);
   await page.click("#newStation");
+  const sunshine = "https://stream.sunshine-live.de/live/aac-64/&utm_source=radio.menu/play.m3u";
+  await page.fill("#stationName","Sunshine Live AAC");
+  await page.fill("#stationUrl",sunshine);
+  await page.click("#stationSave");
+  await page.waitForSelector("#stationEditor",{state:"hidden"});
+  await ready();
+  assert.equal((await state()).station_urls.at(-1),sunshine);
+  await page.click("#newStation");
   const playlist = "https://absolutradio.de/api/m3u/relax.m3u";
   await page.fill("#stationName","Absolut Relax");
   await page.fill("#stationUrl",playlist);
@@ -367,6 +375,7 @@ try {
   await page.click("#csvConfirm");
   await page.waitForSelector("#csvPreview",{state:"hidden"});
   assert.equal((await state()).station_urls.at(-1),playlist);
+  assert.equal((await state()).station_urls.at(-2),sunshine);
   await upload("name,url\nExample,http://example.test\nBroken,file://bad");
   await page.waitForSelector("#stationMessage[data-error=true]");
   assert.deepEqual((await state()).stations,before);

@@ -12,7 +12,7 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 
 ## Funktionen
 
-- 📻 **Internetradio** · MP3-Streams direkt oder aus M3U-Listen über HTTP und HTTPS, eigene Senderlisten, Favoriten und neun Senderspeicher.
+- 📻 **Internetradio** · MP3-Streams direkt oder aus M3U-Listen über HTTP und HTTPS, eigene Senderlisten, Favoriten und neun Senderspeicher. Builds mit AAC-Unterstützung spielen auch AAC-LC und HE-AAC v1 im ADTS-Format mit einer Ausgaberate von 44,1 kHz ab. [Sender hinzufügen](docs/bedienung.md#sunshine-live-mit-aac-hinzufügen)
 - 📡 **Netzwerk** · LAN und 2,4-GHz-WiFi mit WPA2-Personal. IPv4-Konfiguration per DHCP oder manuell.
 - 📱 **Weboberfläche** · Steuerung und Einstellungen im Browser mit mobiler Ansicht. Sender lassen sich bearbeiten, sortieren und per CSV importieren oder exportieren.
 - 🕒 **Uhrenradio** · Große Uhr mit aktiven Alarmen und Wiedergabestatus, NTP und einstellbarer Bildschirmschoner. Fünf tägliche Alarme mit eigener Lautstärke, Alarmhelligkeit und Weckdauer. Jeder Alarm kann mit einem Sender oder dem lokalen Weckton starten. Bei einem Streamausfall übernimmt der Weckton automatisch. [Alarme einrichten](docs/bedienung.md#alarme)

@@ -784,6 +784,12 @@ void nx_net_stop(unsigned request)
     close_transport(0);
 }
 
+int nx_net_stream_is_aac(unsigned request)
+{
+    const struct fetch *stream = &net.stream;
+    return stream->active && stream->request == request && radio_http_is_aac(&stream->http);
+}
+
 struct nx_net_stream_stats nx_net_stream_stats(void)
 {
     return net.stream.stats;
@@ -916,15 +922,21 @@ static void finish_playlist(struct fetch *stream)
     enum radio_m3u_result result = radio_m3u_parse(stream->playlist, stream->playlist_size,
                                                    stream->http.location,
                                                    sizeof stream->http.location);
-    if (result == RADIO_M3U_URL) {
-        trace_stream("LAN M3U stream selected\r\n");
-        follow(stream, stream->http.location);
-    } else if (result == RADIO_M3U_AAC_ONLY && stream->relax_playlist) {
+    if (result == RADIO_M3U_AAC_ONLY && stream->relax_playlist) {
         stream->relax_playlist = 0;
         trace_stream("LAN M3U: Absolut Relax MP3 entry\r\n");
         follow(stream, "https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/mp3");
+        return;
+    }
+    int supported = result == RADIO_M3U_URL;
+#ifdef NOXON_AAC
+    supported = supported || result == RADIO_M3U_AAC_ONLY;
+#endif
+    if (supported) {
+        trace_stream("LAN M3U stream selected\r\n");
+        follow(stream, stream->http.location);
     } else {
-        trace_stream("LAN M3U has no MP3 stream\r\n");
+        trace_stream("LAN M3U has no supported stream\r\n");
         end_fetch(1);
     }
 }

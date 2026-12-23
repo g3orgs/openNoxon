@@ -62,7 +62,7 @@ Oben im Hauptmenü steht der aktive Netzwerkmodus **LAN** oder **WiFi**. Das kle
 
 ## Sender, Favoriten und Kurzwahl
 
-Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender einen MP3-Stream oder eine M3U-Playlist mit MP3-Stream. Beide Adressen können mit `http://` oder `https://` beginnen. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
+Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender einen direkten MP3-Stream oder eine M3U-Playlist mit MP3-Stream. Builds mit AAC-Unterstützung spielen auf beiden Wegen auch AAC-LC und HE-AAC v1 im ADTS-Format mit einer Ausgaberate von 44,1 kHz ab. Die Adressen können mit `http://` oder `https://` beginnen. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
 
 Die vier Segmente rechts neben dem Wiedergabestatus zeigen, wie voll der Empfangspuffer ist. Beim Start und nach einem Senderwechsel füllt sich die Anzeige neu.
 
@@ -117,9 +117,17 @@ Bleibe für die Einrichtung über LAN verbunden. Öffne **Netzwerk** und wähle 
 - **Sender hinzufügen** öffnet das Formular für Name und Stream-Adresse. Über das Stiftsymbol bearbeitest oder löschst du einen Eintrag. Mit ↑ und ↓ änderst du die Reihenfolge. Speicherplätze, Favoriten und Alarmzuordnungen folgen einem verschobenen Sender.
 - Bei jedem Wiedergabestart lädt das Radio die gespeicherte M3U-Playlist erneut. So übernimmt es aktualisierte Stream-Adressen des Senders. Für HTTPS braucht das Radio eine per NTP synchronisierte Uhr und ein gültiges Zertifikat einer der mitgelieferten öffentlichen Zertifizierungsstellen. Die automatische Uhr findest du unter **Einstellungen → Uhrzeit**.
 - Für **ENERGY Sachsen** trägst du als Stream-Adresse `https://streams-sachsen.energy.de/nrj-sachsen-live/mp3-192/homepage/` ein. Nach dem Speichern findest du den Sender auch am Radio unter **Internetradio** oder über **Stations** auf der Fernbedienung. [ENERGY Sachsen](https://www.energy.de/streams/sachsen)
-- Für **Absolut Relax** kannst du `https://absolutradio.de/api/m3u/relax.m3u` speichern. Bietet diese Playlist nur AAC an, verwendet das Radio für diesen Sender die offizielle MP3-Adresse. Du kannst `https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/mp3` auch direkt eintragen. [Streamadressen von Absolut Radio](https://prod.absolutradio.de/empfang)
+- Für **Absolut Relax** kannst du `https://absolutradio.de/api/m3u/relax.m3u` speichern. Bietet diese Playlist nur AAC an, verwendet das Radio auch in Builds mit AAC-Unterstützung die offizielle MP3-Adresse für diesen Sender. Du kannst `https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/mp3` auch direkt eintragen. [Streamadressen von Absolut Radio](https://prod.absolutradio.de/empfang)
 - Unter **Speicherplätze** wählst du einen Sender und speicherst ihn auf einem der neun Plätze. **Abrufen** startet den dort hinterlegten Stream. Mit **×** leerst du die Belegung.
 - Wenn du die URL eines laufenden Senders änderst oder den Eintrag löschst, endet die Wiedergabe. Löschen gibt seine Speicherplätze frei, entfernt die Favoritenmarkierung und deaktiviert die zugehörigen Alarme.
+
+#### Sunshine Live mit AAC hinzufügen
+
+Der 64-kbit/s-Stream verwendet HE-AAC v1, also AAC-LC mit SBR-Erweiterung. Die Ausgaberate beträgt 44,1 kHz. Wenn die SBR-Berechnung auf dem NOXON zu lange dauert, spielt die Firmware den AAC-Kern desselben Streams mit geringerer Höhenbandbreite weiter.
+
+1. Öffne die IP-Adresse des Radios im Browser und wähle **Sender → Sender hinzufügen**.
+2. Gib als **Anzeigename** `Sunshine Live AAC` ein. Füge bei **Adresse des Streams oder der M3U-Playlist** die vollständige Adresse `https://stream.sunshine-live.de/live/aac-64/&utm_source=radio.menu/play.m3u` ein und klicke **Speichern**.
+3. Klicke in der Senderliste auf **Sunshine Live AAC**. Am Radio findest du ihn unter **Internetradio** und kannst ihn mit **Play** starten.
 
 ### CSV und JSON sichern
 

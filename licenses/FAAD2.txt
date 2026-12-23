@@ -1,0 +1,15 @@
+FAAD2 2.11.4
+Copyright (C) 2003-2005 M. Bakker, Nero AG
+
+Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+
+FAAD2 is licensed under the GNU General Public License, version 2 or
+(at your option) any later version. See ../LICENSE for version 2 and
+the notices in the upstream archive for individual source files.
+
+Source: https://codeload.github.com/knik0/faad2/tar.gz/refs/tags/2.11.4
+SHA-256: ee479ccbae4a8387ab696e6f21a481bd83fe3881471cafa81b4ae59d7d3aed43
+
+openNoxon builds AAC-LC and SBR with fixed-point arithmetic and adds bounded
+memory allocation and audio service callbacks via
+firmware/open/codec/build_faad.py.

@@ -10,7 +10,7 @@ enum {
     APP_LIMIT = FLASH_BASE + NX_STORE_NOR_BANK0,
 };
 
-extern const uint8_t __runtime_load[], __runtime_start[], __runtime_end[];
+extern const uint8_t __runtime_load[], __runtime_start[], __runtime_end[], __stack_bottom[];
 
 static struct nx_store_nor nor;
 static struct nx_store_io io;
@@ -71,7 +71,7 @@ static bool application_owns_banks(void)
     if (header(0x10) != 36 || header(0x18) != 2 || header(0x20) != APP_START ||
         !size || size > APP_LIMIT - APP_START || (size & 3u) ||
         load < APP_START || load > APP_START + size ||
-        run < UINT32_C(0x60008000) || end > UINT32_C(0x601f0000) || run >= end ||
+        run < UINT32_C(0x60008000) || end > (uintptr_t)__stack_bottom || run >= end ||
         end - run > APP_START + size - load) return false;
     return true;
 }

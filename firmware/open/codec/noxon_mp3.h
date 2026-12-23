@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "decode.h"
+
 #ifdef NOXON_MP3_LIBMAD
 #include "mad.h"
 #else
@@ -16,14 +18,6 @@
 /* Largest supported MPEG-1 Layer III frame at 320 kbit/s / 32 kHz,
  * including the optional padding byte. */
 #define NOXON_MP3_FRAME_LIMIT 1441u
-
-enum noxon_mp3_result {
-    NOXON_MP3_MORE,
-    NOXON_MP3_PCM,
-    NOXON_MP3_SKIP,
-    NOXON_MP3_END,
-    NOXON_MP3_INVALID
-};
 
 struct noxon_mp3 {
 #ifdef NOXON_MP3_LIBMAD
@@ -39,14 +33,6 @@ struct noxon_mp3 {
     unsigned sample_rate;
 };
 
-struct noxon_mp3_frame {
-    size_t consumed;
-    unsigned samples_per_channel;
-    unsigned channels;
-    unsigned sample_rate;
-    unsigned bitrate_kbps;
-};
-
 void noxon_mp3_init(struct noxon_mp3 *mp3);
 
 /*
@@ -57,8 +43,8 @@ void noxon_mp3_init(struct noxon_mp3 *mp3);
  * caller can decode a final complete frame and drain trailing bytes.
  * At least NOXON_MP3_PCM_CAPACITY entries are required in pcm.
  */
-enum noxon_mp3_result noxon_mp3_decode(struct noxon_mp3 *mp3, const uint8_t *input,
-                                       size_t length, int end_of_stream, int16_t *pcm,
-                                       size_t pcm_capacity, struct noxon_mp3_frame *frame);
+enum noxon_decode_result noxon_mp3_decode(struct noxon_mp3 *mp3, const uint8_t *input,
+                                          size_t length, int end_of_stream, int16_t *pcm,
+                                          size_t pcm_capacity, struct noxon_audio_frame *frame);
 
 #endif

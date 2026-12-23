@@ -4,12 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
-static void check_audio(const unsigned char *message, size_t length, size_t header_size)
+static void check_audio(const unsigned char *message, size_t length, size_t header_size, int aac)
 {
     for (size_t split = 0; split <= length; ++split) {
         struct radio_http response;
         size_t used;
         radio_http_init(&response);
+        assert(!radio_http_is_aac(&response));
         enum radio_http_result result = radio_http_feed(&response, message, split, &used);
         if (split < header_size) {
             assert(result == RADIO_HTTP_MORE && used == split);
@@ -19,6 +20,7 @@ static void check_audio(const unsigned char *message, size_t length, size_t head
             assert(used == header_size);
         }
         assert(result == RADIO_HTTP_AUDIO);
+        assert(radio_http_is_aac(&response) == aac);
         assert(response.status == 200 && response.location[0] == '\0');
         assert(message[header_size] == 0xff && length - header_size >= 2);
         assert(radio_http_feed(&response, message, length, &used) == RADIO_HTTP_AUDIO);
@@ -45,7 +47,7 @@ static void mp3_and_icy(void)
         "Content-Length: 6\r\n"
         "\r\n"
         "\xff\xfb\x00\x90\x12\x7f";
-    check_audio(message, sizeof(message) - 1, sizeof(message) - 7);
+    check_audio(message, sizeof(message) - 1, sizeof(message) - 7, 0);
     struct radio_http response;
     size_t used;
     radio_http_init(&response);
@@ -56,12 +58,26 @@ static void mp3_and_icy(void)
 
     static const unsigned char icy[] =
         "ICY 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n\xff\xfb";
-    check_audio(icy, sizeof(icy) - 1, sizeof(icy) - 3);
+    check_audio(icy, sizeof(icy) - 1, sizeof(icy) - 3, 0);
 
     static const unsigned char legacy[] =
         "HTTP/1.0 200\nContent-Type: audio/mpeg\nTransfer-Encoding: Identity\n\n\xff\xfb";
-    check_audio(legacy, sizeof(legacy) - 1, sizeof(legacy) - 3);
+    check_audio(legacy, sizeof(legacy) - 1, sizeof(legacy) - 3, 0);
 }
+
+#ifdef NOXON_AAC
+static void aac_audio(void)
+{
+    static const unsigned char aac[] =
+        "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\n\r\n\xff\xf1";
+    check_audio(aac, sizeof aac - 1, sizeof aac - 3, 1);
+
+    static const unsigned char aacp[] =
+        "ICY 200 OK\r\nContent-Type: Audio/AACP; codec=adts\r\n"
+        "Icy-MetaInt: 0\r\n\r\n\xff\xf1";
+    check_audio(aacp, sizeof aacp - 1, sizeof aacp - 3, 1);
+}
+#endif
 
 static void redirects(void)
 {
@@ -107,6 +123,11 @@ static void invalid_responses(void)
         {RADIO_HTTP_UNSUPPORTED_ENCODING, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"},
         {RADIO_HTTP_UNSUPPORTED_ENCODING, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n"},
         {RADIO_HTTP_ICY_METADATA, "ICY 200 OK\r\nContent-Type: audio/mpeg\r\nIcy-MetaInt: 8192\r\n\r\n"},
+#ifdef NOXON_AAC
+        {RADIO_HTTP_ICY_METADATA, "ICY 200 OK\r\nContent-Type: audio/aacp\r\nIcy-MetaInt: 8192\r\n\r\n"},
+#else
+        {RADIO_HTTP_NOT_MP3, "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\n\r\n"},
+#endif
         {RADIO_HTTP_BAD_LOCATION, "HTTP/1.0 302 Found\r\n\r\n"},
         {RADIO_HTTP_BAD_LOCATION, "HTTP/1.0 302 Found\r\nLocation: /two words\r\n\r\n"},
         {RADIO_HTTP_DUPLICATE_HEADER, "HTTP/1.0 302 Found\r\nLocation: /a\r\nLocation: /b\r\n\r\n"},
@@ -120,6 +141,7 @@ static void invalid_responses(void)
         assert(radio_http_feed(&response, cases[i].message, strlen(cases[i].message), &used)
                == RADIO_HTTP_ERROR);
         assert(response.error == cases[i].expected);
+        assert(!radio_http_is_aac(&response));
     }
     size_t used;
     static const char incomplete[] = "HTTP/1.1 200 OK\r\nContent-Type:";
@@ -203,6 +225,9 @@ static void playlists(void)
 int main(void)
 {
     mp3_and_icy();
+#ifdef NOXON_AAC
+    aac_audio();
+#endif
     redirects();
     playlists();
     invalid_responses();

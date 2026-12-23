@@ -3,8 +3,9 @@ ENTRY(_start)
 MEMORY {
     /* S71 and S72 are reserved for the standalone settings journal. */
     NOR   (rx)  : ORIGIN = 0x40140080, LENGTH = 0x32ff80
-    RAM   (rwx) : ORIGIN = 0x60008000, LENGTH = 0x1e8000
-    STACK (rw)  : ORIGIN = 0x601f0000, LENGTH = 64K
+    RAM   (rwx) : ORIGIN = 0x60008000, LENGTH = 0x1d8000
+    /* Leave room for the AAC/SBR work arrays and the audio service calls. */
+    STACK (rw)  : ORIGIN = 0x601e0000, LENGTH = 128K
     AUDIO (rw)  : ORIGIN = 0x60200000, LENGTH = 1M
 }
 
@@ -37,7 +38,8 @@ SECTIONS {
         __bss_end = .;
     } > RAM :runtime
 
-    __stack_top = ORIGIN(STACK) + LENGTH(STACK);
+    __stack_bottom = ORIGIN(STACK);
+    __stack_top = __stack_bottom + LENGTH(STACK);
     /* Packet storage is separate from the CPU stack and the decoder. */
     .av_buffers (NOLOAD) : ALIGN(32) {
         __av_start = .;
@@ -48,5 +50,5 @@ SECTIONS {
 }
 
 ASSERT(_start == ORIGIN(NOR), "Unexpected NOXON loader entry")
-ASSERT(__bss_end <= ORIGIN(STACK), "Runtime memory overlaps the stack")
+ASSERT(__bss_end <= __stack_bottom, "Runtime memory overlaps the stack")
 ASSERT(__runtime_load + SIZEOF(.runtime) <= ORIGIN(NOR) + LENGTH(NOR), "Application exceeds NOR partition")

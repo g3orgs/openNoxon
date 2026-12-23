@@ -1,4 +1,28 @@
-# MP3-Dekoder
+# Audiodekoder
+
+## AAC-LC und HE-AAC v1
+
+Der optionale AAC-Build dekodiert ADTS-Streams aus `audio/aac`- und
+`audio/aacp`-Antworten, auch nach Auflösen einer M3U-Liste. Für die Ausgabe
+am NOXON verwendet die Audiokette 44,1 kHz. Überschreitet die SBR-Decodierung
+das Zeitbudget, gibt der Decoder den AAC-Kern mit 22,05 kHz aus und die
+Audiokette interpoliert ihn auf 44,1 kHz. Per UART schaltet `u` bei
+gestoppter Wiedergabe zwischen automatischer Auswahl und AAC-Kern um.
+
+Verwende das [FAAD2-Quellarchiv 2.11.4](https://codeload.github.com/knik0/faad2/tar.gz/refs/tags/2.11.4).
+Das Buildskript prüft dessen SHA-256 und erzeugt die Festkommabibliothek.
+
+```sh
+python3 firmware/open/codec/build_faad.py --board-service \
+  --archive "${FAAD_ARCHIVE:?}" --output "${FAAD_DIR:?}"
+```
+
+Gib `FAAD_DIR` beim Standalone-Build an. Für den nativen Pipeline-Test
+erstelle mit `--host` anstelle von `--board-service` eine Bibliothek im
+eigenen Verzeichnis und übergib es als `FAAD_HOST_DIR` an
+`make -C firmware/open test-codec`. [Lizenzhinweis](../../../licenses/FAAD2.txt)
+
+## MP3
 
 Der eigene Rahmen um minimp3 liest MPEG-1 Layer III mit den Abtastraten
 32, 44,1 und 48 kHz. Die geprüfte Konfiguration für SomaFM und Sunshine
@@ -48,7 +72,7 @@ Funktionsaufrufen. Das Modell reserviert 32 KiB Stack. Bei zwölf
 simulierten ARM926-Rahmen entsprach PCM bytegenau dem nativen Decoder.
 Der Median lag bei 5.397.887 Befehlen pro Rahmen.
 Das sind hochgerechnet rund 207 Millionen Befehle pro Sekunde für
-diese Datei. Die Taktdiagnose
+diese Datei. Die [Taktdiagnose](../../../docs/konsole-und-bcd.md#laufende-firmware)
 des Radios zeigt rund 150 MHz. Der Vergleich motiviert einen getrennten
 Test des Audio-DSP oder eines Festkommadekoders. Ein Echtzeitnachweis
 erfordert die PCM-Ausgabe, Puffer und Wiedergabe echter Streams am Gerät.

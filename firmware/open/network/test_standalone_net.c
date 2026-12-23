@@ -40,6 +40,16 @@ static const uint8_t playlist_mp3[2][8] = {
     {0xff, 0xfb, 0x90, 0x64, 0x11, 0x22, 0x33, 0x44},
     {0xff, 0xfb, 0x90, 0x64, 0x55, 0x66, 0x77, 0x88}
 };
+static unsigned aac_stream_gets;
+static int expected_aac;
+#define AAC_INPUT_PATH "/live/aac-64/&utm_source=radio.menu/play.m3u"
+#define PLAYLIST_HOST "http://example.test:8082"
+static const char aac_url[] = PLAYLIST_HOST "/cdn/live.aac?token="
+    "b79c72cd5b7448daa46bb2b287065e52bab216d7f47d491abb44c3c28bc7c30a"
+    "81f887508a2a4c939b59b27485b2aacbd7102afed572441aaf5bea6a1a81883d"
+    "16271265a64842ddb75eea3d8d73790ca6eef258ecf042898facb66eb5fb1234"
+    "&codec=AAC&source=synthetic%2Fplaylist&bitrate=64";
+static const uint8_t playlist_aac[] = {0xff, 0xf1, 0x50, 0x80, 0x01, 0x1f, 0xfc, 0x42};
 #ifdef NX_BOARD_TLS
 static unsigned seed_requests;
 static int seed_result;
@@ -99,6 +109,8 @@ static size_t mp3_bytes(void *unused, unsigned request, const uint8_t *data, siz
 {
     (void)unused;
     assert(request == player_request);
+    assert(nx_net_stream_is_aac(request) == expected_aac);
+    assert(!nx_net_stream_is_aac(request + 1));
     if (!sink_started) {
         resume_at = clock_ms + 120;
         sink_started = 1;
@@ -586,7 +598,7 @@ static err_t serve_playlist(void *unused, struct tcp_pcb *tcp, struct pbuf *p, e
     assert(state == ERR_OK);
     if (!p) return close_fixture_connection(tcp);
 
-    char request[128] = {0};
+    char request[512] = {0};
     assert(p->tot_len < sizeof request);
     assert(pbuf_copy_partial(p, request, p->tot_len, 0) == p->tot_len);
     tcp_recved(tcp, p->tot_len);
@@ -614,6 +626,16 @@ static err_t serve_playlist(void *unused, struct tcp_pcb *tcp, struct pbuf *p, e
         type = "audio/x-mpegurl";
         body = loop;
         body_size = sizeof loop - 1;
+    } else if (!strcmp(path, AAC_INPUT_PATH)) {
+        /* A plain M3U with one long URL and no final newline. */
+        type = "text/plain";
+        body = aac_url;
+        body_size = sizeof aac_url - 1;
+    } else if (!strcmp(path, aac_url + sizeof PLAYLIST_HOST - 1)) {
+        ++aac_stream_gets;
+        type = "audio/aac";
+        body = playlist_aac;
+        body_size = sizeof playlist_aac;
     } else {
         unsigned index = strcmp(path, "/audio/one.mp3") != 0;
         assert(!index || !strcmp(path, "/station/second.mp3?keep=yes"));
@@ -670,8 +692,27 @@ static void test_playlists(void)
     while (ended == previous && clock_ms < deadline) tick();
     assert(ended == previous + 1 && error && bytes_received == body_before);
     assert(playlist_loops > 1 && playlist_loops < 10);
+
+    bytes_received = 0;
+    sink_started = 0;
+#ifdef NOXON_AAC
+    expected_aac = 1;
+#endif
+    previous = ended;
+    deadline = clock_ms + 1000;
+    nx_net_play(++player_request, PLAYLIST_HOST AAC_INPUT_PATH);
+    while (ended == previous && clock_ms < deadline) tick();
+    assert(ended == previous + 1 && !nx_net_stream_is_aac(player_request));
+#ifdef NOXON_AAC
+    assert(aac_stream_gets == 1 && !error && bytes_received == sizeof playlist_aac);
+    assert(!memcmp(received, playlist_aac, bytes_received));
+#else
+    assert(!aac_stream_gets && error && !bytes_received);
+#endif
+    expected_aac = 0;
+
     assert(tcp_close(listener) == ERR_OK);
-    puts("M3U: relative MP3, finite and close-delimited bodies, per-Play refresh, bounded loop OK");
+    puts("M3U: relative MP3, optional AAC, finite and close-delimited bodies, refresh and bounded loop OK");
 }
 
 int main(void)

@@ -56,6 +56,9 @@ bool nx_av_dma_profile(unsigned id);
  * clears the override, stop/init by itself retains it. */
 bool nx_av_dma_timing(unsigned first_ticks, unsigned next_ticks);
 bool nx_av_dma_init(unsigned rate);
+/* In a paced profile, increase the steady lead for this run only. The first
+ * packet keeps the profile's timing. Use 0 for the profile defaults. */
+bool nx_av_dma_init_with_lead(unsigned rate, unsigned min_lead_ticks);
 bool nx_av_dma_poll(void);
 int nx_av_dma_writable(void);
 /* Accept a multiple of eight frames up to the last advertised capacity.

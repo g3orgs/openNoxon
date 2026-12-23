@@ -45,7 +45,7 @@ struct nx_net_ops {
 
 /* A single LAN service shares the app's event loop. Calls and callbacks must
  * not reenter it. Transmit copies each frame before returning success. Short
- * MP3 acceptance defers TCP window credit until the decoder can read more. */
+ * audio acceptance defers TCP window credit until the decoder can read more. */
 int nx_net_init(const struct nx_net_ops *ops, const uint8_t mac[6]);
 /* Change the active layer-two identity only while the link is down. */
 int nx_net_use_mac(const uint8_t mac[6]);
@@ -69,6 +69,8 @@ int nx_net_ntp_take(uint32_t *unix_seconds);
 void nx_net_play(unsigned request, const char *url);
 /* Cancel any active fetch. The caller owns the player Stop notification. */
 void nx_net_stop(unsigned request);
+/* Query the accepted MIME type of an active request, including in its audio callback. */
+int nx_net_stream_is_aac(unsigned request);
 /* Averages can be computed across two snapshots from one play request.
  * Counters span redirects and survive Stop, including the final occupancy.
  * A new play request clears them. */

@@ -35,6 +35,7 @@ enum {
     RATE = 44100,
     TICKS = 24576000,
     CYCLE = TICKS / 8000,
+    MAX_PACED_LEAD = 32 * CYCLE,
     INTERVAL = TICKS * PACKET_FRAMES,
     POLL_LIMIT = 4096,
 };
@@ -52,7 +53,7 @@ _Static_assert(AHB1_SOURCE + PACKET_BYTES <= AHB1 + FIFO_START &&
 static struct nx_av_dma_stats stats;
 static bool active, failed, scheduled;
 static unsigned profile;
-static uint32_t first_override, next_override, paced_lead, offered_lead;
+static uint32_t first_override, next_override, paced_first, paced_lead, offered_lead;
 static unsigned offered;
 static uint32_t next_timestamp, remainder;
 static uint32_t ahb_last, ahb_time, ahb_fraction;
@@ -84,7 +85,7 @@ bool nx_av_dma_timing(unsigned first_ticks, unsigned next_ticks)
      * descriptor still limits it to two complete packets in flight. */
     if (active || (profile < NX_AV_DMA_PACED_1MS && profile != NX_AV_DMA_OEM_FIFO) ||
         first_ticks < CYCLE ||
-        first_ticks > next_ticks || next_ticks > 32 * CYCLE)
+        first_ticks > next_ticks || next_ticks > MAX_PACED_LEAD)
         return false;
     first_override = first_ticks;
     next_override = next_ticks;
@@ -167,6 +168,11 @@ static unsigned packets_in_fifo(void)
 
 bool nx_av_dma_init(unsigned rate)
 {
+    return nx_av_dma_init_with_lead(rate, 0);
+}
+
+bool nx_av_dma_init_with_lead(unsigned rate, unsigned min_lead_ticks)
+{
     /* H03 0x601189bc starts eight 1394 cycles ahead. The other delays
      * probe the valid presentation window in whole 125 us cycles. */
     static const uint8_t cycles[NX_AV_DMA_PROFILE_COUNT] = {
@@ -174,11 +180,13 @@ bool nx_av_dma_init(unsigned rate)
         [NX_AV_DMA_PACED_2MS] = 16, [NX_AV_DMA_PACED_4MS] = 32,
         [NX_AV_DMA_PACED_250US] = 2, [NX_AV_DMA_PACED_125US] = 1,
     };
-    if (active || rate != RATE) return false;
+    if (active || rate != RATE || min_lead_ticks > MAX_PACED_LEAD) return false;
     stats = (struct nx_av_dma_stats){0};
     failed = scheduled = false;
     offered = 0;
     paced_lead = next_override ? next_override : cycles[profile] * CYCLE;
+    paced_first = first_override ? first_override : paced_lead;
+    if (paced_lead && paced_lead < min_lead_ticks) paced_lead = min_lead_ticks;
     if ((PTU(0x20) & 0x7fu) != CONTEXT || !choose_clock())
         return fault();
 
@@ -409,7 +417,7 @@ static bool send_packet(const int16_t *samples, unsigned gain, bool fine)
     if (restart) {
         /* H03 0x601189bc adds 24576 ticks to RTPTimeService's linear CTR. */
         uint32_t lead = profile == NX_AV_DMA_LEAD_2MS ? TICKS / 500 : TICKS / 1000;
-        if (paced_lead) lead = first_override ? first_override : paced_lead;
+        if (paced_lead) lead = paced_first;
         if (!first_override) now = timestamp();
         next_timestamp = wrap(now + lead);
         offered_lead = lead;

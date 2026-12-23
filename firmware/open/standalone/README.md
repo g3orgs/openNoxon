@@ -40,10 +40,10 @@ Modell-36-Header, die Werkseinstellungen und Ressourcen aus dem
 Originalarchiv. Der Anwendungsbereich enthält den neuen ARM-Build.
 Der Bootloader bleibt in seinen eigenen NOR-Sektoren. Die kurze Reset-
 Prozedur und der Original-Restore sind in der
-Wiederherstellung
+[Wiederherstellung](../../../docs/wiederherstellung.md#durchgängiger-restore-nach-kurzem-reset)
 beschrieben.
 
-Vorliegende Start- und Recovery-Messungen
+[Vorliegende Start- und Recovery-Messungen](../../../evidence/open-standalone/geraetetest.md)
 
 ### Release für ein NOXON 90elf V1.4 bauen
 
@@ -72,6 +72,10 @@ make -C firmware/open/standalone release \
   `LIBMAD_DIR` und `BEARSSL_DIR` sind die Zielpfade für die Bibliotheken.
   Ein lokales BearSSL-Archiv lässt sich mit `--archive` angeben. Für HTTPS
   muss ein älterer BearSSL-Build, der nur WPA2 enthält, neu gebaut werden.
+- Für AAC die [FAAD2-Festkommabibliothek](../codec/README.md#aac-lc-und-he-aac-v1)
+  erstellen und zusätzlich `FAAD_DIR=/pfad/zur/faad-bibliothek` übergeben.
+  `tools/build-portable-release.sh` baut sie, wenn `faad2-2.11.4.tar.gz`
+  in den Release-Abhängigkeiten liegt.
 - HTTPS-Streams verwenden BearSSL mit TLS 1.2, der per NTP synchronisierten
   Uhr und dem BCM4318-Zufallsregister. Die verwendeten CA-Zertifikate stehen
   in [stream_tls_roots.inc](../network/stream_tls_roots.inc). Aktualisiere die
@@ -97,7 +101,7 @@ Die erzeugte Datei liegt für dieses Beispiel unter
 ## Hardware im Laborbuild
 
 - Der NOR-Einstieg initialisiert den SDRAM-Controller und prüft 64
-  Einstellungen von tgSDDel.
+  Einstellungen von [tgSDDel](../../../docs/sdram-kaltstart.md).
   Vor dem Start der Anwendung vergleicht er jedes kopierte Wort.
   `test-sdram` prüft die Registerfolge und die Zeitlimits sowie die
   Kalibrierung bei vertauschten Halbwörtern, Fehlern bei schmalen
@@ -168,7 +172,7 @@ Die erzeugte Datei liegt für dieses Beispiel unter
   UART `~RESTART` startet die eigene Anwendung neu, sobald die
   Wiedergabe gestoppt und alle vorgesehenen Schreibvorgänge beendet sind.
 - `BOARD_LCD_FINE=1` prüft Timer 2 vor der Freigabe von elf Lichtstufen.
-  Der Gerätetest
+  Der [Gerätetest](../../../evidence/open-standalone/geraetetest.md#helligkeit-und-wiedergabe-1358)
   ergab Route 0 mit Sammel-ID 125 in Slot 7, Timer-ID 110 und 500 Hz PWM.
   UART `F` zeigt Lichtstufe, IRQ-Zähler, Taktabweichung in AHB-Takten
   und Fehlercode. `f` schaltet auf die festen Stufen um. Bei gestoppter

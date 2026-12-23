@@ -6,7 +6,7 @@
 #include <string.h>
 
 static struct nx_av_dma_stats stats;
-static unsigned time_ms, nonzero, silence, stops;
+static unsigned time_ms, nonzero, silence, stops, min_lead;
 static bool active, muted, sync_ready, dma_ready, blocked;
 static int16_t block[256 * 2];
 
@@ -35,9 +35,10 @@ void nx_av_stop(void)
     active = false;
     ++stops;
 }
-bool nx_av_dma_init(unsigned rate)
+bool nx_av_dma_init_with_lead(unsigned rate, unsigned min_lead_ticks)
 {
     assert(rate == 44100 && active && muted);
+    min_lead = min_lead_ticks;
     dma_ready = true;
     silence = nonzero = 0;
     return true;
@@ -84,7 +85,7 @@ int main(void)
     assert(sink->start(NULL, 44100));
     for (unsigned i = 0; i < 87; ++i) assert(sink->write(NULL, block, 256));
     pump(32);
-    assert(active && muted && !nonzero && nx_board_audio_state() == 0);
+    assert(active && muted && !nonzero && nx_board_audio_state() == 0 && min_lead == 0);
     sync_ready = true;
     pump(10);
     assert(muted && !nonzero);
@@ -120,12 +121,13 @@ int main(void)
     blocked = false;
     sync_ready = true;
     nx_board_audio_buffered(true);
+    nx_board_audio_aac(true);
     assert(sink->start(NULL, 44100));
     for (unsigned i = 0; i < 172; ++i) assert(sink->write(NULL, block, 256));
     assert(!active);
     assert(sink->write(NULL, block, 256));
     pump(50);
-    assert(active && !muted && nonzero);
+    assert(active && !muted && nonzero && min_lead == 98304);
     sink->stop(NULL);
     /* EOF of a short clip must bypass the larger threshold. */
     assert(sink->start(NULL, 44100));
@@ -135,9 +137,10 @@ int main(void)
     assert(sink->drained(NULL) && nonzero);
     sink->stop(NULL);
     nx_board_audio_buffered(false);
+    nx_board_audio_aac(false);
     assert(sink->start(NULL, 44100));
     for (unsigned i = 0; i < 87; ++i) assert(sink->write(NULL, block, 256));
-    assert(active);
+    assert(active && min_lead == 0);
     sink->stop(NULL);
     puts("PCM queue, silent pre-roll, sync, mute, rebuffer, drain and timeouts passed");
 }

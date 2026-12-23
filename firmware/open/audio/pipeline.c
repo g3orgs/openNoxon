@@ -4,6 +4,9 @@
 #endif
 
 static void discard(struct nx_audio *audio) {
+#ifdef NOXON_AAC
+    noxon_aac_close(&audio->aac);
+#endif
     audio->input_start = 0;
     audio->input_size = 0;
     audio->frame_start = 0;
@@ -26,6 +29,10 @@ static void reset_decode_metrics(struct nx_audio *audio)
 void nx_audio_init(struct nx_audio *audio) {
     audio->generation = 0;
     audio->token = 0;
+#ifdef NOXON_AAC
+    audio->aac = (struct noxon_aac){0};
+    audio->using_aac = 0;
+#endif
     nx_pcm_init(&audio->output);
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
     reset_decode_metrics(audio);
@@ -35,6 +42,10 @@ void nx_audio_init(struct nx_audio *audio) {
 
 uint32_t nx_audio_open(struct nx_audio *audio) {
     discard(audio);
+#ifdef NOXON_AAC
+    audio->using_aac = 0;
+    audio->aac_slow_frames = 0;
+#endif
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
     reset_decode_metrics(audio);
 #endif
@@ -55,6 +66,12 @@ static int current(const struct nx_audio *audio, uint32_t token) {
     return token && token == audio->token && audio->status != NX_AUDIO_ERROR &&
            audio->status != NX_AUDIO_ENDED;
 }
+
+#ifdef NOXON_AAC
+void nx_audio_select_aac(struct nx_audio *audio, uint32_t token) {
+    if (current(audio, token) && !audio->input_size && !audio->pcm_token) audio->using_aac = 1;
+}
+#endif
 
 /* During compaction the destination precedes the source and overlaps it.
  * The board service consumes the separate hardware queue only. */
@@ -91,10 +108,10 @@ static void fail(struct nx_audio *audio) {
     audio->status = NX_AUDIO_ERROR;
 }
 
-static int set_format(struct nx_audio *audio, const struct noxon_mp3_frame *frame) {
+static int set_format(struct nx_audio *audio, const struct noxon_audio_frame *frame) {
     if (frame->channels != 1 && frame->channels != 2) return 0;
     unsigned frames = frame->samples_per_channel;
-    if (frames > NOXON_MP3_PCM_CAPACITY / 2) return 0;
+    if (frames > sizeof audio->decoded / sizeof audio->decoded[0] / 2) return 0;
     if (!audio->pcm_token) {
         audio->pcm_token = nx_pcm_begin(&audio->output, frame->sample_rate, 16, 2);
     } else if (frame->sample_rate != audio->output.sample_rate) {
@@ -116,6 +133,18 @@ static int set_format(struct nx_audio *audio, const struct noxon_mp3_frame *fram
     return 1;
 }
 
+static enum noxon_decode_result decode_frame(struct nx_audio *audio, struct noxon_audio_frame *frame) {
+    const uint8_t *input = audio->input + audio->input_start;
+    size_t pcm_capacity = sizeof audio->decoded / sizeof audio->decoded[0];
+#ifdef NOXON_AAC
+    if (audio->using_aac)
+        return noxon_aac_decode(&audio->aac, input, audio->input_size, audio->eof,
+                                 audio->decoded, pcm_capacity, frame);
+#endif
+    return noxon_mp3_decode(&audio->decoder, input, audio->input_size, audio->eof,
+                            audio->decoded, pcm_capacity, frame);
+}
+
 void nx_audio_pump(struct nx_audio *audio, uint32_t token) {
     if (!current(audio, token) || audio->decoder_ended) return;
     /* Bound work in the event loop, even if a bad stream keeps losing sync. */
@@ -128,39 +157,48 @@ void nx_audio_pump(struct nx_audio *audio, uint32_t token) {
             if (moved) audio->status = NX_AUDIO_RUNNING;
         }
         if (audio->frame_size || audio->output.queued == NX_PCM_CAPACITY) return;
-        struct noxon_mp3_frame frame;
+        struct noxon_audio_frame frame;
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
         static const volatile uint32_t *const ticks = (const volatile uint32_t *)UINT32_C(0xffff0230);
         uint32_t decode_start = *ticks;
 #endif
-        enum noxon_mp3_result result = noxon_mp3_decode(
-            &audio->decoder, audio->input + audio->input_start, audio->input_size, audio->eof,
-            audio->decoded, NOXON_MP3_PCM_CAPACITY, &frame);
+        enum noxon_decode_result result = decode_frame(audio, &frame);
         audio->input_start += frame.consumed;
         audio->input_size -= frame.consumed;
         if (!audio->input_size) audio->input_start = 0;
         switch (result) {
-        case NOXON_MP3_MORE:
+        case NOXON_DECODE_MORE:
             return;
-        case NOXON_MP3_END:
+        case NOXON_DECODE_END:
             audio->decoder_ended = 1;
             if (!audio->output.queued) audio->status = NX_AUDIO_ENDED;
             return;
-        case NOXON_MP3_PCM:
+        case NOXON_DECODE_PCM:
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
         {
             uint32_t duration = *ticks - decode_start;
             audio->decode_ticks += duration;
             if (duration > audio->decode_peak_ticks) audio->decode_peak_ticks = duration;
             ++audio->decode_frames;
+#ifdef NOXON_AAC
+            /* A 2048-frame SBR block lasts 46.4 ms. Leave time for TLS,
+             * input and the audio DMA on the 74.96 MHz system timer. */
+            if (audio->using_aac && audio->aac.using_sbr) {
+                if (duration < 2800000u) audio->aac_slow_frames = 0;
+                else if (++audio->aac_slow_frames >= 3) {
+                    noxon_aac_use_core(&audio->aac);
+                    nx_board_log("AAC SBR exceeds decode budget; using AAC core\r\n");
+                }
+            }
+#endif
         }
 #endif
             if (set_format(audio, &frame)) break;
             fail(audio);
             return;
-        case NOXON_MP3_SKIP:
+        case NOXON_DECODE_SKIP:
             break;
-        case NOXON_MP3_INVALID:
+        case NOXON_DECODE_INVALID:
             fail(audio);
             return;
         }

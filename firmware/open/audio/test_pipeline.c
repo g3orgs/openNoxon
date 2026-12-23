@@ -4,6 +4,18 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    int mute = 0;
+#ifdef NOXON_AAC
+    int aac = 0, core = 0;
+#endif
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "mute") == 0) mute = 1;
+#ifdef NOXON_AAC
+        else if (strcmp(argv[i], "aac") == 0) aac = 1;
+        else if (strcmp(argv[i], "aac-core") == 0) aac = core = 1;
+#endif
+        else assert(!"unknown test option");
+    }
     static uint8_t input[32 * 1024];
     static struct nx_audio audio;
     size_t size = fread(input, 1, sizeof input, stdin);
@@ -16,7 +28,11 @@ int main(int argc, char **argv) {
     uint32_t token = nx_audio_open(self);
     assert(token && token != abandoned && !nx_audio_push(self, abandoned, input, size));
     nx_audio_eof(self, abandoned);
-    assert(nx_audio_volume(self, -20, argc > 1 && strcmp(argv[1], "mute") == 0));
+#ifdef NOXON_AAC
+    if (aac) nx_audio_select_aac(self, token);
+    if (core) noxon_aac_use_core(&self->aac);
+#endif
+    assert(nx_audio_volume(self, -20, mute));
 
     const size_t chunks[] = {1, 7, 377, 1019, 107, 12, 309};
     size_t at = 0, emitted = 0;
@@ -28,6 +44,9 @@ int main(int argc, char **argv) {
         if (at == size) nx_audio_eof(self, token);
         nx_audio_pump(self, token);
         assert(self->status != NX_AUDIO_ERROR);
+#ifdef NOXON_AAC
+        if (aac && self->output.queued) assert(self->output.sample_rate == 44100);
+#endif
         if (self->output.queued >= 256 || self->decoder_ended) {
             unsigned next = self->output.queued < 256 ? self->output.queued : 256;
             unsigned ready = nx_audio_pull(self, token, block, next);

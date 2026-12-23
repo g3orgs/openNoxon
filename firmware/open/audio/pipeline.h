@@ -6,6 +6,9 @@
 
 #include "pcm.h"
 #include "../codec/noxon_mp3.h"
+#ifdef NOXON_AAC
+#include "../codec/noxon_aac.h"
+#endif
 
 enum { NX_COMPRESSED_CAPACITY = 4096 };
 
@@ -16,7 +19,14 @@ struct nx_audio {
     struct noxon_mp3 decoder;
     struct nx_pcm output;
     uint8_t input[NX_COMPRESSED_CAPACITY];
+#ifdef NOXON_AAC
+    struct noxon_aac aac;
+    int using_aac;
+    unsigned aac_slow_frames;
+    int16_t decoded[NOXON_AAC_PCM_CAPACITY];
+#else
     int16_t decoded[NOXON_MP3_PCM_CAPACITY];
+#endif
     size_t input_start, input_size;
     unsigned frame_start, frame_size;
     uint32_t generation, token, pcm_token;
@@ -31,6 +41,10 @@ struct nx_audio {
 void nx_audio_init(struct nx_audio *audio);
 uint32_t nx_audio_open(struct nx_audio *audio);
 void nx_audio_stop(struct nx_audio *audio);
+#ifdef NOXON_AAC
+/* Select AAC from the final HTTP response before accepting the body. */
+void nx_audio_select_aac(struct nx_audio *audio, uint32_t token);
+#endif
 /* Use the returned byte count to preserve backpressure. Input is copied. */
 size_t nx_audio_push(struct nx_audio *audio, uint32_t token, const uint8_t *input, size_t size);
 void nx_audio_eof(struct nx_audio *audio, uint32_t token);

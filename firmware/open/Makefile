@@ -75,7 +75,7 @@ test-arm:
 
 test-codec:
 	$(PYTHON) -m codec.test_mp3 --cc "$(CC)"
-	$(PYTHON) -m audio.test_pipeline "$(CC)"
+	$(PYTHON) -m audio.test_pipeline "$(CC)" "$(FAAD_HOST_DIR)"
 
 # Offline. This target needs BearSSL built for the host, see network/WPA2.md.
 WPA2_SRC := network/wlan_wpa2.c network/wlan_crypto.c
