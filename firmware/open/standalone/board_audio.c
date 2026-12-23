@@ -188,7 +188,7 @@ static int start(void *unused, unsigned rate)
     if (rate != 44100 || output.started) return 0;
     output = (struct audio_output){0};
     capture.frames = 0;
-    nx_board_log("MP3 decoded 44100 Hz stereo\r\n");
+    nx_board_log("AV PCM 44100 Hz stereo\r\n");
     output.waiting = true;
     return 1;
 }

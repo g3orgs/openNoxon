@@ -1489,6 +1489,33 @@ static void alarm_duration_menu_and_snapshot(void)
     assert(nx_alarm_at(NX_ALARM_COUNT)->duration == 5);
 }
 
+static void select_wake_tone_with_keys(void)
+{
+    unsigned char saved[NX_SNAPSHOT_BYTES];
+    init();
+    nx_key(NX_PLAY);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_ALARM_EDIT);
+    nx_key(NX_PLAY); /* Enable the alarm. */
+    for (unsigned row = 0; row < 3; ++row) nx_key(NX_DOWN);
+    shows(4, "Quelle");
+    nx_key(NX_PLAY);
+    nx_key(NX_DOWN); /* Wrap from the first station to the tone. */
+    shows(4, "Weckton");
+    nx_key(NX_PLAY);
+    for (unsigned row = 0; row < 4; ++row) nx_key(NX_DOWN);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_ALARMS && nx_alarm_at(1)->enabled);
+    assert(nx_alarm_at(1)->station == NX_ALARM_TONE_STATION);
+
+    assert(nx_station_move(0, 1));
+    int size = nx_config_snapshot(saved, sizeof saved);
+    assert(size == 2048);
+    init();
+    assert(nx_config_restore(saved, (unsigned)size));
+    assert(nx_alarm_at(1)->enabled && nx_alarm_at(1)->station == NX_ALARM_TONE_STATION);
+}
+
 static void saver_backlight(void)
 {
     unsigned char legacy[NX_SNAPSHOT_BYTES];
@@ -1579,6 +1606,7 @@ int main(void)
     standby_and_alarm();
     timed_alarm_returns_to_clock();
     alarm_duration_menu_and_snapshot();
+    select_wake_tone_with_keys();
     saver_backlight();
     puts("openNoxon native UI tests passed");
     return 0;

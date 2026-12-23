@@ -45,6 +45,7 @@ struct radio {
     struct nx_clock_config clock, clock_draft;
     struct nx_alarm alarms[NX_ALARM_COUNT], alarm_draft;
     unsigned alarm_index, alarm_date, alarm_fired, alarm_editing, alarm_digits;
+    unsigned alarm_stream_request;
     uint32_t alarm_started_ms, alarm_duration_ms;
     int alarm_active, alarm_brightness;
     struct nx_mqtt_config mqtt;
@@ -118,7 +119,8 @@ static const struct nx_mqtt_config default_mqtt = {.port = NX_MQTT_DEFAULT_PORT}
 static const struct nx_alarm default_alarm = {.station = -1, .minute = 7 * 60, .volume = 40, .brightness = 20};
 enum {
     MAIN_ITEMS = sizeof main_items / sizeof main_items[0],
-    SETTINGS_ITEMS = sizeof settings_items / sizeof settings_items[0]
+    SETTINGS_ITEMS = sizeof settings_items / sizeof settings_items[0],
+    ALARM_STREAM_START_MS = 20000,
 };
 static const char *const languages[NX_LANGUAGE_COUNT] = {"Deutsch", "English", "Espanol", "Francais"};
 
@@ -144,6 +146,7 @@ static void remember_lan(const struct network *c);
 static int alarm_check(void);
 static int alarm_expire(uint32_t now);
 static void dismiss_alarm(void);
+static void play_alarm_tone(void);
 
 static void byte_copy(void *dest, const void *source, unsigned size)
 {
@@ -346,6 +349,10 @@ const char *nx_action_url(void)
 
 int nx_station_count(void) { return radio.count; }
 static int valid_index(int i) { return i >= 0 && i < radio.count; }
+static int valid_alarm_source(int station, int count)
+{
+    return station == NX_ALARM_TONE_STATION || (station >= 0 && station < count);
+}
 unsigned nx_favorites(void) { return radio.favorites; }
 
 int nx_favorite(int station)
@@ -496,10 +503,11 @@ static void remap_stations(const int *map, int count)
         if (map[old] >= 0 && nx_favorite(old)) favorites |= 1u << map[old];
     for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
         struct nx_alarm *alarm = &radio.alarms[i];
+        if (alarm->station == NX_ALARM_TONE_STATION) continue;
         alarm->station = valid_index(alarm->station) ? map[alarm->station] : -1;
         if (alarm->station < 0) alarm->enabled = 0;
     }
-    if (radio.page == NX_ALARM_EDIT) {
+    if (radio.page == NX_ALARM_EDIT && radio.alarm_draft.station != NX_ALARM_TONE_STATION) {
         radio.alarm_draft.station = valid_index(radio.alarm_draft.station) ? map[radio.alarm_draft.station] : -1;
         if (radio.alarm_draft.station < 0) radio.alarm_draft.enabled = 0;
     }
@@ -598,7 +606,21 @@ int nx_settings_item(int index)
     return index >= 0 && index < SETTINGS_ITEMS ? settings_items[index].page : -1;
 }
 int nx_selected(void) { return radio.station; }
-int nx_active_station(void) { return active_playback() ? radio.active_station : -1; }
+int nx_active_station(void)
+{
+    return active_playback() && valid_index(radio.active_station) ? radio.active_station : -1;
+}
+
+int nx_alarm_tone_active(void)
+{
+    return active_playback() && radio.active_station == NX_ALARM_TONE_STATION;
+}
+
+int nx_alarm_stream_request(unsigned request)
+{
+    return request && request == radio.stream_request && request == radio.alarm_stream_request &&
+           radio.alarm_active && active_playback();
+}
 int nx_wlan_scan_count(void) { return radio.scan.count; }
 int nx_wlan_scan_selected(void) { return radio.row; }
 const struct nx_wlan_network *nx_wlan_scan_entry(int index)
@@ -1062,6 +1084,11 @@ void nx_player_result_for(unsigned request, int state)
     if (!request || request != radio.stream_request || state < NX_STOPPED ||
         state > NX_OUTPUT_ERROR) return;
     if (!active_playback() && state != NX_STOPPED) return;
+    if (nx_alarm_stream_request(request) &&
+        (state == NX_PLAY_ERROR || state == NX_OUTPUT_ERROR || state == NX_STOPPED)) {
+        play_alarm_tone();
+        return;
+    }
     radio.playing = state;
     if (!active_playback()) nx_stream_buffer_update(0);
 }
@@ -1171,6 +1198,7 @@ static int move(int value, int count, int key)
 static void play(int index)
 {
     if (!valid_index(index)) return;
+    radio.alarm_stream_request = 0;
     radio.scene_start = 0;
     nx_stream_buffer_update(0);
     radio.station = radio.active_station = index;
@@ -1179,9 +1207,19 @@ static void play(int index)
     page(NX_NOW_PLAYING);
 }
 
+static void play_alarm_tone(void)
+{
+    radio.alarm_stream_request = 0;
+    nx_stream_buffer_update(0);
+    radio.active_station = NX_ALARM_TONE_STATION;
+    radio.playing = NX_OPENING;
+    radio.stream_request = queue(PLAYBACK_SLOT, NX_OPEN_TONE, 0);
+}
+
 static void stop(void)
 {
     radio.scene_start = 0;
+    radio.alarm_stream_request = 0;
     if (radio.playing != NX_STOPPED) {
         radio.stream_request = queue(PLAYBACK_SLOT, NX_STOP_STREAM, 0);
         radio.playing = NX_STOPPED;
@@ -1269,6 +1307,11 @@ int nx_input_time(unsigned now_ms)
     radio.input_ms = now_ms;
     int changed = clock_tick(now_ms);
     if (alarm_expire(now_ms)) changed = 1;
+    if (radio.playing == NX_OPENING && nx_alarm_stream_request(radio.stream_request) &&
+        now_ms - radio.alarm_started_ms >= ALARM_STREAM_START_MS) {
+        play_alarm_tone();
+        changed = 1;
+    }
     if (saver_tick(now_ms)) changed = 1;
     if (radio.page != NX_EDIT || (!radio.tap_key && !radio.reveal) ||
         now_ms - radio.typed_ms < TAP_MS) return changed;
@@ -1874,7 +1917,8 @@ void nx_key(int key)
     }
     case NX_NOW_PLAYING:
         if (key == NX_PREVIOUS || key == NX_NEXT) {
-            int station = active_playback() ? radio.active_station : radio.station;
+            int station = nx_active_station();
+            if (station < 0) station = radio.station;
             play(move(station, nx_station_count(), key == NX_NEXT ? NX_DOWN : NX_UP));
         } else if (key == NX_PLAY && !active_playback()) {
             play(radio.station);
@@ -2164,7 +2208,7 @@ unsigned nx_clock_alarm_line(char *out, unsigned capacity, unsigned slot)
     unsigned suffix_length = length(suffix);
     for (; slot < NX_ALARM_COUNT; ++slot) {
         const struct nx_alarm *alarm = &radio.alarms[slot];
-        if (!alarm->enabled || !valid_index(alarm->station)) continue;
+        if (!alarm->enabled || !valid_alarm_source(alarm->station, radio.count)) continue;
         char digits[6];
         format_time(digits, alarm->minute / 60, alarm->minute % 60);
         const char *time = digits + (digits[0] == '0');
@@ -2206,8 +2250,8 @@ static void render_clock_info(void)
     int station = nx_active_station();
     int status = nx_player_status();
     radio.lines[7][0] = status == NX_PLAYING ? '>' : status == NX_STOPPED ? '#' : '!';
-    if (station >= 0) {
-        const char *name = nx_station_name(station);
+    if (station >= 0 || nx_alarm_tone_active()) {
+        const char *name = nx_alarm_tone_active() ? nx_label(NXL_WAKE_TONE) : nx_station_name(station);
         for (int i = 0; i < 14 && name[i]; ++i) radio.lines[7][i + 2] = name[i];
     }
     unsigned value = nx_muted() ? 0u : nx_volume_percent();
@@ -2234,7 +2278,7 @@ static void render_alarms(void)
 static void render_alarm_edit(void)
 {
     static const enum nx_label_id labels[] = {
-        NXL_ALARM, NXL_HOUR, NXL_MINUTE, NXL_STATIONS, NXL_ALARM_GAIN, NXL_BRIGHTNESS,
+        NXL_ALARM, NXL_HOUR, NXL_MINUTE, NXL_ALARM_SOURCE, NXL_ALARM_GAIN, NXL_BRIGHTNESS,
         NXL_ALARM_DURATION, NXL_APPLY
     };
     const struct nx_alarm *draft = &radio.alarm_draft;
@@ -2252,6 +2296,7 @@ static void render_alarm_edit(void)
         case ALARM_MINUTE: number_at(row, 15, draft->minute % 60); break;
         case ALARM_STATION:
             if (draft->station >= 0) number_at(row, 15, (unsigned)draft->station + 1);
+            else if (draft->station == NX_ALARM_TONE_STATION) text_at(row, 10, nx_label(NXL_WAKE_TONE));
             break;
         case ALARM_VOLUME:
         case ALARM_BRIGHTNESS:
@@ -2315,7 +2360,8 @@ static void render(void)
         int station = active_playback() && radio.active_station >= 0
             ? radio.active_station : radio.station;
         text_at(0, 0, nx_label(NXL_PLAYBACK));
-        text_at(1, 0, nx_station_count() ? nx_station_name(station) : nx_label(NXL_EMPTY_LIST));
+        text_at(1, 0, nx_alarm_tone_active() ? nx_label(NXL_WAKE_TONE) :
+                 nx_station_count() ? nx_station_name(station) : nx_label(NXL_EMPTY_LIST));
         player_status(2);
         if (radio.muted) text_at(3, 0, nx_label(NXL_MUTED));
         else {
@@ -2327,7 +2373,7 @@ static void render(void)
         unsigned bars = (unsigned)(radio.volume + 60) / 3u;
         for (unsigned i = 0; i < 15; ++i)
             radio.lines[4][i] = i < bars && !radio.muted ? '#' : '-';
-        if (active_playback()) {
+        if (active_playback() && !nx_alarm_tone_active()) {
             const char *label = nx_label(NXL_BUFFER);
             unsigned col = length(label);
             unsigned level = nx_stream_buffer_level();
@@ -2555,7 +2601,9 @@ enum {
     V7_MORE = V7_EXTRA_PRESETS + NX_SAVER_BYTES,
     V7_HEADER_BYTES = V3_STATIONS + V4_CLOCK_BYTES + V5_MQTT_BYTES + V6_MORE + V7_MORE,
     V7_ALARM_DURATIONS = V7_MORE + 1,
-    V7_PADDING_BYTES = 1 + NX_ALARM_COUNT * 2,
+    V7_ALARM_TONES = V7_ALARM_DURATIONS + NX_ALARM_COUNT * 2,
+    V7_ALARM_TONES_ENABLED = V7_ALARM_TONES + 1,
+    V7_PADDING_BYTES = V7_ALARM_TONES_ENABLED + 1 - V7_MORE,
     SHORT_RECORD = 2048
 };
 
@@ -2688,7 +2736,7 @@ int nx_config_snapshot(void *output, unsigned capacity)
     else if (custom_clock) version = 4;
     if (mqtt_v6_needed() || nx_favorites()) version = 6;
     for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
-        if (radio.alarms[i].duration) version = 7;
+        if (radio.alarms[i].duration || radio.alarms[i].station == NX_ALARM_TONE_STATION) version = 7;
         else if (version < 6 && !same_alarm(&radio.alarms[i], &default_alarm)) version = 6;
     }
     if (saver_configured()) version = 7;
@@ -2735,12 +2783,14 @@ int nx_config_snapshot(void *output, unsigned capacity)
         for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
             unsigned char *data = more + 2 + i * ALARM_RECORD_BYTES;
             const struct nx_alarm *alarm = &radio.alarms[i];
+            int tone = alarm->station == NX_ALARM_TONE_STATION;
             data[0] = (unsigned char)alarm->minute;
             data[1] = (unsigned char)(alarm->minute >> 8);
-            data[2] = (unsigned char)(alarm->station + 1);
+            /* Older firmware can read the entire snapshot with this alarm disabled. */
+            data[2] = tone ? 0 : (unsigned char)(alarm->station + 1);
             data[3] = (unsigned char)alarm->volume;
             data[4] = (unsigned char)alarm->brightness;
-            data[5] = (unsigned char)alarm->enabled;
+            data[5] = tone ? 0 : (unsigned char)alarm->enabled;
         }
     }
     if (version >= 7) {
@@ -2750,12 +2800,22 @@ int nx_config_snapshot(void *output, unsigned capacity)
         saver_encode(more + V7_EXTRA_PRESETS);
         if (radio.saver_brightness != NX_SAVER_DEFAULT_BRIGHTNESS)
             more[V7_MORE] = (unsigned char)radio.saver_brightness;
+        unsigned tones = 0, enabled = 0;
         for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
-            unsigned duration = radio.alarms[i].duration;
+            const struct nx_alarm *alarm = &radio.alarms[i];
+            unsigned duration = alarm->duration;
             if (duration) {
                 more[V7_ALARM_DURATIONS + 2 * i] = (unsigned char)duration;
                 more[V7_ALARM_DURATIONS + 2 * i + 1] = (unsigned char)(duration >> 8);
             }
+            if (alarm->station == NX_ALARM_TONE_STATION) {
+                tones |= 1u << i;
+                if (alarm->enabled) enabled |= 1u << i;
+            }
+        }
+        if (tones) {
+            more[V7_ALARM_TONES] = (unsigned char)tones;
+            more[V7_ALARM_TONES_ENABLED] = (unsigned char)enabled;
         }
     }
     for (int i = 0; i < radio.count; ++i) {
@@ -2860,6 +2920,18 @@ int nx_config_restore(const void *input, unsigned size)
             if (duration == UINT16_MAX) continue; /* Unused padding in older V7 snapshots. */
             if (duration > NX_ALARM_MAX_DURATION_MINUTES) ok = 0;
             alarms[i].duration = duration;
+        }
+        unsigned tones = more[V7_ALARM_TONES];
+        if (tones != 0xff) {
+            unsigned enabled = more[V7_ALARM_TONES_ENABLED];
+            if (tones >> NX_ALARM_COUNT || (enabled & ~tones)) ok = 0;
+            for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
+                unsigned flag = 1u << i;
+                if (!(tones & flag)) continue;
+                if (alarms[i].station != -1 || alarms[i].enabled) ok = 0;
+                alarms[i].station = NX_ALARM_TONE_STATION;
+                alarms[i].enabled = (enabled & flag) != 0;
+            }
         }
     }
     if (ok) {

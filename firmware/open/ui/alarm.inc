@@ -4,8 +4,8 @@ static int alarm_valid(const struct nx_alarm *alarm, int stations_available)
     return alarm && (unsigned)alarm->enabled <= 1 && alarm->minute < 1440 &&
            alarm->volume <= 100 && alarm->brightness <= 100 &&
            alarm->duration <= NX_ALARM_MAX_DURATION_MINUTES &&
-           alarm->station >= -1 && alarm->station < stations_available &&
-           (!alarm->enabled || alarm->station >= 0);
+           (valid_alarm_source(alarm->station, stations_available) ||
+            (!alarm->enabled && alarm->station == -1));
 }
 
 const struct nx_alarm *nx_alarm_at(unsigned slot)
@@ -34,7 +34,7 @@ int nx_alarm_configure(unsigned slot, const struct nx_alarm *alarm)
 int nx_alarm_toggle(unsigned slot)
 {
     const struct nx_alarm *saved = nx_alarm_at(slot);
-    if (!saved || saved->station < 0) return 0;
+    if (!saved || !valid_alarm_source(saved->station, radio.count)) return 0;
     struct nx_alarm alarm = *saved;
     alarm.enabled = !alarm.enabled;
     return nx_alarm_configure(slot, &alarm);
@@ -58,7 +58,7 @@ static int alarm_check(void)
         const struct nx_alarm *alarm = &radio.alarms[i];
         unsigned flag = 1u << i;
         if (alarm->enabled && alarm->minute == minute && !(radio.alarm_fired & flag) &&
-            valid_index(alarm->station)) {
+            valid_alarm_source(alarm->station, radio.count)) {
             radio.alarm_fired |= flag;
             if (!first) first = alarm;
         }
@@ -74,10 +74,16 @@ static int alarm_check(void)
     if (nx_backlight_level() != before) apply_brightness();
     if (!active_playback() || radio.active_station != first->station) {
         int clock_view = radio.page == NX_CLOCK_INFO;
-        play(first->station);
-        if (clock_view) page(NX_CLOCK_INFO);
+        if (first->station == NX_ALARM_TONE_STATION) {
+            play_alarm_tone();
+            if (!clock_view) page(NX_NOW_PLAYING);
+        } else {
+            play(first->station);
+            if (clock_view) page(NX_CLOCK_INFO);
+        }
         radio.scene_start = 1;
     }
+    radio.alarm_stream_request = first->station >= 0 ? radio.stream_request : 0;
     return 1;
 }
 
@@ -114,7 +120,8 @@ static void alarm_menu_key(int key)
         else if (choose) {
             radio.alarm_index = (unsigned)radio.row;
             radio.alarm_draft = radio.alarms[radio.alarm_index];
-            if (radio.alarm_draft.station < 0 && radio.count) radio.alarm_draft.station = radio.station;
+            if (radio.alarm_draft.station == -1)
+                radio.alarm_draft.station = radio.count ? radio.station : NX_ALARM_TONE_STATION;
             radio.alarm_editing = radio.alarm_digits = 0;
             page(NX_ALARM_EDIT);
         }
@@ -153,10 +160,13 @@ static void alarm_menu_key(int key)
         switch (row) {
         case ALARM_HOUR: draft->minute = (unsigned)((hour + 24 + adjust) % 24 * 60 + minute); break;
         case ALARM_MINUTE: draft->minute = (unsigned)(hour * 60 + (minute + 60 + adjust) % 60); break;
-        case ALARM_STATION:
-            if (radio.count) draft->station = draft->station < 0 ? 0 :
-                (draft->station + radio.count + adjust) % radio.count;
+        case ALARM_STATION: {
+            int sources = radio.count + 1;
+            int choice = draft->station >= 0 ? draft->station : radio.count;
+            choice = (choice + sources + adjust) % sources;
+            draft->station = choice == radio.count ? NX_ALARM_TONE_STATION : choice;
             break;
+        }
         case ALARM_VOLUME:
             draft->volume = alarm_percent((int)draft->volume + adjust * 5);
             break;

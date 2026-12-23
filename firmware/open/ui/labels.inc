@@ -24,6 +24,8 @@ NX_LABEL(ALARM_HOLD, "An/Aus: 1-5 halten", "On/off: hold 1-5", "On/off: mant. 1-
 NX_LABEL(ALARM_GAIN, "Lautstaerke", "Volume", "Volumen", "Volume")
 NX_LABEL(ALARM_DURATION, "Dauer", "Duration", "Duracion", "Duree")
 NX_LABEL(ALARM_UNLIMITED, "Unbegrenzt", "Unlimited", "Sin limite", "Illimitee")
+NX_LABEL(ALARM_SOURCE, "Quelle", "Source", "Fuente", "Source")
+NX_LABEL(WAKE_TONE, "Weckton", "Wake tone", "Tono local", "Sonnerie")
 NX_LABEL(MANUAL, "Manuell", "Manual", "Manual", "Manuel")
 NX_LABEL(AUTO_NTP, "Automatisch (NTP)", "Automatic (NTP)", "Automatico (NTP)", "Auto (NTP)")
 NX_LABEL(NTP_SERVER, "NTP-Server", "NTP server", "Servidor NTP", "Serveur NTP")

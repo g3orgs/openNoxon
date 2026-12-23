@@ -255,6 +255,7 @@ class Radio:
                                  c_uint, c_int, POINTER(WlanNetwork), c_uint)
         self.scan_busy = _bind(self.core, "nx_wlan_scan_busy", None, c_uint, c_int)
         self.play_result = _bind(self.core, "nx_player_result_for", None, c_uint, c_int)
+        self.alarm_tone_active = _bind(self.core, "nx_alarm_tone_active", c_int)
         self.stream_buffer_update = _bind(self.core, "nx_stream_buffer_update", c_int, c_uint)
         _bind(self.core, "nx_network_result", None, c_int, c_char_p)
         _bind(self.core, "nx_player_result", None, c_int)
@@ -320,7 +321,7 @@ class Radio:
             elif action == 2:  # STOP_STREAM
                 self.playing = None
             elif action == 5:  # APPLY_NETWORK
-                if self.core.nx_player_status() in (1, 2):
+                if self.core.nx_player_status() in (1, 2) and not self.alarm_tone_active():
                     self.playing = None
                     self.core.nx_player_result(3)
                 self.network = Pending(self.clock() + 0.35, request)
@@ -339,6 +340,10 @@ class Radio:
                     self.scan_busy(request, 0)
                 else:
                     self.scan = Pending(self.clock() + 0.5, request)
+            elif action == 9:  # OPEN_TONE
+                self.playing = None
+                self.http_statuses = []
+                self.play_result(request, 2)
         raise RuntimeError("Zu viele ausstehende Aktionen.")
 
     def run(self):
@@ -394,7 +399,8 @@ class Radio:
             self.network = None
             if selected != "wlan" or not self.restore_previous_wlan():
                 self.core.nx_network_result(0, b"")
-        if not up and name in (selected, "stream") and self.core.nx_player_status() in (1, 2):
+        if (not up and name in (selected, "stream") and self.core.nx_player_status() in (1, 2)
+                and not self.alarm_tone_active()):
             self.playing = None
             self.core.nx_player_result(3)
         # Reconnect the configured interface without requesting playback.

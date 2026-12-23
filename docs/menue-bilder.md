@@ -10,7 +10,7 @@ Drücke **Setup** (Zahnräder) auf der Fernbedienung. Im Browser öffnet **Menü
 
 ## Wiedergabe und Radiowecker
 
-**Home** (Haussymbol) zeigt Sender, Wiedergabestatus, Lautstärke und Uhrzeit. Mit **i** wechselst du zur großen Uhr. Über der Uhr stehen die aktiven Alarme, darunter der laufende Sender und die Lautstärke. Die Wiedergabe läuft beim Ansichtswechsel weiter.
+**Home** (Haussymbol) zeigt Sender, Wiedergabestatus, Lautstärke und Uhrzeit. Mit **i** wechselst du zur großen Uhr. Über der Uhr stehen die aktiven Alarme, darunter der laufende Sender oder der Weckton und die Lautstärke. Die Wiedergabe läuft beim Ansichtswechsel weiter.
 
 | Home · Wiedergabe | Info · Radiowecker |
 | --- | --- |
@@ -27,18 +27,18 @@ Drücke **Setup** (Zahnräder) auf der Fernbedienung. Im Browser öffnet **Menü
 ## Alarme einrichten
 
 1. Drücke **Setup → Play**, um **Alarme** zu öffnen. Wähle einen der fünf Plätze und bestätige mit **Play**.
-2. Stelle den Alarm auf **An** und trage **Stunde**, **Minute**, **Sender**, **Lautstärke**, **Helligkeit** und **Dauer** ein. Mit **→** öffnest du den jeweiligen Wert, mit **↑/↓** änderst du ihn. Beim Feld **Sender** siehst du unten den Namen zur gewählten Nummer.
+2. Stelle den Alarm auf **An** und trage **Stunde**, **Minute**, **Quelle**, **Lautstärke**, **Helligkeit** und **Dauer** ein. Mit **→** öffnest du den jeweiligen Wert, mit **↑/↓** änderst du ihn. Unter **Quelle** wählst du einen Sender oder **Weckton**. Bei einem Sender siehst du unten den Namen zur gewählten Nummer.
 3. Scrolle nach unten auf **Übernehmen** und drücke **Play**. In der Übersicht kannst du einen konfigurierten Alarm durch langes Halten der zugehörigen Taste **1–5** umschalten.
 
-Die **Dauer** stellst du je Alarm in Minuten ein. Im Browser findest du unter **Alarme** das Feld **Weckdauer (Minuten)**. Speichere dort mit **Alarm übernehmen**. Bei **0** zeigt das Gerät **Unbegrenzt**. Eine Dauer zwischen **1 und 1440 Minuten** schaltet das Radio nach Ablauf in Standby.
+Im Browser findest du unter **Alarme** die Felder **Wecksignal** und **Weckdauer (Minuten)**. Speichere dort mit **Alarm übernehmen**. Der lokale Weckton funktioniert ohne Netzwerk und springt automatisch ein, wenn der gewählte Stream ausfällt. Die **Dauer** stellst du je Alarm auf **0 bis 1440 Minuten** ein. Bei **0** zeigt das Gerät **Unbegrenzt** und du beendest den Alarm von Hand.
 
-Beim Navigieren bleibt die Alarmhelligkeit aktiv. **Stop** hält den Stream an. Mit **Power** am Gerät oder auf der Fernbedienung beziehungsweise **⏻ Standby** im Browser beendest du den Alarm.
+Beim Navigieren bleibt die Alarmhelligkeit aktiv. **Stop** hält die Wiedergabe an. Nach Ablauf der Weckdauer oder wenn du **Power** am Gerät oder auf der Fernbedienung beziehungsweise **⏻ Standby** im Browser drückst, endet der Alarm. Die Wiedergabe stoppt und die große Uhr erscheint bei normaler Helligkeit. Wenn der Alarm beendet ist, schaltet **Power** in Standby.
 
 ![Alarmliste mit fünf Plätzen und zwei eingeschalteten Alarmen](screenshots/display-alarme.png)
 
 | Alarmprofil · obere Felder | Alarmprofil · Helligkeit, Dauer und Übernehmen |
 | --- | --- |
-| ![Alarmprofil mit Ein-Aus-Schalter, Stunde, Minute, Sender und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil des Alarmprofils mit 20 Prozent Helligkeit, 30 Minuten Dauer und Übernehmen](screenshots/display-alarmprofil-werte.png) |
+| ![Oberer Teil des Alarmprofils mit Ein-Aus-Schalter, Uhrzeit und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil des Alarmprofils mit 20 Prozent Helligkeit, 30 Minuten Dauer und Übernehmen](screenshots/display-alarmprofil-werte.png) |
 
 ## Einstellungen
 

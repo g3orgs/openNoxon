@@ -22,7 +22,7 @@ Für das TerraTec **NOXON 90elf V1.4** mit openNoxon und Bootloader **2.6856**. 
 | **↑ / ↓** am Gerät oder Handsender | Im Menü blättern. In einem geöffneten Einstellfeld den Wert ändern. |
 | **→ (OK)** oder **Play** am Gerät oder Handsender | Menüpunkt öffnen oder Auswahl bestätigen. In der Senderliste den gewählten Stream starten. |
 | **← (Back)** am Gerät oder Handsender | Eine Ebene zurück. Von der Wiedergabe führt der erste Druck zur Senderliste und der zweite ins Hauptmenü. |
-| **Power** ganz rechts unter dem Display oder oben am Handsender | Standby ein- und ausschalten. Im Standby ruhen Wiedergabe, Display und Beleuchtung. Die Uhr und die Alarme laufen weiter. |
+| **Power** ganz rechts unter dem Display oder oben am Handsender | Standby ein- und ausschalten oder einen laufenden Alarm beenden. Im Standby ruhen Wiedergabe, Display und Beleuchtung. Die Uhr und die Alarme bleiben aktiv. |
 | **Stop** am Gerät oder Handsender | Wiedergabe oder laufenden Verbindungsaufbau beenden. Im Texteditor das offene Feld verwerfen. |
 | **⏮ / ⏭** am Gerät oder Handsender | In der Wiedergabe zum vorherigen oder nächsten Sender wechseln. Im Texteditor löscht ⏮ ein Zeichen. |
 | **1–5 am Gerät**, **1–9 am Handsender** | Kurzes Drücken und Loslassen ruft den belegten Senderspeicher auf. Langes Halten speichert den aktuellen Sender. In Text- und Zahlenfeldern dienen die Ziffern des Handsenders zur Eingabe. In der Alarmliste schaltet langes Halten von 1–5 den zugehörigen Alarm um. |
@@ -62,7 +62,9 @@ Oben im Hauptmenü steht der aktive Netzwerkmodus **LAN** oder **WiFi**. Das kle
 
 ## Sender, Favoriten und Kurzwahl
 
-Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender die direkte MP3-Stream-Adresse des Anbieters mit `http://`. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
+Die Senderliste fasst **14 Einträge** einschließlich der sechs Werkssender. Verwende für eigene Sender einen MP3-Stream oder eine M3U-Playlist mit MP3-Stream. Beide Adressen können mit `http://` oder `https://` beginnen. Namen können bis zu 32 druckbare ASCII-Zeichen und Adressen bis zu 191 Zeichen lang sein.
+
+Die vier Segmente rechts neben dem Wiedergabestatus zeigen, wie voll der Empfangspuffer ist. Beim Start und nach einem Senderwechsel füllt sich die Anzeige neu.
 
 In der Liste **Internetradio** markiert der lachende Smiley den ausgewählten Sender mit einem Herz. Ein weiterer Druck entfernt die Markierung. Unter **FAV** kannst du die markierten Sender durchblättern und genauso starten wie in der Hauptliste.
 
@@ -102,7 +104,7 @@ Die erste neu eingegebene Ziffer ersetzt einen gespeicherten Schlüssel im Entwu
 
 ## Weboberfläche
 
-Öffne die IP-Adresse des Radios im Browser auf einem Rechner oder Handy im selben Netz. Die Seite passt sich schmalen Displays an. Unter **Anzeige → Geräteanzeige** findest du die aktuelle Anzeige und die Fernbedienung. Oben schaltet **⏻ Standby** das Radio in Standby und weckt es wieder. Die Webseite bleibt dabei erreichbar. **Menü** öffnet das Hauptmenü. Die Sprache stellst du oben auf der Seite um. Deutsch ist voreingestellt.
+Öffne die IP-Adresse des Radios im Browser auf einem Rechner oder Handy im selben Netz. Die Seite passt sich schmalen Displays an. Unter **Anzeige → Geräteanzeige** findest du die aktuelle Anzeige und die Fernbedienung. **⏻ Standby** funktioniert wie **Power** am Gerät. Die Webseite bleibt im Standby erreichbar. **Menü** öffnet das Hauptmenü. Die Sprache stellst du oben auf der Seite um. Deutsch ist voreingestellt.
 
 ### WiFi und Netzwerkeinstellungen im Browser
 
@@ -113,6 +115,9 @@ Bleibe für die Einrichtung über LAN verbunden. Öffne **Netzwerk** und wähle 
 ### Sender und Speicherplätze verwalten
 
 - **Sender hinzufügen** öffnet das Formular für Name und Stream-Adresse. Über das Stiftsymbol bearbeitest oder löschst du einen Eintrag. Mit ↑ und ↓ änderst du die Reihenfolge. Speicherplätze, Favoriten und Alarmzuordnungen folgen einem verschobenen Sender.
+- Bei jedem Wiedergabestart lädt das Radio die gespeicherte M3U-Playlist erneut. So übernimmt es aktualisierte Stream-Adressen des Senders. Für HTTPS braucht das Radio eine per NTP synchronisierte Uhr und ein gültiges Zertifikat einer der mitgelieferten öffentlichen Zertifizierungsstellen. Die automatische Uhr findest du unter **Einstellungen → Uhrzeit**.
+- Für **ENERGY Sachsen** trägst du als Stream-Adresse `https://streams-sachsen.energy.de/nrj-sachsen-live/mp3-192/homepage/` ein. Nach dem Speichern findest du den Sender auch am Radio unter **Internetradio** oder über **Stations** auf der Fernbedienung. [ENERGY Sachsen](https://www.energy.de/streams/sachsen)
+- Für **Absolut Relax** kannst du `https://absolutradio.de/api/m3u/relax.m3u` speichern. Bietet diese Playlist nur AAC an, verwendet das Radio für diesen Sender die offizielle MP3-Adresse. Du kannst `https://absolut-relax.live-sm.absolutradio.de/absolut-relax/stream/mp3` auch direkt eintragen. [Streamadressen von Absolut Radio](https://prod.absolutradio.de/empfang)
 - Unter **Speicherplätze** wählst du einen Sender und speicherst ihn auf einem der neun Plätze. **Abrufen** startet den dort hinterlegten Stream. Mit **×** leerst du die Belegung.
 - Wenn du die URL eines laufenden Senders änderst oder den Eintrag löschst, endet die Wiedergabe. Löschen gibt seine Speicherplätze frei, entfernt die Favoritenmarkierung und deaktiviert die zugehörigen Alarme.
 
@@ -145,24 +150,26 @@ Unter **Einstellungen → Bildschirmschoner** wählst du **Wartezeit** oder **He
 
 Nach **1 bis 3600 Sekunden** ohne Bedienung zeigt das Radio die große Uhr. Es dimmt die Beleuchtung, wenn du für den Bildschirmschoner eine niedrigere Helligkeit eingestellt hast. Ein laufender Stream spielt weiter. Der erste Tastendruck stellt sofort die normale Helligkeit wieder her. **0 Sekunden** schalten den Bildschirmschoner ab. **0 % Helligkeit** schaltet die Beleuchtung im Bildschirmschoner aus. Das Display verwendet Helligkeitsstufen in Zehnerschritten.
 
-Mit **Power** geht das Radio in Standby. Beim Aufwecken kehrt die eingestellte Helligkeit zurück. Drücke **Play**, um den letzten Sender wieder zu starten. Ein fälliger Alarm kann das Radio aus dem Standby wecken.
+Außerhalb eines Alarms geht das Radio mit **Power** in Standby. Beim Aufwecken kehrt die eingestellte Helligkeit zurück. Drücke **Play**, um den letzten Sender wieder zu starten. Ein fälliger Alarm kann das Radio aus dem Standby wecken.
 
 ## Alarme
 
-Richte bis zu fünf tägliche Alarme ein. Für jeden Alarm legst du **Ortszeit**, **Sender**, **Lautstärke**, **Displayhelligkeit** und **Weckdauer** fest.
+Richte bis zu fünf tägliche Alarme ein. Für jeden Alarm legst du **Ortszeit**, **Wecksignal**, **Lautstärke**, **Displayhelligkeit** und **Weckdauer** fest.
 
 1. Drücke **Setup**, um das Hauptmenü zu öffnen. Drücke **Play** oder **→ (OK)**, um **Alarme** zu öffnen. Wähle Platz **1–5** und bestätige erneut, um das Profil zu bearbeiten.
-2. Stelle den Alarm auf **An** und trage die übrigen Werte ein. Die Weckdauer findest du am Gerät unter **Dauer** direkt nach **Helligkeit**. Öffne einen Wert mit **→**, ändere ihn mit ↑ oder ↓ und bestätige ihn. Stunde, Minute und Dauer kannst du auch mit den Zifferntasten eingeben.
-3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** wählst du den Alarmplatz, trägst die Werte einschließlich **Weckdauer (Minuten)** ein und klickst **Alarm übernehmen**.
+2. Stelle den Alarm auf **An**. Wähle am Gerät unter **Quelle** einen Sender oder **Weckton**. Die Weckdauer findest du unter **Dauer** direkt nach **Helligkeit**. Öffne einen Wert mit **→**, ändere ihn mit ↑ oder ↓ und bestätige ihn. Stunde, Minute und Dauer kannst du auch mit den Zifferntasten eingeben.
+3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** wählst du den Alarmplatz und stellst unter **Wecksignal** einen Sender oder **Weckton** ein. Trage die übrigen Werte einschließlich **Weckdauer (Minuten)** ein und klicke **Alarm übernehmen**.
 4. Halte in der Alarmliste eine der Tasten **1–5**, um den passenden Alarm umzuschalten. Eine Kurzbetätigung startet den belegten Senderspeicher. Aktive Alarme stehen über der großen Uhr.
 
-Zum Wecken braucht das Radio Strom, eine gültige Ortszeit und einen erreichbaren Stream. Wenn zwei Alarme zur selben Minute fällig sind, spielt der Alarm mit der kleineren Nummer. War das Gerät zum Termin ausgeschaltet, wartet es auf den nächsten Termin.
+Zum Wecken braucht das Radio Strom und eine gültige Ortszeit. Der lokale **Weckton** funktioniert ohne Netzwerk. Ist ein Sender eingestellt, springt der Weckton bei einem Streamfehler ein oder wenn die Wiedergabe nach 20 Sekunden noch nicht begonnen hat. Lautstärke, Helligkeit und die verbleibende Weckdauer richten sich weiter nach dem Alarmprofil. Wenn zwei Alarme zur selben Minute fällig sind, spielt der Alarm mit der kleineren Nummer. War das Gerät zum Termin ausgeschaltet, wartet es auf den nächsten Termin.
 
-Die **Weckdauer** reicht von **0 bis 1440 Minuten**. Bei einer Dauer von **1 Minute** oder mehr geht das Radio nach Ablauf automatisch in Standby. **0 Minuten** erscheinen am Gerät als **Unbegrenzt**. Der Alarm bleibt dann bis zum Standby aktiv.
+Gespeicherte Senderalarme behalten beim Update ihre Senderzuordnung. Nach der Rückkehr zu einer älteren Firmware erscheinen Profile mit **Weckton** dort als deaktiviert.
+
+Die **Weckdauer** reicht von **0 bis 1440 Minuten**. **0 Minuten** erscheinen am Gerät als **Unbegrenzt**. In dieser Einstellung beendest du den Alarm von Hand.
 
 ![Alarmprofil mit 30 Minuten Weckdauer und 20 Prozent Helligkeit](screenshots/display-alarmprofil-werte.png)
 
-Während eines Alarms bleibt die im Profil gewählte Helligkeit auch beim ersten Druck auf eine Navigationstaste aktiv. **Stop** hält den Stream an. Alarmhelligkeit und Weckdauer bleiben aktiv. Mit **Power** oder **⏻ Standby** beendest du den Alarm vorzeitig und schaltest in Standby.
+Während eines Alarms bleibt die im Profil gewählte Helligkeit auch beim ersten Druck auf eine Navigationstaste aktiv. **Stop** hält die Wiedergabe an. Alarmhelligkeit und Weckdauer bleiben aktiv. Der Alarm endet, wenn die eingestellte Dauer abläuft oder du **Power** am Gerät oder Handsender beziehungsweise **⏻ Standby** im Browser drückst. Die Wiedergabe stoppt und das Radio zeigt die große Uhr bei normaler Helligkeit. Wenn der Alarm beendet ist, schaltet **Power** in Standby.
 
 ## MQTT und Home Assistant
 

@@ -53,6 +53,9 @@ static uint32_t tls_ticks(void)
 enum { BOOT_LOGO_DURATION_MS = 3000 };
 #endif
 enum { LCD_RETRY_DELAY_MS = 50 };
+#ifdef NX_BOARD_AUDIO
+enum { ALARM_PCM_STALL_MS = 5000 };
+#endif
 
 struct standalone_radio {
     struct nx_device device;
@@ -62,6 +65,10 @@ struct standalone_radio {
     uint32_t received, key_events;
     unsigned player_request;
     bool player_announced, net_ready, lan_selected, ui_pending;
+#ifdef NX_BOARD_AUDIO
+    bool alarm_pcm_stalled;
+    uint32_t alarm_pcm_stall_at;
+#endif
     bool lcd_retry_pending;
     uint32_t lcd_retry_at;
     bool settings_ready;
@@ -405,6 +412,9 @@ static void end_audio(struct standalone_radio *r, int state)
     r->player_request = 0;
     r->audio_token = 0;
     r->player_announced = false;
+#ifdef NX_BOARD_AUDIO
+    r->alarm_pcm_stalled = false;
+#endif
 #ifdef NX_BOARD_WPA2
     nx_mp3_buffer_reset(&r->buffer, 0);
 #endif
@@ -432,7 +442,7 @@ static void configure(void *context, unsigned request)
         r->wifi = WIFI_IDLE;
     }
     if (nx_network_mode() == NX_WLAN) {
-        if (r->player_request) {
+        if (r->player_request && !r->audio.tone_active) {
             nx_net_stop(r->player_request);
             end_audio(r, NX_STOPPED);
         }
@@ -492,11 +502,8 @@ static void report_decode(const struct nx_audio *a)
     nx_board_log("\r\n");
 }
 #endif
-static void play(void *context, unsigned request, const char *url)
+static bool prepare_playback(struct standalone_radio *r)
 {
-    struct standalone_radio *r = context;
-    if (r->net_ready) nx_net_stop(request);
-    end_audio(r, NX_STOPPED);
 #ifdef NX_BOARD_AUDIO
     if (!r->cache_selected) {
         /* 11:46 passed sustained LAN playback with CPU SDRAM cached.
@@ -507,11 +514,24 @@ static void play(void *context, unsigned request, const char *url)
     }
     if (!nx_board_cache_start()) {
         nx_board_log("ARM926 instruction cache unavailable\r\n");
+        return false;
+    }
+    nx_board_log("ARM926 I-cache active, DMA uncached\r\n");
+#else
+    (void)r;
+#endif
+    return true;
+}
+
+static void play(void *context, unsigned request, const char *url)
+{
+    struct standalone_radio *r = context;
+    if (r->net_ready) nx_net_stop(request);
+    end_audio(r, NX_STOPPED);
+    if (!prepare_playback(r)) {
         nx_device_player(request, NX_OUTPUT_ERROR);
         return;
     }
-    nx_board_log("ARM926 I-cache active, DMA uncached\r\n");
-#endif
     bool link_ready = r->lan_selected;
 #ifdef NX_BOARD_WPA2
     link_ready = link_ready || r->wifi == WIFI_READY;
@@ -542,6 +562,22 @@ static void play(void *context, unsigned request, const char *url)
 #endif
     nx_board_log("MP3 connecting\r\n");
     nx_net_play(request, url);
+}
+
+static void play_tone(void *context, unsigned request)
+{
+    struct standalone_radio *r = context;
+    if (r->net_ready) nx_net_stop(request);
+    end_audio(r, NX_STOPPED);
+    if (!prepare_playback(r) || !nx_standalone_audio_open_tone(&r->audio)) {
+        nx_device_player(request, NX_OUTPUT_ERROR);
+        return;
+    }
+#ifdef NX_BOARD_AUDIO
+    nx_board_audio_buffered(false);
+#endif
+    r->player_request = request;
+    r->stream_bytes = 0;
 }
 
 static void stop(void *context, unsigned request)
@@ -969,7 +1005,7 @@ static void wlan_diagnostics(void)
 static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t size)
 {
     struct standalone_radio *r = context;
-    if (request != r->player_request) return size;
+    if (request != r->player_request || r->audio.tone_active) return size;
     size_t accepted;
 #ifdef NX_BOARD_WPA2
     if (r->buffer.target) {
@@ -994,7 +1030,7 @@ static size_t mp3(void *context, unsigned request, const uint8_t *bytes, size_t 
 static void stream_end(void *context, unsigned request, int error)
 {
     struct standalone_radio *r = context;
-    if (request != r->player_request) return;
+    if (request != r->player_request || r->audio.tone_active) return;
     if (error) {
         nx_board_log("MP3 network error\r\n");
         end_audio(r, NX_PLAY_ERROR);
@@ -1049,7 +1085,7 @@ static void sample_stream_buffer(struct standalone_radio *r, uint32_t now)
     if ((int32_t)(now - r->buffer_sample_at) < 0) return;
     r->buffer_sample_at = now + 500;
     unsigned level = 0;
-    if (r->player_request) {
+    if (r->player_request && !r->audio.tone_active) {
         unsigned filled = (unsigned)r->audio.pipeline.input_size + nx_net_stream_stats().ring_bytes;
         unsigned capacity = NX_COMPRESSED_CAPACITY + nx_net_stream_buffer_capacity();
 #ifdef NX_BOARD_WPA2
@@ -1403,20 +1439,36 @@ static void service_audio(struct standalone_radio *r)
         }
     }
 #endif
+    int tone = r->audio.tone_active;
     enum nx_audio_status status = nx_standalone_audio_step(&r->audio);
 #ifdef NX_BOARD_AUDIO
     nx_board_audio_poll();
     int hardware = nx_board_audio_state();
     if (hardware < 0) status = NX_AUDIO_ERROR;
-    if (!hardware && status == NX_AUDIO_RUNNING) return;
+    if (!hardware && status == NX_AUDIO_RUNNING) {
+        if (r->player_announced && nx_alarm_stream_request(r->player_request)) {
+            uint32_t now = nx_board_millis(NULL);
+            if (!r->alarm_pcm_stalled) {
+                r->alarm_pcm_stalled = true;
+                r->alarm_pcm_stall_at = now;
+            } else if (now - r->alarm_pcm_stall_at >= ALARM_PCM_STALL_MS) {
+                nx_board_log("Alarm MP3 PCM stalled\r\n");
+                nx_net_stop(r->player_request);
+                end_audio(r, NX_PLAY_ERROR);
+            }
+        }
+        return;
+    }
+    r->alarm_pcm_stalled = false;
 #endif
     if (status == NX_AUDIO_RUNNING && !r->player_announced) {
         r->player_announced = true;
         r->ui_pending = true;
         nx_device_player(r->player_request, NX_PLAYING);
-        nx_board_log("MP3 PCM output\r\n");
+        nx_board_log(tone ? "Alarm tone PCM output\r\n" : "MP3 PCM output\r\n");
     } else if (status == NX_AUDIO_ENDED || status == NX_AUDIO_ERROR) {
-        if (status == NX_AUDIO_ERROR) nx_board_log("MP3 output error\r\n");
+        if (status == NX_AUDIO_ERROR)
+            nx_board_log(tone ? "Alarm tone output error\r\n" : "MP3 output error\r\n");
         nx_net_stop(r->player_request);
         end_audio(r, status == NX_AUDIO_ENDED ? NX_STOPPED : NX_OUTPUT_ERROR);
     }
@@ -1440,7 +1492,7 @@ void nx_standalone_main(void)
 
     static const struct nx_ports ports = {
         .context = &radio, .display = display, .backlight = brightness,
-        .network = configure, .play = play, .stop = stop, .volume = volume,
+        .network = configure, .play = play, .play_tone = play_tone, .stop = stop, .volume = volume,
         .load_settings = settings_load, .save_settings = settings_save, .maintenance = maintenance,
 #ifdef NX_BOARD_WLAN_FW_DIAG
         .scan_wlan = queue_wlan_scan,

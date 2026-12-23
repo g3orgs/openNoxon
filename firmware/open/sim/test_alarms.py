@@ -7,6 +7,9 @@ from .radio import Radio
 from .test_radio import Clock
 
 
+TONE_STATION = -2
+
+
 class AlarmTests(TestCase):
     def setUp(self):
         self.time = Clock()
@@ -101,6 +104,76 @@ class AlarmTests(TestCase):
         self.assertEqual(expired["brightness"], 70)
         self.assertTrue(expired["clock_view"])
         self.assertFalse(expired["standby"])
+
+    def test_selected_tone_persists_and_expires_without_network(self):
+        self.control("brightness", value=70)
+        self.local("06:59")
+        self.control("station_import", stations=[])
+        self.assertEqual(self.state()["stations"], [])
+        self.control("alarm", slot=1, time="07:00", station=TONE_STATION,
+                     alarm_enabled=True, volume=40, brightness=20, duration=1)
+        self.radio.set_link("lan", False)
+        self.radio.startup(self.radio.saved)
+        self.radio.core.nx_use_fine_brightness()
+        self.assertEqual(self.state()["alarms"][0]["station"], TONE_STATION)
+
+        self.advance(60)
+        ringing = self.state()
+        self.assertEqual(ringing["connected_ip"], "")
+        self.assertEqual(ringing["player"]["status"], "Wiedergabe")
+        self.assertTrue(ringing["player"]["alarm_tone"])
+        self.assertEqual(ringing["player"]["volume"], -42)
+        self.assertEqual(ringing["brightness"], 20)
+        self.assertEqual(self.radio.http_statuses, [])
+
+        self.advance(60)
+        expired = self.state()
+        self.assertFalse(expired["player"]["alarm_tone"])
+        self.assertEqual(expired["player"]["status"], "Gestoppt")
+        self.assertEqual(expired["brightness"], 70)
+
+    def test_alarm_stream_failure_switches_to_tone_and_power_stops_it(self):
+        self.local("06:59")
+        self.alarm(1, "07:00")
+        self.radio.set_link("stream", False)
+        self.advance(60)
+        self.advance(1)
+        ringing = self.state()
+        self.assertEqual(ringing["player"]["status"], "Wiedergabe")
+        self.assertTrue(ringing["player"]["alarm_tone"])
+        self.assertEqual(ringing["alarms"][0]["station"], 5)
+
+        self.radio.set_link("lan", False)
+        self.assertTrue(self.state()["player"]["alarm_tone"])
+        self.control("key", value=38)
+        dismissed = self.state()
+        self.assertEqual(dismissed["player"]["status"], "Gestoppt")
+        self.assertFalse(dismissed["player"]["alarm_tone"])
+        self.assertFalse(dismissed["standby"])
+
+    def test_playing_alarm_stream_falls_back_when_the_link_drops(self):
+        self.local("06:59")
+        self.alarm(1, "07:00")
+        self.advance(60)
+        self.advance(1)
+        self.assertEqual(self.state()["player"]["status"], "Wiedergabe")
+        self.assertFalse(self.state()["player"]["alarm_tone"])
+
+        self.radio.set_link("stream", False)
+        self.assertEqual(self.state()["player"]["status"], "Wiedergabe")
+        self.assertTrue(self.state()["player"]["alarm_tone"])
+        self.control("stop")
+        self.assertFalse(self.state()["player"]["alarm_tone"])
+
+    def test_alarm_stream_stuck_loading_switches_to_tone(self):
+        self.local("06:59")
+        self.alarm(1, "07:00")
+        self.advance(60)
+        self.radio.playing.deadline += 180
+        self.assertEqual(self.state()["player"]["status"], "Lädt")
+        self.advance(25)
+        self.assertEqual(self.state()["player"]["status"], "Wiedergabe")
+        self.assertTrue(self.state()["player"]["alarm_tone"])
 
     def test_remap_disable_and_long_press_stay_separate(self):
         self.local("06:59")

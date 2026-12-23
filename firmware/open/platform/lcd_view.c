@@ -300,6 +300,10 @@ static void station_row(uint8_t *f, int row, bool favorites)
 
 static void station_title(uint8_t *f)
 {
+    if (nx_alarm_tone_active()) {
+        headline(f, 17, nx_label(NXL_WAKE_TONE));
+        return;
+    }
     if (!nx_station_count()) {
         center(f, 20, nx_label(NXL_EMPTY_LIST));
         return;
@@ -410,8 +414,11 @@ static void clock_footer(uint8_t *frame)
     const uint8_t *icon = player == NX_PLAYING ? play : player == NX_OPENING ? antenna :
                           player == NX_STOPPED ? stop : warning;
     stamp(frame, 1, 55, icon, 9);
-    if (nx_active_station() >= 0)
-        abbreviated(frame, 12, 55, nx_station_name(nx_active_station()), 15);
+    int station = nx_active_station();
+    if (nx_alarm_tone_active())
+        abbreviated(frame, 12, 55, nx_label(NXL_WAKE_TONE), 15);
+    else if (station >= 0)
+        abbreviated(frame, 12, 55, nx_station_name(station), 15);
     char volume[5];
     unsigned width = volume_text(volume);
     text(frame, NX_LCD_WIDTH - 1 - 6 * width, 55, volume);
@@ -454,7 +461,8 @@ static void playback(uint8_t *f, int row, const char *s, const char *hhmm)
         else if (width > NX_LCD_WIDTH) center(f, 38, s);
         else {
             int state = nx_player_status();
-            bool gauge = (state == NX_PLAYING || state == NX_OPENING) && width <= 96;
+            bool gauge = (state == NX_PLAYING || state == NX_OPENING) && width <= 96 &&
+                         !nx_alarm_tone_active();
             const uint8_t *icon = state == NX_PLAYING ? play : state == NX_STOPPED ? stop :
                                   state == NX_OPENING ? antenna : warning;
             unsigned x = ((gauge ? 96 : NX_LCD_WIDTH) - width) / 2;

@@ -17,7 +17,7 @@ enum nx_keycode {
 };
 enum nx_action {
     NX_NONE, NX_OPEN_STREAM, NX_STOP_STREAM, NX_SET_VOLUME, NX_SET_BRIGHTNESS,
-    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN
+    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN, NX_OPEN_TONE
 };
 enum nx_page {
     NX_MENU, NX_STATIONS, NX_NOW_PLAYING, NX_SETTINGS, NX_NETWORK_MENU,
@@ -46,9 +46,9 @@ int nx_clock_synced(void);
 int nx_clock_utc(uint32_t *unix_time);
 int nx_clock_configure(const struct nx_clock_config *config, const char *time);
 int nx_clock_sync(unsigned unix_time);
-enum { NX_ALARM_COUNT = 5, NX_ALARM_MAX_DURATION_MINUTES = 1440 };
+enum { NX_ALARM_COUNT = 5, NX_ALARM_MAX_DURATION_MINUTES = 1440, NX_ALARM_TONE_STATION = -2 };
 struct nx_alarm {
-    int station, enabled;
+    int station, enabled; /* Station index, -1 if unassigned, or NX_ALARM_TONE_STATION. */
     unsigned minute, volume, brightness, duration; /* Duration in minutes, 0 for unlimited. */
 };
 const struct nx_alarm *nx_alarm_at(unsigned slot);
@@ -57,6 +57,8 @@ const struct nx_alarm *nx_alarm_at(unsigned slot);
 unsigned nx_clock_alarm_line(char *out, unsigned capacity, unsigned slot);
 int nx_alarm_configure(unsigned slot, const struct nx_alarm *alarm);
 int nx_alarm_toggle(unsigned slot);
+int nx_alarm_tone_active(void);
+int nx_alarm_stream_request(unsigned request);
 
 enum { NX_MQTT_DEFAULT_PORT = 1883, NX_MQTT_BASE_BYTES = 63 };
 struct nx_mqtt_config {

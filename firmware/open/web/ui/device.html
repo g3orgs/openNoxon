@@ -368,10 +368,11 @@ button.danger:hover{background:#fee1dc}
         <label class="check"><input type="checkbox" id="alarmEnabled"> <span data-i18n="alarmEnabled">Täglich aktiv</span></label>
         <div class="grid">
           <label><span data-i18n="clock">Uhrzeit</span><input id="alarmTime" type="time" required></label>
-          <label><span data-i18n="stations">Sender</span><select id="alarmStation"></select></label>
+          <label><span data-i18n="alarmSource">Wecksignal</span><select id="alarmStation" aria-describedby="alarmToneFallback"></select></label>
           <label><span data-i18n="volume">Lautstärke</span> (%)<input id="alarmVolume" type="number" min="0" max="100" step="1" required></label>
           <label><span data-i18n="brightness">Helligkeit</span> (%)<input id="alarmLight" type="number" min="0" max="100" step="1" required></label>
         </div>
+        <small id="alarmToneFallback" class="row" data-i18n="alarmToneFallback" hidden>Wenn der Sender ausfällt, klingelt der lokale Weckton.</small>
         <div id="alarmDurationField" class="row" hidden>
           <label><span data-i18n="alarmDuration">Weckdauer (Minuten)</span>
             <input id="alarmDuration" type="number" min="0" max="1440" step="1" inputmode="numeric"
@@ -979,7 +980,18 @@ labels.alarmDurationHelp = ["0 = unbegrenzt. Mit ⏻ Standby beenden.", "0 = unl
   "0 = sans limite. Appuyez sur ⏻ Veille pour arrêter l’alarme."];
 labels.alarmSave = ["Alarm übernehmen", "Apply alarm", "Aplicar alarma", "Enregistrer l’alarme"];
 labels.alarmSaved = ["Alarm übernommen.", "Alarm accepted.", "Alarma aceptada.", "Alarme enregistrée."];
-labels.alarmChoose = ["Bitte einen Sender wählen.", "Select a station.", "Selecciona una emisora.", "Choisissez une station."];
+labels.alarmChoose = ["Bitte ein Wecksignal wählen.", "Select an alarm source.", "Selecciona una fuente de alarma.", "Choisissez une source pour l’alarme."];
+labels.alarmSource = ["Wecksignal", "Alarm source", "Fuente de alarma", "Source de l’alarme"];
+labels.alarmTone = ["Weckton", "Alarm tone", "Tono de alarma", "Sonnerie"];
+labels.alarmToneFallback = ["Wenn der Sender ausfällt, klingelt der lokale Weckton.",
+  "The local alarm tone plays if the station is unavailable.",
+  "Si falla la emisora, se reproduce el tono de alarma local.",
+  "Si la station est indisponible, la sonnerie locale retentit."];
+const ALARM_TONE_STATION = -2;
+function validAlarmSource(station, state) {
+  return (station === ALARM_TONE_STATION && state.capabilities?.alarm_tone === true) ||
+    (Number.isInteger(station) && station >= 0 && station < state.stations.length);
+}
 let currentAlarm = 1;
 let editingAlarm = false;
 let alarmRevision;
@@ -989,6 +1001,8 @@ function renderAlarms(state, force = false) {
   if (!Array.isArray(alarms)) return;
   const alarm = alarms.find(item => item.slot === currentAlarm);
   const hasDuration = Number.isInteger(alarm?.duration);
+  const hasTone = state.capabilities?.alarm_tone === true;
+  by("alarmToneFallback").hidden = !hasTone;
   by("alarmDurationField").hidden = !hasDuration;
   by("alarmDuration").disabled = !hasDuration;
   if (!force && (editingAlarm || by("alarmForm").contains(document.activeElement))) return;
@@ -998,6 +1012,7 @@ function renderAlarms(state, force = false) {
   slot.value = String(currentAlarm);
   if (!alarm) return;
   by("alarmStation").replaceChildren(new Option(t("noStation"), -1),
+    ...(hasTone ? [new Option(t("alarmTone"), ALARM_TONE_STATION)] : []),
     ...state.stations.map((station, index) => new Option(station, index)));
   by("alarmStation").value = String(alarm.station);
   by("alarmEnabled").checked = alarm.enabled;
@@ -1041,8 +1056,7 @@ function renderClockPreview(state, playerKey, station, volume) {
   put("screenClockVolume", state.player?.muted === true ? "0 %" : volume);
 
   const alarms = Array.isArray(state.alarms) ? state.alarms.filter(alarm =>
-    alarm?.enabled && Number.isInteger(alarm.station) && alarm.station >= 0 &&
-    alarm.station < state.stations.length && /^\d{1,2}:\d{2}$/.test(alarm.time)) : [];
+    alarm?.enabled && validAlarmSource(alarm.station, state) && /^\d{1,2}:\d{2}$/.test(alarm.time)) : [];
   const summary = by("screenClockAlarms");
   summary.hidden = !alarms.length;
   summary.textContent = alarms.length ? t("alarmSlot") + ":" : "";
@@ -1071,7 +1085,7 @@ function apply(state) {
     "Streamfehler":"streamError", "Audiofehler":"audioError"};
   const playerKey = playerKeys[player?.status] || "noPlayback";
   const status = t(playerKey);
-  const name = Number.isInteger(current) ? names[current] : "";
+  const name = player?.alarm_tone === true ? t("alarmTone") : Number.isInteger(current) ? names[current] : "";
   const isPlaying = !!name && (player.status === "Lädt" || player.status === "Wiedergabe");
   const volume = Number.isInteger(player?.volume) ? volumeLabel(player.volume) : empty;
   const muted = player?.muted === true;
@@ -1259,8 +1273,8 @@ by("alarmForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (by("alarmFields").disabled) return;
   const enabled = by("alarmEnabled").checked;
-  const station = Number(by("alarmStation").value);
-  if (enabled && station < 0) {
+  const station = Number(by("alarmStation").value || "-1");
+  if (enabled && !validAlarmSource(station, data)) {
     message("alarmMessage", t("alarmChoose"), true);
     return;
   }

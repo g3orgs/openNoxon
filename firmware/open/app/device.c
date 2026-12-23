@@ -69,6 +69,10 @@ int nx_device_step(struct nx_device *device) {
             redraw(device);
             return 1;
         case NX_OPEN_STREAM: ports->play(context, request, nx_action_url()); break;
+        case NX_OPEN_TONE:
+            if (ports->play_tone) ports->play_tone(context, request);
+            else nx_device_player(request, NX_OUTPUT_ERROR);
+            break;
         case NX_STOP_STREAM: ports->stop(context, request); break;
         case NX_SET_VOLUME: ports->volume(context, nx_volume(), nx_muted()); break;
         case NX_SET_BRIGHTNESS: ports->backlight(context, (unsigned)nx_action_value()); break;

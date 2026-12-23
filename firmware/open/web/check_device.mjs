@@ -124,7 +124,8 @@ try {
   assert.equal((await state()).saver_seconds,0);
   await page.selectOption("#alarmSlot","5");
   await page.fill("#alarmTime","07:25");
-  await page.selectOption("#alarmStation","5");
+  assert.equal(await page.textContent('#alarmStation option[value="-2"]'),"Weckton");
+  await page.selectOption("#alarmStation","-2");
   await page.fill("#alarmVolume","40");
   await page.fill("#alarmLight","20");
   assert.equal(await page.inputValue("#alarmDuration"),"0");
@@ -136,13 +137,14 @@ try {
   assert.equal((await state()).alarms[4].duration,0);
   await page.click("#alarmSave");
   await ready();
-  const savedAlarm = {slot:5, enabled:true, time:"07:25", station:5, volume:40, brightness:20, duration:25};
+  const savedAlarm = {slot:5, enabled:true, time:"07:25", station:-2, volume:40, brightness:20, duration:25};
   assert.deepEqual((await state()).alarms[4], savedAlarm);
   assert.deepEqual(JSON.parse(await download("#exportSettings")).alarms[4], savedAlarm);
   await page.selectOption("#alarmSlot","1");
   assert.equal(await page.inputValue("#alarmDuration"),"0");
   await page.selectOption("#alarmSlot","5");
   assert.equal(await page.inputValue("#alarmDuration"),"25");
+  assert.equal(await page.inputValue("#alarmStation"),"-2");
   await page.click("#stations li:first-child [data-action=play]");
   await page.waitForFunction(() => document.getElementById("playbackStatus").textContent === "Wiedergabe");
   await remote(36);
@@ -389,8 +391,13 @@ try {
   await page.waitForFunction(() => document.getElementById("playbackStatus").textContent === "Wiedergabe");
   await page.click("#stop");
   await ready();
+  const noStations = {...await state(), stations:[], station_urls:[], favorites:[]};
+  await page.evaluate(snapshot => window.apply(snapshot), noStations);
+  assert.deepEqual(await page.locator("#alarmStation option").allTextContents(), ["Kein Sender gewählt", "Weckton"]);
+  await page.selectOption("#alarmStation", "-2");
+  assert.equal(await page.inputValue("#alarmStation"), "-2");
   assert.deepEqual(errors,[]);
-  console.log("Chromium: 4 languages, responsive layout, clock, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, presets, station management, JSON, CSV, validation and playback passed");
+  console.log("Chromium: 4 languages, responsive layout, clock, alarm tone, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, presets, station management, JSON, CSV, validation and playback passed");
 } finally {
   lab.kill();
   if (browser) await browser.close();

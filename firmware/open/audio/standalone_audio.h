@@ -29,12 +29,17 @@ struct nx_standalone_audio {
     int16_t block[NX_AUDIO_BLOCK_FRAMES * NX_PCM_CHANNELS];
     enum nx_audio_status status;
     int sink_started;
+    int tone_active;
+    unsigned tone_position;
+    uint32_t tone_phase;
 };
 
 /* All calls run in the event loop. The sink must outlive the audio service. */
 void nx_standalone_audio_init(struct nx_standalone_audio *audio, const struct nx_audio_sink *sink);
 /* A zero token indicates there is no usable PCM sink. */
 uint32_t nx_standalone_audio_open(struct nx_standalone_audio *audio);
+/* Start the repeating local alarm tone without opening the MP3 decoder. */
+int nx_standalone_audio_open_tone(struct nx_standalone_audio *audio);
 size_t nx_standalone_audio_push(struct nx_standalone_audio *audio, uint32_t token,
                                 const uint8_t *input, size_t length);
 void nx_standalone_audio_eof(struct nx_standalone_audio *audio, uint32_t token);

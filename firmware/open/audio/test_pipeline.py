@@ -20,9 +20,9 @@ def main():
     audio = Path(__file__).resolve().parent
     with TemporaryDirectory(prefix="opennoxon-pipeline-") as work:
         executable = Path(work) / "pipeline"
-        check_call([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                    str(audio/"test_pipeline.c"), str(audio/"pipeline.c"), str(audio/"pcm.c"),
-                    str(audio.parent/"codec/noxon_mp3.c"), "-o", str(executable)])
+        flags = [cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
+        common = [str(audio/"pipeline.c"), str(audio/"pcm.c"), str(audio.parent/"codec/noxon_mp3.c")]
+        check_call([*flags, str(audio/"test_pipeline.c"), *common, "-o", str(executable)])
         for channels in (1, 2):
             stream = generate(channels=channels)
             expected = s16(reference(stream))
@@ -33,6 +33,10 @@ def main():
             assert max(abs(got - want / 10) for got, want in zip(actual, expected)) < 1
             muted = run([executable, "mute"], input=stream, capture_output=True, check=True).stdout
             assert len(muted) == len(actual)*2 and not any(muted)
+        standalone = Path(work) / "standalone"
+        check_call([*flags, str(audio/"test_standalone_audio.c"), str(audio/"standalone_audio.c"),
+                    *common, "-o", str(standalone)])
+        run([standalone], input=stream, check=True)
     print("MP3 → PCM: stereo and mono, −20 dB, mute and stale/stop handling passed")
 
 

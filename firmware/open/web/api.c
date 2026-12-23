@@ -217,7 +217,7 @@ static void device_fields(struct writer *out)
     byte(out, ',');
     field(out, "dns", nx_lan_text(NX_DNS));
     byte(out, '}');
-    text(out, ",\"capabilities\":{\"network\":true,\"playback\":true,\"wlan_profile\":true,\"wlan\":");
+    text(out, ",\"capabilities\":{\"network\":true,\"playback\":true,\"alarm_tone\":true,\"wlan_profile\":true,\"wlan\":");
     text(out, nx_wlan_ready() ? "true" : "false");
     text(out, ",\"wlan_scan\":");
     text(out, nx_wlan_scan_available() ? "true" : "false");
@@ -236,6 +236,7 @@ static void device_fields(struct writer *out)
     field(out, "status", states[player >= NX_STOPPED && player <= NX_OUTPUT_ERROR ? player : NX_STOPPED]);
     text(out, ",\"station\":");
     integer(out, nx_active_station());
+    text(out, nx_alarm_tone_active() ? ",\"alarm_tone\":true" : ",\"alarm_tone\":false");
     text(out, ",\"volume\":");
     integer(out, nx_volume());
     text(out, nx_muted() ? ",\"muted\":true}" : ",\"muted\":false}");
