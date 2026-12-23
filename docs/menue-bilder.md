@@ -27,14 +27,18 @@ Drücke **Setup** (Zahnräder) auf der Fernbedienung. Im Browser öffnet **Menü
 ## Alarme einrichten
 
 1. Drücke **Setup → Play**, um **Alarme** zu öffnen. Wähle einen der fünf Plätze und bestätige mit **Play**.
-2. Stelle den Alarm auf **An** und trage **Stunde**, **Minute**, **Sender**, **Lautstärke** und **Helligkeit** ein. Mit **→** öffnest du den jeweiligen Wert, mit **↑/↓** änderst du ihn. Beim Feld **Sender** siehst du unten den Namen zur gewählten Nummer.
+2. Stelle den Alarm auf **An** und trage **Stunde**, **Minute**, **Sender**, **Lautstärke**, **Helligkeit** und **Dauer** ein. Mit **→** öffnest du den jeweiligen Wert, mit **↑/↓** änderst du ihn. Beim Feld **Sender** siehst du unten den Namen zur gewählten Nummer.
 3. Scrolle nach unten auf **Übernehmen** und drücke **Play**. In der Übersicht kannst du einen konfigurierten Alarm durch langes Halten der zugehörigen Taste **1–5** umschalten.
+
+Die **Dauer** stellst du je Alarm in Minuten ein. Im Browser findest du unter **Alarme** das Feld **Weckdauer (Minuten)**. Speichere dort mit **Alarm übernehmen**. Bei **0** zeigt das Gerät **Unbegrenzt**. Eine Dauer zwischen **1 und 1440 Minuten** schaltet das Radio nach Ablauf in Standby.
+
+Beim Navigieren bleibt die Alarmhelligkeit aktiv. **Stop** hält den Stream an. Mit **Power** am Gerät oder auf der Fernbedienung beziehungsweise **⏻ Standby** im Browser beendest du den Alarm.
 
 ![Alarmliste mit fünf Plätzen und zwei eingeschalteten Alarmen](screenshots/display-alarme.png)
 
-| Alarmprofil · obere Felder | Alarmprofil · Helligkeit und Übernehmen |
+| Alarmprofil · obere Felder | Alarmprofil · Helligkeit, Dauer und Übernehmen |
 | --- | --- |
-| ![Alarmprofil mit Ein-Aus-Schalter, Stunde, Minute, Sender und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil des Alarmprofils mit Displayhelligkeit und Übernehmen](screenshots/display-alarmprofil-werte.png) |
+| ![Alarmprofil mit Ein-Aus-Schalter, Stunde, Minute, Sender und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil des Alarmprofils mit 20 Prozent Helligkeit, 30 Minuten Dauer und Übernehmen](screenshots/display-alarmprofil-werte.png) |
 
 ## Einstellungen
 

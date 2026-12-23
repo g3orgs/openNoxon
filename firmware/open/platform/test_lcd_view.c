@@ -460,7 +460,8 @@ static void favorite_and_clock_views(void)
 static void home_alarms(void)
 {
     nx_init();
-    assert(nx_alarm_configure(1, &(struct nx_alarm){0, 1, 420, 40, 20}));
+    assert(nx_alarm_configure(1, &(struct nx_alarm){
+        .station = 0, .enabled = 1, .minute = 420, .volume = 40, .brightness = 20}));
     nx_key(NX_PLAY);
     draw(NX_ALARMS);
     assert(strstr(nx_line(1), "07:00") && !strstr(nx_line(6), "Groove Salad"));
@@ -506,8 +507,10 @@ static void clock_alarm_header_and_footer(void)
     assert(nx_set_language(NX_LANG_DE));
 
     for (unsigned slot = 3; slot <= NX_ALARM_COUNT; ++slot) assert(nx_alarm_toggle(slot));
-    assert(nx_alarm_configure(1, &(struct nx_alarm){5, 1, 1253, 40, 20}));
-    assert(nx_alarm_configure(2, &(struct nx_alarm){5, 1, 1439, 40, 20}));
+    assert(nx_alarm_configure(1, &(struct nx_alarm){
+        .station = 5, .enabled = 1, .minute = 1253, .volume = 40, .brightness = 20}));
+    assert(nx_alarm_configure(2, &(struct nx_alarm){
+        .station = 5, .enabled = 1, .minute = 1439, .volume = 40, .brightness = 20}));
     unsigned slot = nx_clock_alarm_line(line, sizeof line, 0);
     assert(slot == 2 && !strcmp(line, "Alarm: (1) 20:53 Uhr (2) 23:59 Uhr"));
     slot = nx_clock_alarm_line(line, sizeof line, slot);
@@ -559,6 +562,40 @@ static void standby_lcd(void)
     draw(NX_MENU);
 }
 
+static void screensaver_alarm_minute(void)
+{
+    nx_init();
+    nx_input_time(1000);
+    const struct nx_clock_config clock = {.server = "pool.ntp.org", .offset = 60};
+    const struct nx_alarm alarm = {
+        .station = 5, .enabled = 1, .minute = 8 * 60 + 15, .volume = 40, .brightness = 60
+    };
+    assert(nx_clock_configure(&clock, "08:14"));
+    assert(nx_alarm_configure(1, &alarm));
+    assert(nx_set_saver_seconds(2) && nx_set_saver_brightness(20));
+    while (nx_poll()) {}
+
+    assert(nx_input_time(3000) && nx_page() == NX_CLOCK_INFO);
+    assert(nx_poll() == NX_SET_BRIGHTNESS && nx_action_value() == 20);
+    assert(!nx_input_time(60999));
+    assert(nx_player_status() == NX_STOPPED);
+    assert(!strcmp(nx_clock_time(), "08:14"));
+    assert(nx_poll() == NX_NONE);
+
+    assert(nx_input_time(61000) && nx_page() == NX_CLOCK_INFO);
+    assert(nx_player_status() == NX_OPENING);
+    draw(NX_CLOCK_INFO);
+    uint8_t at_alarm[NX_LCD_BYTES];
+    memcpy(at_alarm, screen.frame, sizeof at_alarm);
+    draw_time(NX_CLOCK_INFO, "08:15");
+    assert(!memcmp(at_alarm, screen.frame, sizeof at_alarm));
+    draw_time(NX_CLOCK_INFO, "08:14");
+    assert(memcmp(at_alarm, screen.frame, sizeof at_alarm));
+    assert(nx_poll() == NX_SET_VOLUME);
+    assert(nx_poll() == NX_SET_BRIGHTNESS && nx_action_value() == 60);
+    assert(nx_poll() == NX_OPEN_STREAM && nx_action_value() == 5);
+}
+
 int main(void)
 {
     memset(&screen, 0xa5, sizeof screen);
@@ -581,6 +618,7 @@ int main(void)
     home_alarms();
     wifi_buffer_and_address();
     standby_lcd();
+    screensaver_alarm_minute();
     puts("LCD graphics: favorites, radio clock, playback, brightness, keys, maintenance, network, WiFi scan, masking, languages, About and row service OK");
     return 0;
 }

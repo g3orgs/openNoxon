@@ -353,11 +353,11 @@ def verify(image, symbols, *, clock_running):
         # Feed both the front-panel and NEC tap/hold/release sequences
         # through the real alarm menu with a preset already assigned.
         def enabled():
-            return unpack("<iiIII", vm.mem_read(call("nx_alarm_at", 1), 20))[1]
+            return unpack("<iiIIII", vm.mem_read(call("nx_alarm_at", 1), 24))[1]
 
         run_ms(190)
         call("nx_init")
-        vm.mem_write(EVENT + 4, pack("<iiIII", 0, 0, 420, 40, 20))
+        vm.mem_write(EVENT + 4, pack("<iiIIII", 0, 0, 420, 40, 20, 0))
         assert call("nx_alarm_configure", 1) == 1
         assert call("nx_preset_assign", 1, 1) == 1
         call("nx_key", STATIONS_KEY)

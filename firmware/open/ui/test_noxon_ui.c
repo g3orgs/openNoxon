@@ -1376,8 +1376,103 @@ static void standby_and_alarm(void)
     assert(nx_page() == NX_NOW_PLAYING && nx_player_status() == NX_OPENING);
     action(NX_SET_VOLUME, -42);
     action(NX_SET_BRIGHTNESS, 20);
-    action(NX_OPEN_STREAM, 5);
+    request = action(NX_OPEN_STREAM, 5);
+    nx_player_result_for(request, NX_PLAYING);
+    nx_input_time(421000);
+    assert(nx_backlight_level() == 20 && nx_player_status() == NX_PLAYING);
+    nx_key(NX_STOP);
+    action(NX_STOP_STREAM, 0);
+    nx_input_time(431000);
+    assert(nx_backlight_level() == 20 && nx_page() == NX_CLOCK_INFO);
+    nx_key(NXK_POWER);
+    action(NX_SET_BRIGHTNESS, 0);
+    nx_key(NXK_POWER);
+    action(NX_SET_BRIGHTNESS, 70);
     assert(nx_poll() == NX_NONE);
+}
+
+static void timed_alarm_backlight_and_standby(void)
+{
+    uint32_t start = UINT32_MAX - 90000u;
+    init();
+    nx_input_time(start);
+    const struct nx_clock_config clock = {.server = "pool.ntp.org", .offset = 60};
+    const struct nx_alarm alarm = {
+        .station = 5, .enabled = 1, .minute = 7 * 60, .volume = 40, .brightness = 20, .duration = 1
+    };
+    assert(nx_clock_configure(&clock, "06:59"));
+    assert(nx_alarm_configure(1, &alarm));
+    assert(nx_set_saver_seconds(2) && nx_set_saver_brightness(10));
+    action(NX_SAVE, 0);
+
+    assert(nx_input_time(start + 2000u) && nx_page() == NX_CLOCK_INFO);
+    action(NX_SET_BRIGHTNESS, 10);
+    assert(nx_input_time(start + 60000u) && nx_page() == NX_CLOCK_INFO);
+    action(NX_SET_VOLUME, -42);
+    action(NX_SET_BRIGHTNESS, 20);
+    unsigned request = action(NX_OPEN_STREAM, 5);
+    nx_player_result_for(request, NX_PLAYING);
+    assert(nx_set_brightness(70));
+    action(NX_SAVE, 0);
+    nx_key(NX_STATIONS_KEY);
+    assert(nx_page() == NX_STATIONS && nx_backlight_level() == 20 && nx_poll() == NX_NONE);
+    nx_input_time(start + 119999u);
+    assert(nx_page() == NX_CLOCK_INFO && nx_backlight_level() == 20 && nx_player_request() == request);
+
+    assert(nx_input_time(start + 120000u) && nx_page() == NX_STANDBY);
+    assert(!strcmp(nx_clock_time(), "07:01") && nx_player_status() == NX_STOPPED);
+    action(NX_STOP_STREAM, 0);
+    action(NX_SET_BRIGHTNESS, 0);
+    nx_key(NXK_POWER);
+    action(NX_SET_BRIGHTNESS, 70);
+    assert(nx_poll() == NX_NONE);
+}
+
+static void alarm_duration_menu_and_snapshot(void)
+{
+    unsigned char legacy[NX_SNAPSHOT_BYTES];
+    unsigned char saved[NX_SNAPSHOT_BYTES];
+    init();
+    assert(nx_set_saver_seconds(2));
+    int legacy_size = nx_config_snapshot(legacy, sizeof legacy);
+    assert(legacy_size == 2048 && legacy[4] == 7);
+    nx_key(NX_PLAY);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_ALARM_EDIT);
+    nx_key(NX_UP);
+    nx_key(NX_UP);
+    shows(5, "Dauer");
+    shows(5, "Unbegrenzt");
+    nx_key(NX_DIGIT_1);
+    nx_key(NX_DIGIT_4);
+    nx_key(NX_DIGIT_4);
+    nx_key(NX_DIGIT_0);
+    shows(5, "1440");
+    nx_key(NX_PLAY);
+    nx_key(NX_DOWN);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_ALARMS && nx_alarm_at(1)->duration == NX_ALARM_MAX_DURATION_MINUTES);
+    struct nx_alarm invalid = *nx_alarm_at(1);
+    ++invalid.duration;
+    assert(!nx_alarm_configure(1, &invalid));
+    int size = nx_config_snapshot(saved, sizeof saved);
+    assert(size == legacy_size && saved[4] == 7);
+    assert(nx_config_restore(legacy, (unsigned)legacy_size));
+    assert(nx_alarm_at(1)->duration == 0);
+    assert(nx_config_restore(saved, (unsigned)size));
+    assert(nx_alarm_at(1)->duration == NX_ALARM_MAX_DURATION_MINUTES);
+
+    struct nx_alarm last = *nx_alarm_at(NX_ALARM_COUNT);
+    last.duration = 5;
+    assert(nx_alarm_configure(NX_ALARM_COUNT, &last));
+    while (nx_station_count() < NX_STATION_LIMIT)
+        assert(nx_station_add("Test", "http://example.test/stream"));
+    size = nx_config_snapshot(saved, sizeof saved);
+    assert(size == NX_SNAPSHOT_BYTES && saved[4] == 7);
+    init();
+    assert(nx_config_restore(saved, (unsigned)size));
+    assert(nx_alarm_at(1)->duration == NX_ALARM_MAX_DURATION_MINUTES);
+    assert(nx_alarm_at(NX_ALARM_COUNT)->duration == 5);
 }
 
 static void saver_backlight(void)
@@ -1468,6 +1563,8 @@ int main(void)
     mqtt_snapshot();
     expanded_presets_and_clock_play();
     standby_and_alarm();
+    timed_alarm_backlight_and_standby();
+    alarm_duration_menu_and_snapshot();
     saver_backlight();
     puts("openNoxon native UI tests passed");
     return 0;

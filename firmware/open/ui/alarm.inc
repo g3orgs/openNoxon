@@ -3,6 +3,7 @@ static int alarm_valid(const struct nx_alarm *alarm, int stations_available)
 {
     return alarm && (unsigned)alarm->enabled <= 1 && alarm->minute < 1440 &&
            alarm->volume <= 100 && alarm->brightness <= 100 &&
+           alarm->duration <= NX_ALARM_MAX_DURATION_MINUTES &&
            alarm->station >= -1 && alarm->station < stations_available &&
            (!alarm->enabled || alarm->station >= 0);
 }
@@ -15,7 +16,7 @@ const struct nx_alarm *nx_alarm_at(unsigned slot)
 static int same_alarm(const struct nx_alarm *a, const struct nx_alarm *b)
 {
     return a->station == b->station && a->enabled == b->enabled && a->minute == b->minute &&
-           a->volume == b->volume && a->brightness == b->brightness;
+           a->volume == b->volume && a->brightness == b->brightness && a->duration == b->duration;
 }
 
 int nx_alarm_configure(unsigned slot, const struct nx_alarm *alarm)
@@ -65,7 +66,12 @@ static int alarm_check(void)
     if (!first) return 0;
     nx_user_activity();
     set_runtime_volume((int)((first->volume * 45 + 50) / 100) - 60, 0);
-    set_runtime_brightness(brightness_level((int)first->brightness));
+    int before = nx_backlight_level();
+    radio.alarm_active = 1;
+    radio.alarm_brightness = (int)first->brightness;
+    radio.alarm_started_ms = radio.input_ms;
+    radio.alarm_duration_ms = first->duration * UINT32_C(60000);
+    if (nx_backlight_level() != before) apply_brightness();
     if (!active_playback() || radio.active_station != first->station) {
         int clock_view = radio.page == NX_CLOCK_INFO;
         play(first->station);
@@ -75,8 +81,16 @@ static int alarm_check(void)
     return 1;
 }
 
+static int alarm_expire(uint32_t now)
+{
+    if (!radio.alarm_active || !radio.alarm_duration_ms ||
+        now - radio.alarm_started_ms < radio.alarm_duration_ms) return 0;
+    enter_standby();
+    return 1;
+}
+
 enum { ALARM_ENABLE, ALARM_HOUR, ALARM_MINUTE, ALARM_STATION, ALARM_VOLUME,
-       ALARM_BRIGHTNESS, ALARM_SAVE, ALARM_ITEMS };
+       ALARM_BRIGHTNESS, ALARM_DURATION, ALARM_SAVE, ALARM_ITEMS };
 
 static unsigned alarm_percent(int value)
 {
@@ -109,6 +123,15 @@ static void alarm_menu_key(int key)
     struct nx_alarm *draft = &radio.alarm_draft;
     int row = radio.row;
     int hour = (int)(draft->minute / 60), minute = (int)(draft->minute % 60);
+    if (row == ALARM_DURATION && key >= NX_DIGIT_0 && key <= NX_DIGIT_9) {
+        unsigned value = (radio.alarm_digits ? draft->duration * 10 : 0) +
+                         (unsigned)(key - NX_DIGIT_0);
+        if (value <= NX_ALARM_MAX_DURATION_MINUTES) {
+            draft->duration = value;
+            radio.alarm_digits = radio.alarm_editing = 1;
+        } else radio.message = NXL_INVALID;
+        return;
+    }
     if ((row == ALARM_HOUR || row == ALARM_MINUTE) && key >= NX_DIGIT_0 && key <= NX_DIGIT_9) {
         unsigned digit = (unsigned)(key - NX_DIGIT_0);
         unsigned value = radio.alarm_digits ? (unsigned)(row == ALARM_HOUR ? hour : minute) * 10 + digit : digit;
@@ -139,6 +162,10 @@ static void alarm_menu_key(int key)
             break;
         case ALARM_BRIGHTNESS:
             draft->brightness = alarm_percent((int)draft->brightness + adjust * 10);
+            break;
+        case ALARM_DURATION:
+            if (adjust > 0 && draft->duration < NX_ALARM_MAX_DURATION_MINUTES) ++draft->duration;
+            if (adjust < 0 && draft->duration) --draft->duration;
             break;
         }
     } else if (adjust) radio.row = move(row, ALARM_ITEMS, key);

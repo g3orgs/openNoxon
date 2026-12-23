@@ -41,6 +41,7 @@ enum wifi_phase { WIFI_IDLE, WIFI_PREPARE, WIFI_ASSOCIATE, WIFI_ADDRESS, WIFI_RE
 #ifdef NX_BOARD_LCD_GRAPHICS
 enum { BOOT_LOGO_DURATION_MS = 3000 };
 #endif
+enum { LCD_RETRY_DELAY_MS = 50 };
 
 struct standalone_radio {
     struct nx_device device;
@@ -50,6 +51,8 @@ struct standalone_radio {
     uint32_t received, key_events;
     unsigned player_request;
     bool player_announced, net_ready, lan_selected, ui_pending;
+    bool lcd_retry_pending;
+    uint32_t lcd_retry_at;
     bool settings_ready;
 #ifdef NX_BOARD_MQTT
     enum nx_mqtt_status mqtt_status;
@@ -299,17 +302,28 @@ static void display(void *context, const char *const *rows)
 {
     struct standalone_radio *r = context;
     (void)rows;
+    if (!r->board->lcd || (r->lcd_retry_pending &&
+        (int32_t)(nx_board_millis(NULL) - r->lcd_retry_at) < 0)) return;
 #ifdef NX_BOARD_LCD_GRAPHICS
     if (r->boot_logo) return;
-    if (nx_page() == NX_NOW_PLAYING || nx_page() == NX_CLOCK_INFO) {
-        const char *time = nx_clock_time();
-        for (unsigned i = 0; i < sizeof r->displayed_time; ++i) r->displayed_time[i] = time[i];
-        nx_lcd_draw_ui_time(r->framebuffer, display_line, r->displayed_time);
-    } else nx_lcd_draw_ui(r->framebuffer, display_line);
+    int page = nx_page();
+    const char *time = page == NX_NOW_PLAYING || page == NX_CLOCK_INFO ? nx_clock_time() : NULL;
+    if (time) nx_lcd_draw_ui_time(r->framebuffer, display_line, time);
+    else nx_lcd_draw_ui(r->framebuffer, display_line);
 #else
     nx_lcd_draw_text(r->framebuffer, display_line);
 #endif
-    if (r->board->lcd) nx_lcd_present(r->board->lcd, false, r->framebuffer);
+    if (!nx_lcd_present(r->board->lcd, false, r->framebuffer)) {
+        r->lcd_retry_at = nx_board_millis(NULL) + LCD_RETRY_DELAY_MS;
+        r->lcd_retry_pending = true;
+        return;
+    }
+    r->lcd_retry_pending = false;
+#ifdef NX_BOARD_LCD_GRAPHICS
+    if (time) {
+        for (unsigned i = 0; i < sizeof r->displayed_time; ++i) r->displayed_time[i] = time[i];
+    }
+#endif
 }
 
 static void brightness(void *context, unsigned percent)
@@ -1506,6 +1520,11 @@ void nx_standalone_main(void)
             if (nx_page() == NX_NOW_PLAYING || nx_page() == NX_CLOCK_MENU || nx_page() == NX_CLOCK_INFO) {
                 radio.device.redraw = 1;
             }
+        }
+        /* LCD writes can time out even when no further UI update is pending. */
+        if (radio.lcd_retry_pending && (int32_t)(nx_board_millis(NULL) - radio.lcd_retry_at) >= 0) {
+            radio.device.redraw = 1;
+            radio.ui_pending = true;
         }
         if (radio.ui_pending) {
             radio.ui_pending = false;

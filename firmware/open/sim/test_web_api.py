@@ -26,6 +26,25 @@ class WebApiTests(TestCase):
         body = dumps({"action": action, **fields}).encode()
         self.assertEqual(self.radio.device_web_control(body), {"ok": True})
 
+    def test_alarm_duration_is_optional_validated_and_persistent(self):
+        profile = dict(slot=1, time="08:15", station=5, volume=40, brightness=20, alarm_enabled=True)
+        self.assertEqual(self.device_state()["alarms"][0]["duration"], 0)
+        self.control("alarm", **profile, duration=1440)
+        saved = self.device_state()["alarms"][0]
+        self.assertEqual(saved["duration"], 1440)
+        profile.update(time="08:16", volume=55)
+        for duration in (-1, 1441, 15.5, None):
+            with self.assertRaises(ValueError):
+                self.control("alarm", **profile, duration=duration)
+        self.assertEqual(self.device_state()["alarms"][0], saved)
+
+        self.control("alarm", **profile)
+        self.radio.startup(self.radio.saved)
+        alarm = self.device_state()["alarms"][0]
+        self.assertEqual((alarm["time"], alarm["volume"], alarm["duration"]), ("08:16", 55, 1440))
+        self.control("alarm", **profile, duration=0)
+        self.assertEqual(self.device_state()["alarms"][0]["duration"], 0)
+
     def test_device_controls_follow_the_same_event_loop(self):
         first = self.device_state()
         self.assertEqual(first["connected_ip"], "192.0.2.42")
@@ -88,11 +107,21 @@ class WebApiTests(TestCase):
             with self.assertRaises(ValueError):
                 self.control(action, value=value)
 
+        self.assertFalse(self.device_state()["standby"])
         self.control("key", value=38)
-        self.assertEqual(self.device_state()["player"]["status"], "Gestoppt")
+        standby = self.device_state()
+        self.assertTrue(standby["standby"])
+        self.assertEqual(standby["player"]["status"], "Gestoppt")
         self.assertEqual(self.radio.lcd_frame(), "00" * 1024)
+        self.control("key", value=38)
+        awake = self.device_state()
+        self.assertFalse(awake["standby"])
+        self.assertEqual(awake["player"]["status"], "Gestoppt")
+        self.assertEqual(awake["screen"][0].strip(), "Wiedergabe")
+        self.control("key", value=38)
         self.control("play", station=2)
         self.clock.now += 1
+        self.assertFalse(self.device_state()["standby"])
         self.assertEqual(self.device_state()["player"]["status"], "Wiedergabe")
         self.assertEqual(self.device_state()["player"]["station"], 2)
 

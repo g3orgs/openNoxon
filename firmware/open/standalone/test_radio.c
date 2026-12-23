@@ -13,7 +13,7 @@ void nx_standalone_main(void);
 
 enum test_stage {
     WAIT_DHCP, WAIT_FOR_SPLASH_END, SELECT_STATION, PLAY_FIRST, WAIT_FOR_EOF,
-    PLAY_AGAIN, WAIT_TO_STOP, CHECK_STOP
+    PLAY_AGAIN, WAIT_TO_STOP, CHECK_STOP, WAIT_FOR_SAVER, WAIT_FOR_ALARM_FRAME
 };
 
 static jmp_buf done;
@@ -24,6 +24,8 @@ static unsigned lcd_page, lcd_frames, backlight, starts, stops, samples, first_s
 static uint32_t splash_complete_at, splash_replaced_at;
 static unsigned sink_started_at, draining_at, stopped_at, nonzero_samples;
 static unsigned opening, playing;
+static unsigned clock_frames;
+static uint32_t alarm_at, lcd_failed_at;
 static int peak;
 static bool sink_active, lan_peer_ready;
 static uint8_t lcd_pixels[NX_LCD_BYTES], station_pixels[NX_LCD_BYTES];
@@ -39,6 +41,13 @@ static bool lcd_write(void *unused, bool data, const uint8_t *bytes, size_t coun
         assert(bytes[2] == (0xb0u | lcd_page));
     } else {
         assert(count == NX_LCD_WIDTH);
+        if (stage == WAIT_FOR_ALARM_FRAME && !lcd_page && !lcd_failed_at &&
+            !strcmp(nx_clock_time(), "08:15")) {
+            assert(nx_player_status() == NX_OPENING);
+            assert(lcd_frames == clock_frames);
+            lcd_failed_at = clock_ms;
+            return false; /* The panel still holds the previous minute. */
+        }
         memcpy(lcd_pixels + lcd_page * NX_LCD_WIDTH, bytes, count);
         if (!lcd_frames) ++clock_ms; /* Model time spent transferring the logo. */
         if (++lcd_page == NX_LCD_PAGES) {
@@ -171,6 +180,8 @@ int nx_board_transmit(void *unused, const uint8_t *bytes, size_t size)
 
 int nx_board_receive(uint8_t *bytes, size_t capacity)
 {
+    /* No new stream event or user input may trigger the retry. */
+    if (stage == WAIT_FOR_ALARM_FRAME && clock_ms >= alarm_at) return 0;
     if (clock_reply_size) {
         assert(clock_reply_size <= capacity);
         memcpy(bytes, clock_reply, clock_reply_size);
@@ -203,7 +214,7 @@ int nx_board_read_char(void)
     }
 
     clock_ms += 5;
-    assert(clock_ms < 11000);
+    assert(clock_ms < (alarm_at ? alarm_at + 1000 : 11000));
     if (clock_ms - splash_complete_at < 3000) assert(lcd_frames == 1);
     int player = nx_player_status();
     assert(player != NX_PLAY_ERROR && player != NX_OUTPUT_ERROR);
@@ -259,7 +270,7 @@ int nx_board_read_char(void)
         assert(samples - first_samples < 40000 && sink_active);
         stage = CHECK_STOP;
         return 'x';
-    case CHECK_STOP:
+    case CHECK_STOP: {
         assert(player == NX_STOPPED && stops == 2 && !sink_active);
         if (clock_ms - stopped_at < 300) break;
         assert(nx_network_status() == NX_NET_UP && playing == 2);
@@ -274,7 +285,41 @@ int nx_board_read_char(void)
         assert(strstr(log_lines, "MP3 PCM output"));
         assert(strstr(log_lines, "LAN HTTP redirect"));
         assert(strstr(log_lines, "MP3 HTTP data"));
+        struct nx_clock_config clock = *nx_clock_config();
+        clock.offset = clock.dst = 0;
+        const struct nx_alarm alarm = {
+            .station = 5, .enabled = 1, .minute = 8 * 60 + 15,
+            .volume = 40, .brightness = 60,
+        };
+        uint32_t day = UINT32_C(1780000000) / 86400 * 86400;
+        assert(nx_clock_configure(&clock, "08:14"));
+        assert(nx_clock_sync(day + (8 * 60 + 14) * 60 + 58));
+        assert(nx_alarm_configure(1, &alarm));
+        assert(nx_set_saver_seconds(1));
+        alarm_at = clock_ms - 5 + 2000;
+        stage = WAIT_FOR_SAVER;
+        break;
+    }
+    case WAIT_FOR_SAVER: {
+        if (nx_page() != NX_CLOCK_INFO) break;
+        uint8_t expected[NX_LCD_BYTES];
+        nx_lcd_draw_ui_time(expected, nx_local_line, "08:14");
+        if (memcmp(expected, lcd_pixels, sizeof expected)) break;
+        clock_frames = lcd_frames;
+        stage = WAIT_FOR_ALARM_FRAME;
+        break;
+    }
+    case WAIT_FOR_ALARM_FRAME: {
+        if (!lcd_failed_at) break;
+        assert(nx_page() == NX_CLOCK_INFO && !strcmp(nx_clock_time(), "08:15"));
+        assert(clock_ms - lcd_failed_at < 250 && "LCD must retry before the next minute");
+        if (lcd_frames == clock_frames) break;
+        assert(clock_ms - lcd_failed_at >= 50);
+        uint8_t expected[NX_LCD_BYTES];
+        nx_lcd_draw_ui_time(expected, nx_local_line, "08:15");
+        assert(!memcmp(expected, lcd_pixels, sizeof expected));
         longjmp(done, 1);
+    }
     }
     return -1;
 }
@@ -293,7 +338,7 @@ int main(int argc, char **argv)
         assert(!"The radio main loop exited unexpectedly");
     }
     nx_test_lan_close();
-    printf("openNoxon host radio: 3 s splash with DHCP and UART, redirected MP3, %u PCM frames, replay and Stop OK\n",
+    printf("openNoxon host radio: 3 s splash with DHCP and UART, redirected MP3, %u PCM frames, replay, Stop and alarm LCD retry OK\n",
            first_samples);
     return 0;
 }

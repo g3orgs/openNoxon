@@ -17,7 +17,8 @@ static void byte(struct writer *out, char c)
 static void text(struct writer *out, const char *s)
 {
     char *at = out->at;
-    while (*s && at < out->end) *at++ = *s++;
+    const char *end = out->end;
+    while (*s && at < end) *at++ = *s++;
     out->at = at;
     if (*s) out->overflow = 1;
 }
@@ -179,14 +180,16 @@ static void device_fields(struct writer *out)
         if (i > 1) byte(out, ',');
         text(out, "{\"slot\":");
         integer(out, (int)i);
-        text(out, alarm->enabled ? ",\"enabled\":true," : ",\"enabled\":false,");
-        field(out, "time", time);
-        text(out, ",\"station\":");
+        text(out, alarm->enabled ? ",\"enabled\":true,\"time\":\"" : ",\"enabled\":false,\"time\":\"");
+        text(out, time);
+        text(out, "\",\"station\":");
         integer(out, alarm->station);
         text(out, ",\"volume\":");
         integer(out, (int)alarm->volume);
         text(out, ",\"brightness\":");
         integer(out, (int)alarm->brightness);
+        text(out, ",\"duration\":");
+        integer(out, (int)alarm->duration);
         byte(out, '}');
     }
     byte(out, ']');
@@ -253,7 +256,9 @@ static void device_fields(struct writer *out)
         if (i) byte(out, ',');
         quote(out, rows[i]);
     }
-    text(out, nx_page() == NX_CLOCK_INFO ? "],\"clock_view\":true" : "],\"clock_view\":false");
+    int current_page = nx_page();
+    text(out, current_page == NX_CLOCK_INFO ? "],\"clock_view\":true" : "],\"clock_view\":false");
+    text(out, current_page == NX_STANDBY ? ",\"standby\":true" : ",\"standby\":false");
     text(out, ",\"favorites\":[");
     int listed = 0;
     for (int i = 0; i < nx_station_count(); ++i) {
@@ -534,13 +539,14 @@ enum control_field {
     MQTT_ENABLED = 1 << 13, MQTT_HOST = 1 << 14, MQTT_PORT = 1 << 15,
     MQTT_USERNAME = 1 << 16, MQTT_PASSWORD = 1 << 17,
     MQTT_BASE_TOPIC = 1 << 18, MQTT_DISCOVERY = 1 << 19, SAVER_SECONDS = 1 << 20,
-    ALARM_ENABLED = 1 << 25, ALARM_VOLUME = 1 << 26, BRIGHTNESS = 1 << 27
+    ALARM_ENABLED = 1 << 25, ALARM_VOLUME = 1 << 26, BRIGHTNESS = 1 << 27,
+    ALARM_DURATION = 1 << 28
 };
 
 struct control {
     char action[16], name[33], url[192], revision[9];
     int station, slot, value;
-    unsigned saver_seconds;
+    unsigned saver_seconds, alarm_duration;
     int alarm_enabled, alarm_volume, brightness;
     struct nx_clock_config clock;
     struct nx_mqtt_config mqtt;
@@ -634,6 +640,9 @@ static unsigned read_control(struct reader *in, struct control *request)
         } else if (same(field_name, "alarm_enabled")) {
             field_mask = ALARM_ENABLED;
             valid = boolean(in, &request->alarm_enabled);
+        } else if (same(field_name, "duration")) {
+            field_mask = ALARM_DURATION;
+            valid = unsigned16(in, &request->alarm_duration);
         } else if (same(field_name, "volume")) {
             field_mask = ALARM_VOLUME;
             valid = decimal(in, &request->alarm_volume);
@@ -727,8 +736,11 @@ static int remote_key(int key, int held)
     return 1;
 }
 
-static int configure_alarm(const struct control *request)
+static int configure_alarm(const struct control *request, int has_duration)
 {
+    unsigned slot = (unsigned)request->slot;
+    const struct nx_alarm *previous = nx_alarm_at(slot);
+    if (!previous) return 0;
     const char *time = request->time;
     if (time[2] != ':' || time[5]) return 0;
     for (unsigned i = 0; i < 5; ++i)
@@ -739,9 +751,10 @@ static int configure_alarm(const struct control *request)
     const struct nx_alarm alarm = {
         .station = request->station, .enabled = request->alarm_enabled,
         .minute = hour * 60 + minute, .volume = (unsigned)request->alarm_volume,
-        .brightness = (unsigned)request->brightness
+        .brightness = (unsigned)request->brightness,
+        .duration = has_duration ? request->alarm_duration : previous->duration
     };
-    return nx_alarm_configure((unsigned)request->slot, &alarm);
+    return nx_alarm_configure(slot, &alarm);
 }
 
 static enum nx_web_result execute_control(struct control *request, size_t size, unsigned fields)
@@ -775,8 +788,8 @@ static enum nx_web_result execute_control(struct control *request, size_t size, 
     else if (same(request->action, "key_hold") && fields == (ACTION | VALUE))
         ok = remote_key(request->value, 1);
     else if (same(request->action, "alarm") &&
-             fields == (ACTION | SLOT | STATION | CLOCK_TIME | ALARM_ENABLED | ALARM_VOLUME | BRIGHTNESS))
-        ok = configure_alarm(request);
+             (fields & ~ALARM_DURATION) == (ACTION | SLOT | STATION | CLOCK_TIME | ALARM_ENABLED | ALARM_VOLUME | BRIGHTNESS))
+        ok = configure_alarm(request, (fields & ALARM_DURATION) != 0);
     else if (same(request->action, "alarm_toggle") && fields == (ACTION | SLOT))
         ok = nx_alarm_toggle((unsigned)request->slot);
     else if (same(request->action, "preset_save") && fields == (ACTION | SLOT | STATION))

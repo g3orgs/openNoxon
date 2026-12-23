@@ -42,10 +42,10 @@ const char *nx_clock_time(void);
 int nx_clock_synced(void);
 int nx_clock_configure(const struct nx_clock_config *config, const char *time);
 int nx_clock_sync(unsigned unix_time);
-enum { NX_ALARM_COUNT = 5 };
+enum { NX_ALARM_COUNT = 5, NX_ALARM_MAX_DURATION_MINUTES = 1440 };
 struct nx_alarm {
     int station, enabled;
-    unsigned minute, volume, brightness;
+    unsigned minute, volume, brightness, duration; /* Duration in minutes, 0 for unlimited. */
 };
 const struct nx_alarm *nx_alarm_at(unsigned slot);
 /* Format whole, enabled alarm entries. Start at slot index 0 and pass

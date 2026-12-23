@@ -96,6 +96,8 @@ header :focus-visible{outline-color:#fff}
 #screenClockVolume{flex:none}
 .remote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;max-width:22rem;margin:.5rem auto}
 .remote-grid button,.remote-presets button{min-height:2.75rem;padding-inline:.35rem;overflow-wrap:anywhere}
+#remotePower{grid-column:1/-1;gap:.45rem}
+#remotePower[aria-pressed=true]{background:#205199;border-color:#205199;color:#fff}
 .remote-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;max-width:22rem;margin:.5rem auto}
 .remote-presets button{touch-action:manipulation;user-select:none;-webkit-touch-callout:none}
 #stations svg{width:1.15rem;height:1.15rem;flex:none}
@@ -282,6 +284,7 @@ button.danger:hover{background:#fee1dc}
       <fieldset id="remoteFields" disabled>
         <legend data-i18n="remote">Fernbedienung</legend>
         <div class="remote-grid">
+          <button type="button" class="alt" id="remotePower" data-key="38" aria-pressed="false" hidden><span aria-hidden="true">⏻</span><span data-i18n="remotePower">Standby</span></button>
           <button type="button" class="alt" data-key="7" data-i18n="remoteHome">Menü</button>
           <button type="button" class="alt" data-key="1" data-label="up" aria-label="Hoch">↑</button>
           <button type="button" class="alt" data-key="9" data-i18n="remoteStop">Stop</button>
@@ -348,8 +351,10 @@ button.danger:hover{background:#fee1dc}
           <input id="saverSeconds" type="number" min="0" max="3600" step="1" inputmode="numeric"
                  required aria-describedby="saverHelp"></label>
         <p id="saverHelp" class="status" data-i18n="saverOff">0 deaktiviert die automatische Uhransicht.</p>
-        <label id="saverBrightnessField" class="row" hidden><span data-i18n="saverBrightness">Helligkeit im Bildschirmschoner</span> (%)
-          <input id="saverBrightness" type="number" min="0" max="100" step="1" inputmode="numeric" required disabled></label>
+        <div id="saverBrightnessField" class="row" hidden>
+          <div class="between"><label for="saverBrightness" data-i18n="saverBrightness">Helligkeit im Bildschirmschoner</label><output id="saverBrightnessValue" for="saverBrightness">–</output></div>
+          <input id="saverBrightness" type="range" min="0" max="100" step="1" disabled>
+        </div>
         <button id="saverSave" type="submit" class="row" data-i18n="saverApply">Bildschirmschoner übernehmen</button>
       </fieldset>
       <p id="saverMessage" class="notice" role="status"></p>
@@ -366,6 +371,12 @@ button.danger:hover{background:#fee1dc}
           <label><span data-i18n="stations">Sender</span><select id="alarmStation"></select></label>
           <label><span data-i18n="volume">Lautstärke</span> (%)<input id="alarmVolume" type="number" min="0" max="100" step="1" required></label>
           <label><span data-i18n="brightness">Helligkeit</span> (%)<input id="alarmLight" type="number" min="0" max="100" step="1" required></label>
+        </div>
+        <div id="alarmDurationField" class="row" hidden>
+          <label><span data-i18n="alarmDuration">Weckdauer (Minuten)</span>
+            <input id="alarmDuration" type="number" min="0" max="1440" step="1" inputmode="numeric"
+                   required disabled aria-describedby="alarmDurationHelp"></label>
+          <small id="alarmDurationHelp" data-i18n="alarmDurationHelp">0 = bis Standby.</small>
         </div>
         <button id="alarmSave" type="submit" class="row" data-i18n="alarmSave">Alarm übernehmen</button>
       </fieldset>
@@ -465,6 +476,7 @@ const labels = {
   favoriteAdd:["Als Favorit markieren","Add to favorites","Añadir a favoritos","Ajouter aux favoris"],
   favoriteRemove:["Aus Favoriten entfernen","Remove from favorites","Quitar de favoritos","Retirer des favoris"],
   remote:["Fernbedienung","Remote control","Mando a distancia","Télécommande"],
+  remotePower:["Standby","Standby","En espera","Veille"],
   remoteHome:["Menü","Menu","Menú","Menu"],
   remoteSettings:["Einstellungen","Settings","Ajustes","Réglages"],
   remoteStop:["Stop","Stop","Parar","Arrêter"],
@@ -940,17 +952,30 @@ labels.saverApply = ["Bildschirmschoner übernehmen", "Apply screen saver", "Gua
 labels.saverSaved = ["Bildschirmschoner übernommen.", "Screen saver settings saved.",
   "Salvapantallas guardado.", "Écran de veille enregistré."];
 let editingSaver = false;
+function showSaverBrightness() {
+  const slider = by("saverBrightness");
+  const percentage = slider.value + " %";
+  put("saverBrightnessValue", percentage);
+  slider.setAttribute("aria-valuetext", percentage);
+}
 function renderSaver(seconds, brightness) {
   by("saverForm").hidden = !Number.isInteger(seconds);
   const hasBrightness = Number.isInteger(brightness);
   by("saverBrightnessField").hidden = !hasBrightness;
   by("saverBrightness").disabled = !hasBrightness;
   if (Number.isInteger(seconds) && !editingSaver) by("saverSeconds").value = seconds;
-  if (hasBrightness && !editingSaver) by("saverBrightness").value = brightness;
+  if (hasBrightness) {
+    if (!editingSaver) by("saverBrightness").value = brightness;
+    showSaverBrightness();
+  }
 }
 labels.alarms = ["Alarme", "Alarms", "Alarmas", "Alarmes"];
 labels.alarmSlot = ["Alarm", "Alarm", "Alarma", "Alarme"];
 labels.alarmEnabled = ["Täglich aktiv", "Daily enabled", "Activa cada día", "Active tous les jours"];
+labels.alarmDuration = ["Weckdauer (Minuten)", "Alarm duration (minutes)",
+  "Duración de la alarma (minutos)", "Durée de l’alarme (minutes)"];
+labels.alarmDurationHelp = ["0 = bis Standby.", "0 = plays until standby.",
+  "0 = hasta el modo de espera.", "0 = jusqu’à la mise en veille."];
 labels.alarmSave = ["Alarm übernehmen", "Apply alarm", "Aplicar alarma", "Enregistrer l’alarme"];
 labels.alarmSaved = ["Alarm übernommen.", "Alarm accepted.", "Alarma aceptada.", "Alarme enregistrée."];
 labels.alarmChoose = ["Bitte einen Sender wählen.", "Select a station.", "Selecciona una emisora.", "Choisissez une station."];
@@ -961,12 +986,15 @@ function renderAlarms(state, force = false) {
   const alarms = state?.alarms;
   by("alarme").hidden = by("alarmLink").hidden = !Array.isArray(alarms);
   if (!Array.isArray(alarms)) return;
+  const alarm = alarms.find(item => item.slot === currentAlarm);
+  const hasDuration = Number.isInteger(alarm?.duration);
+  by("alarmDurationField").hidden = !hasDuration;
+  by("alarmDuration").disabled = !hasDuration;
   if (!force && (editingAlarm || by("alarmForm").contains(document.activeElement))) return;
   const slot = by("alarmSlot");
   slot.replaceChildren(...alarms.map(alarm => new Option(
     alarm.slot + " · " + alarm.time + (alarm.enabled ? " ✓" : ""), alarm.slot)));
   slot.value = String(currentAlarm);
-  const alarm = alarms.find(item => item.slot === currentAlarm);
   if (!alarm) return;
   by("alarmStation").replaceChildren(new Option(t("noStation"), -1),
     ...state.stations.map((station, index) => new Option(station, index)));
@@ -975,6 +1003,7 @@ function renderAlarms(state, force = false) {
   by("alarmTime").value = alarm.time;
   by("alarmVolume").value = alarm.volume;
   by("alarmLight").value = alarm.brightness;
+  if (hasDuration) by("alarmDuration").value = alarm.duration;
   alarmRevision = state.station_revision;
 }
 function mqttEditor() {
@@ -1064,6 +1093,8 @@ function apply(state) {
   if (document.activeElement !== by("brightness") && Number.isInteger(state.brightness)) by("brightness").value = state.brightness;
   put("brightnessValue", Number.isInteger(state.brightness) ? by("brightness").value + " %" : empty);
   by("displayPreview").hidden = !Array.isArray(state.screen);
+  by("remotePower").hidden = typeof state.standby !== "boolean";
+  by("remotePower").setAttribute("aria-pressed", String(state.standby === true));
   if (Array.isArray(state.screen)) {
     const lines = [...state.screen];
     if (/^[#-]{15}/.test(lines[4])) lines[3] = lines[3].replace(/-\d+ dB/, volume);
@@ -1166,6 +1197,7 @@ function clockEdited() {
   clockMode();
   message("clockMessage", "");
 }
+by("saverBrightness").addEventListener("input", showSaverBrightness);
 by("saverForm").addEventListener("input", () => {
   editingSaver = true;
   message("saverMessage", "");
@@ -1234,6 +1266,7 @@ by("alarmForm").addEventListener("submit", async event => {
   const config = {action:"alarm", slot:currentAlarm, time:by("alarmTime").value, station,
     alarm_enabled:enabled, volume:Number(by("alarmVolume").value), brightness:Number(by("alarmLight").value),
     revision:alarmRevision};
+  if (!by("alarmDuration").disabled) config.duration = by("alarmDuration").valueAsNumber;
   if (await send(config, "alarmMessage", t("alarmSaved"))) {
     editingAlarm = false;
     renderAlarms(data, true);

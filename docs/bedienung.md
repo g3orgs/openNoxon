@@ -102,7 +102,7 @@ Die erste neu eingegebene Ziffer ersetzt einen gespeicherten Schlüssel im Entwu
 
 ## Weboberfläche
 
-Öffne die IP-Adresse des Radios im Browser auf einem Rechner oder Handy im selben Netz. Die Seite passt sich schmalen Displays an. Unter **Anzeige → Geräteanzeige** findest du die aktuelle Anzeige und Softtasten für Navigation, **Menü**, **Play/OK**, **Stop**, Lautstärke, Favoriten, Uhr und Senderspeicher. **Menü** öffnet dort direkt das Hauptmenü. Die Sprache stellst du oben auf der Seite um. Deutsch ist voreingestellt.
+Öffne die IP-Adresse des Radios im Browser auf einem Rechner oder Handy im selben Netz. Die Seite passt sich schmalen Displays an. Unter **Anzeige → Geräteanzeige** findest du die aktuelle Anzeige und die Fernbedienung. Oben schaltet **⏻ Standby** das Radio in Standby und weckt es wieder. Die Webseite bleibt dabei erreichbar. **Menü** öffnet das Hauptmenü. Die Sprache stellst du oben auf der Seite um. Deutsch ist voreingestellt.
 
 ### WiFi und Netzwerkeinstellungen im Browser
 
@@ -141,7 +141,7 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 
 Unter **Einstellungen → Helligkeit** stellst du die Beleuchtung mit ↑ oder ↓ in Zehnerschritten ein. Im Browser findest du den Regler unter **Anzeige**. **0 %** schaltet die Hintergrundbeleuchtung aus. Für vollständige Stille nutze **Stumm**. **0 % Lautstärke** ist die kleinste Reglerstufe.
 
-Unter **Einstellungen → Bildschirmschoner** wählst du **Wartezeit** oder **Helligkeit** mit ↑ oder ↓. Gib den Wert mit den Zifferntasten ein und bestätige mit **Play**. Am Gerät öffnest du das ausgewählte Feld mit **→** und änderst den Wert mit ↑ oder ↓. Im Webabschnitt **Uhrzeit** trägst du beide Werte ein und klickst **Bildschirmschoner übernehmen**.
+Unter **Einstellungen → Bildschirmschoner** wählst du **Wartezeit** oder **Helligkeit** mit ↑ oder ↓. Gib den Wert mit den Zifferntasten ein und bestätige mit **Play**. Am Gerät öffnest du das ausgewählte Feld mit **→** und änderst den Wert mit ↑ oder ↓. Im Webabschnitt **Uhrzeit** trägst du die Wartezeit ein und stellst die Helligkeit mit dem Schieberegler ein. Der Prozentwert steht am Regler. Klicke **Bildschirmschoner übernehmen**, um beides zu speichern.
 
 Nach **1 bis 3600 Sekunden** ohne Bedienung zeigt das Radio die große Uhr. Es dimmt die Beleuchtung, wenn du für den Bildschirmschoner eine niedrigere Helligkeit eingestellt hast. Ein laufender Stream spielt weiter. Der erste Tastendruck stellt sofort die normale Helligkeit wieder her. **0 Sekunden** schalten den Bildschirmschoner ab. **0 % Helligkeit** schaltet die Beleuchtung im Bildschirmschoner aus. Das Display verwendet Helligkeitsstufen in Zehnerschritten.
 
@@ -149,14 +149,20 @@ Mit **Power** geht das Radio in Standby. Beim Aufwecken kehrt die eingestellte H
 
 ## Alarme
 
-Richte bis zu fünf tägliche Alarme ein. Jeder Alarm hat eine **Ortszeit**, einen **Sender**, eine **Lautstärke** und eine **Displayhelligkeit**.
+Richte bis zu fünf tägliche Alarme ein. Für jeden Alarm legst du **Ortszeit**, **Sender**, **Lautstärke**, **Displayhelligkeit** und **Weckdauer** fest.
 
 1. Drücke **Setup**, um das Hauptmenü zu öffnen. Drücke **Play** oder **→ (OK)**, um **Alarme** zu öffnen. Wähle Platz **1–5** und bestätige erneut, um das Profil zu bearbeiten.
-2. Stelle den Alarm auf **An**, trage Stunde und Minute ein und wähle Sender, Lautstärke und Helligkeit. Öffne einen Wert mit **→**, passe ihn mit ↑ oder ↓ an und bestätige ihn. Stunde und Minute kannst du per Zifferntaste eingeben.
-3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** findest du dieselben Felder und die Schaltfläche **Alarm übernehmen**.
+2. Stelle den Alarm auf **An** und trage die übrigen Werte ein. Die Weckdauer findest du am Gerät unter **Dauer** direkt nach **Helligkeit**. Öffne einen Wert mit **→**, ändere ihn mit ↑ oder ↓ und bestätige ihn. Stunde, Minute und Dauer kannst du auch mit den Zifferntasten eingeben.
+3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** wählst du den Alarmplatz, trägst die Werte einschließlich **Weckdauer (Minuten)** ein und klickst **Alarm übernehmen**.
 4. Halte in der Alarmliste eine der Tasten **1–5**, um den passenden Alarm umzuschalten. Eine Kurzbetätigung startet den belegten Senderspeicher. Aktive Alarme stehen über der großen Uhr.
 
 Zum Wecken braucht das Radio Strom, eine gültige Ortszeit und einen erreichbaren Stream. Wenn zwei Alarme zur selben Minute fällig sind, spielt der Alarm mit der kleineren Nummer. War das Gerät zum Termin ausgeschaltet, wartet es auf den nächsten Termin.
+
+Die **Weckdauer** reicht von **0 bis 1440 Minuten**. Bei einer Dauer von **1 Minute** oder mehr geht das Radio nach Ablauf automatisch in Standby. **0 Minuten** erscheinen am Gerät als **Unbegrenzt**. Der Alarm bleibt dann bis zum Standby aktiv.
+
+![Alarmprofil mit 30 Minuten Weckdauer und 20 Prozent Helligkeit](screenshots/display-alarmprofil-werte.png)
+
+Während eines Alarms bleibt die im Profil gewählte Helligkeit auch beim ersten Druck auf eine Navigationstaste aktiv. **Stop** hält den Stream an. Alarmhelligkeit und Weckdauer bleiben aktiv. Mit **Power** oder **⏻ Standby** beendest du den Alarm vorzeitig und schaltest in Standby.
 
 ## MQTT und Home Assistant
 

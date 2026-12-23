@@ -45,6 +45,8 @@ struct radio {
     struct nx_clock_config clock, clock_draft;
     struct nx_alarm alarms[NX_ALARM_COUNT], alarm_draft;
     unsigned alarm_index, alarm_date, alarm_fired, alarm_editing, alarm_digits;
+    uint32_t alarm_started_ms, alarm_duration_ms;
+    int alarm_active, alarm_brightness;
     struct nx_mqtt_config mqtt;
     unsigned mqtt_revision;
     uint32_t clock_seconds, clock_ms, idle_since;
@@ -140,6 +142,8 @@ static void page(int next);
 static void open_clock_view(void);
 static void remember_lan(const struct network *c);
 static int alarm_check(void);
+static int alarm_expire(uint32_t now);
+static void enter_standby(void);
 
 static void byte_copy(void *dest, const void *source, unsigned size)
 {
@@ -623,7 +627,6 @@ int nx_network_status(void) { return radio.network; }
 int nx_player_status(void) { return radio.playing; }
 unsigned nx_player_request(void) { return radio.stream_request; }
 const char *nx_current_ip(void) { return radio.ip; }
-int nx_brightness(void) { return radio.brightness; }
 int nx_brightness_is_discrete(void) { return radio.light == LIGHT_STEADY; }
 int nx_wlan_ready(void) { return radio.wlan == WLAN_AVAILABLE; }
 int nx_volume(void) { return radio.volume; }
@@ -638,9 +641,15 @@ static int brightness_level(int value)
     return value;
 }
 
+int nx_brightness(void)
+{
+    return radio.alarm_active ? brightness_level(radio.alarm_brightness) : radio.brightness;
+}
+
 int nx_backlight_level(void)
 {
     if (radio.page == NX_STANDBY) return 0;
+    if (radio.alarm_active) return nx_brightness();
     if (!radio.saver_active) return radio.brightness;
     int limit = brightness_level((int)radio.saver_brightness);
     return limit < radio.brightness ? limit : radio.brightness;
@@ -1252,6 +1261,7 @@ int nx_input_time(unsigned now_ms)
 {
     radio.input_ms = now_ms;
     int changed = clock_tick(now_ms);
+    if (alarm_expire(now_ms)) changed = 1;
     if (saver_tick(now_ms)) changed = 1;
     if (radio.page != NX_EDIT || (!radio.tap_key && !radio.reveal) ||
         now_ms - radio.typed_ms < TAP_MS) return changed;
@@ -1647,7 +1657,8 @@ static int preset_in_use(void)
     case NX_CLOCK_MENU:
         return radio.clock_adjust || (!radio.clock_draft.ntp && (radio.row == 1 || radio.row == 2));
     case NX_ALARM_EDIT:
-        return radio.alarm_editing || radio.row == ALARM_HOUR || radio.row == ALARM_MINUTE;
+        return radio.alarm_editing || radio.row == ALARM_HOUR || radio.row == ALARM_MINUTE ||
+               radio.row == ALARM_DURATION;
     default:
         return 0;
     }
@@ -1691,6 +1702,15 @@ static void saver_menu_key(int key)
     }
 }
 
+static void enter_standby(void)
+{
+    radio.alarm_active = 0;
+    byte_clear(&radio.draft, sizeof radio.draft);
+    byte_clear(radio.edit, sizeof radio.edit);
+    stop();
+    page(NX_STANDBY);
+}
+
 static void toggle_power(void)
 {
     if (radio.page == NX_STANDBY) {
@@ -1701,10 +1721,7 @@ static void toggle_power(void)
         return;
     }
 
-    byte_clear(&radio.draft, sizeof radio.draft);
-    byte_clear(radio.edit, sizeof radio.edit);
-    stop();
-    page(NX_STANDBY);
+    enter_standby();
 }
 
 void nx_key(int key)
@@ -2194,7 +2211,8 @@ static void render_alarms(void)
 static void render_alarm_edit(void)
 {
     static const enum nx_label_id labels[] = {
-        NXL_ALARM, NXL_HOUR, NXL_MINUTE, NXL_STATIONS, NXL_ALARM_GAIN, NXL_BRIGHTNESS, NXL_APPLY
+        NXL_ALARM, NXL_HOUR, NXL_MINUTE, NXL_STATIONS, NXL_ALARM_GAIN, NXL_BRIGHTNESS,
+        NXL_ALARM_DURATION, NXL_APPLY
     };
     const struct nx_alarm *draft = &radio.alarm_draft;
     text_at(0, 0, nx_label(NXL_ALARM));
@@ -2216,6 +2234,12 @@ static void render_alarm_edit(void)
         case ALARM_BRIGHTNESS:
             number_at(row, 16, i == ALARM_VOLUME ? draft->volume : draft->brightness);
             text_at(row, 20, "%");
+            break;
+        case ALARM_DURATION:
+            if (draft->duration) {
+                number_at(row, 13, draft->duration);
+                text_at(row, 18, "min");
+            } else text_at(row, 10, nx_label(NXL_ALARM_UNLIMITED));
             break;
         }
     }
@@ -2497,14 +2521,17 @@ enum {
     V7_EXTRA_PRESETS = NX_PRESET_COUNT - STORED_PRESETS_V1,
     V7_MORE = V7_EXTRA_PRESETS + NX_SAVER_BYTES,
     V7_HEADER_BYTES = V3_STATIONS + V4_CLOCK_BYTES + V5_MQTT_BYTES + V6_MORE + V7_MORE,
+    V7_ALARM_DURATIONS = V7_MORE + 1,
+    V7_PADDING_BYTES = 1 + NX_ALARM_COUNT * 2,
     SHORT_RECORD = 2048
 };
 
 _Static_assert(V2_SEED + NX_WLAN_SEED_BYTES <= SHORT_RECORD - 4, "V2 snapshot overlaps CRC");
-/* The next V7 padding byte is always available, including both slot sizes. */
-_Static_assert(V7_HEADER_BYTES + NX_STATION_LIMIT * STATION_RECORD_BYTES < NX_SNAPSHOT_BYTES - 4 &&
-               (SHORT_RECORD - 4 - V7_HEADER_BYTES) % STATION_RECORD_BYTES != 0,
-               "V7 snapshot must leave one padding byte before the CRC");
+/* Preserve the on-flash V7 size and fit the optional settings in its padding. */
+_Static_assert(V7_HEADER_BYTES + NX_STATION_LIMIT * STATION_RECORD_BYTES + V7_PADDING_BYTES <=
+               NX_SNAPSHOT_BYTES - 4 &&
+               (SHORT_RECORD - 4 - V7_HEADER_BYTES) % STATION_RECORD_BYTES >= V7_PADDING_BYTES,
+               "V7 snapshot must leave the optional settings before the CRC");
 
 static void encode_config(unsigned char *record, unsigned version, int stations_available)
 {
@@ -2627,8 +2654,10 @@ int nx_config_snapshot(void *output, unsigned capacity)
     if (!mqtt_config_same(&radio.mqtt, &default_mqtt)) version = 5;
     else if (custom_clock) version = 4;
     if (mqtt_v6_needed() || nx_favorites()) version = 6;
-    for (unsigned i = 0; i < NX_ALARM_COUNT; ++i)
-        if (!same_alarm(&radio.alarms[i], &default_alarm)) version = 6;
+    for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
+        if (radio.alarms[i].duration) version = 7;
+        else if (version < 6 && !same_alarm(&radio.alarms[i], &default_alarm)) version = 6;
+    }
     if (saver_configured()) version = 7;
     for (int i = STORED_PRESETS_V1; i < NX_PRESET_COUNT; ++i)
         if (radio.config.preset[i] >= 0) version = 7;
@@ -2688,6 +2717,13 @@ int nx_config_snapshot(void *output, unsigned capacity)
         saver_encode(more + V7_EXTRA_PRESETS);
         if (radio.saver_brightness != NX_SAVER_DEFAULT_BRIGHTNESS)
             more[V7_MORE] = (unsigned char)radio.saver_brightness;
+        for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
+            unsigned duration = radio.alarms[i].duration;
+            if (duration) {
+                more[V7_ALARM_DURATIONS + 2 * i] = (unsigned char)duration;
+                more[V7_ALARM_DURATIONS + 2 * i + 1] = (unsigned char)(duration >> 8);
+            }
+        }
     }
     for (int i = 0; i < radio.count; ++i) {
         unsigned char *entry = record + V3_STATIONS + (unsigned)i * STATION_RECORD_BYTES;
@@ -2784,6 +2820,13 @@ int nx_config_restore(const void *input, unsigned size)
         if (more[V7_MORE] != 0xff) {
             saver_brightness = more[V7_MORE];
             if (saver_brightness > 100) ok = 0;
+        }
+        for (unsigned i = 0; i < NX_ALARM_COUNT; ++i) {
+            const unsigned char *data = more + V7_ALARM_DURATIONS + 2 * i;
+            unsigned duration = data[0] | (unsigned)data[1] << 8;
+            if (duration == UINT16_MAX) continue; /* Unused padding in older V7 snapshots. */
+            if (duration > NX_ALARM_MAX_DURATION_MINUTES) ok = 0;
+            alarms[i].duration = duration;
         }
     }
     if (ok) {

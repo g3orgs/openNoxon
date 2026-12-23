@@ -86,6 +86,13 @@ def verify(build, symbols):
     call("init")
     default = state()
     assert default["language"] == "de" and len(default["stations"]) == 6
+    assert default["standby"] is False
+    command("key", value=38)
+    standby = state()
+    assert standby["standby"] is True and not any(row.strip() for row in standby["screen"])
+    command("key", value=38)
+    awake = state()
+    assert awake["standby"] is False and awake["screen"][0].strip() == "openNoxon"
     command("preset_save", slot=1, station=5)
     command("station_move", station=5, value=0)
     assert state()["presets"][0] == 0
