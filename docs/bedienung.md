@@ -137,6 +137,12 @@ Der 64-kbit/s-Stream verwendet HE-AAC v1, also AAC-LC mit SBR-Erweiterung. Die A
 
 Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speichert. Vor einem Update erst stoppen, kurz warten und beide Dateien exportieren.
 
+## Klang einstellen
+
+Öffne am Radio **Einstellungen → Klang**. Wähle **Bass** oder **Höhen** mit ↑/↓ und bestätige mit **OK**. Ändere den Wert mit ↑/↓ und bestätige erneut. Im Browser findest du beide Regler unter **Wiedergabe → Klang** und speicherst sie mit **Klang übernehmen**.
+
+Beide Regler reichen von **−6 bis +6 dB**. **0 dB** ist neutral. Die Wiedergabe läuft beim Verstellen weiter. Die Firmware blendet die Änderung sanft ein und hält bei Anhebungen Pegelreserve gegen Übersteuerung frei.
+
 ## Uhr, Helligkeit und Bildschirmschoner
 
 ### Uhrzeit stellen

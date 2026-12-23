@@ -1,9 +1,19 @@
 #ifndef NOXON_PCM_H
 #define NOXON_PCM_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 enum { NX_PCM_CAPACITY = 1024, NX_PCM_CHANNELS = 2, NX_PCM_BITS = 16 };
+enum { NX_PCM_TONE_MIN_DB = -6, NX_PCM_TONE_MAX_DB = 6 };
+
+struct nx_pcm_tone {
+    int bass_db, treble_db;
+    int32_t pole[2], history[2][NX_PCM_CHANNELS];
+    int32_t mix[3], target[3], step[3];
+    unsigned ramp_left;
+    bool primed;
+};
 
 /* Device-side PCM queue for a single event loop. Producers and the output
  * backend use ordinary thread context. Interrupts can signal work but must
@@ -16,6 +26,7 @@ struct nx_pcm {
     unsigned read_position;
     unsigned queued;
     unsigned gain_q15;
+    struct nx_pcm_tone tone;
     int16_t samples[NX_PCM_CAPACITY][NX_PCM_CHANNELS];
 };
 
@@ -32,6 +43,9 @@ void nx_pcm_stop(struct nx_pcm *pcm);
 
 /* Returns 1 on success. Volume uses negative dB, mute is 0 or 1. */
 int nx_pcm_set_volume(struct nx_pcm *pcm, int db, int mute);
+/* Independent bass and treble shelves from -6 to +6 dB in whole dB.
+ * Settings survive begin, stop and flush. New settings ramp in over 20 ms. */
+int nx_pcm_set_tone(struct nx_pcm *pcm, int bass_db, int treble_db);
 
 /* Accept only samples for the active token. A short write leaves the
  * remaining frames with the caller. The buffers may not alias the queue. */

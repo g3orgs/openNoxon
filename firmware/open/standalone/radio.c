@@ -606,6 +606,12 @@ static void volume(void *context, int db, int mute)
 #endif
 }
 
+static void tone(void *context, int bass, int treble)
+{
+    struct standalone_radio *r = context;
+    nx_pcm_set_tone(&r->audio.pipeline.output, bass, treble);
+}
+
 static int settings_load(void *context, uint8_t data[NX_SNAPSHOT_BYTES])
 {
 #ifdef NX_BOARD_SETTINGS
@@ -1532,6 +1538,7 @@ void nx_standalone_main(void)
     static const struct nx_ports ports = {
         .context = &radio, .display = display, .backlight = brightness,
         .network = configure, .play = play, .play_tone = play_tone, .stop = stop, .volume = volume,
+        .tone = tone,
         .load_settings = settings_load, .save_settings = settings_save, .maintenance = maintenance,
 #ifdef NX_BOARD_WLAN_FW_DIAG
         .scan_wlan = queue_wlan_scan,

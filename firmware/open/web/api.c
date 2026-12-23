@@ -239,6 +239,10 @@ static void device_fields(struct writer *out)
     text(out, nx_alarm_tone_active() ? ",\"alarm_tone\":true" : ",\"alarm_tone\":false");
     text(out, ",\"volume\":");
     integer(out, nx_volume());
+    text(out, ",\"bass\":");
+    integer(out, nx_bass());
+    text(out, ",\"treble\":");
+    integer(out, nx_treble());
     text(out, nx_muted() ? ",\"muted\":true}" : ",\"muted\":false}");
     text(out, ",\"brightness\":");
     integer(out, nx_brightness());
@@ -540,13 +544,14 @@ enum control_field {
     MQTT_ENABLED = 1 << 13, MQTT_HOST = 1 << 14, MQTT_PORT = 1 << 15,
     MQTT_USERNAME = 1 << 16, MQTT_PASSWORD = 1 << 17,
     MQTT_BASE_TOPIC = 1 << 18, MQTT_DISCOVERY = 1 << 19, SAVER_SECONDS = 1 << 20,
+    BASS = 1 << 21, TREBLE = 1 << 22,
     ALARM_ENABLED = 1 << 25, ALARM_VOLUME = 1 << 26, BRIGHTNESS = 1 << 27,
     ALARM_DURATION = 1 << 28
 };
 
 struct control {
     char action[16], name[33], url[192], revision[9];
-    int station, slot, value;
+    int station, slot, value, bass, treble;
     unsigned saver_seconds, alarm_duration;
     int alarm_enabled, alarm_volume, brightness;
     struct nx_clock_config clock;
@@ -635,6 +640,12 @@ static unsigned read_control(struct reader *in, struct control *request)
         } else if (same(field_name, "value")) {
             field_mask = VALUE;
             valid = decimal(in, &request->value);
+        } else if (same(field_name, "bass")) {
+            field_mask = BASS;
+            valid = decimal(in, &request->bass);
+        } else if (same(field_name, "treble")) {
+            field_mask = TREBLE;
+            valid = decimal(in, &request->treble);
         } else if (same(field_name, "seconds")) {
             field_mask = SAVER_SECONDS;
             valid = unsigned16(in, &request->saver_seconds);
@@ -778,6 +789,8 @@ static enum nx_web_result execute_control(struct control *request, size_t size, 
         ok = 1;
     } else if (same(request->action, "volume") && fields == (ACTION | VALUE))
         ok = nx_set_volume(request->value);
+    else if (same(request->action, "tone") && fields == (ACTION | BASS | TREBLE))
+        ok = nx_set_tone(request->bass, request->treble);
     else if (same(request->action, "mute") && fields == (ACTION | VALUE))
         ok = nx_set_mute(request->value);
     else if (same(request->action, "brightness") && fields == (ACTION | VALUE))

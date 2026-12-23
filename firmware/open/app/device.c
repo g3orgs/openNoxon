@@ -75,6 +75,7 @@ int nx_device_step(struct nx_device *device) {
             break;
         case NX_STOP_STREAM: ports->stop(context, request); break;
         case NX_SET_VOLUME: ports->volume(context, nx_volume(), nx_muted()); break;
+        case NX_SET_TONE: if (ports->tone) ports->tone(context, nx_bass(), nx_treble()); break;
         case NX_SET_BRIGHTNESS: ports->backlight(context, (unsigned)nx_action_value()); break;
         case NX_APPLY_NETWORK: ports->network(context, request); break;
         case NX_SAVE:

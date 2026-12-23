@@ -8,7 +8,7 @@ enum { TAP_MS = 1000 };
 /* NX_SSID through NX_DNS occupy the six IDs after MODE_ROW. */
 enum { MODE_ROW = 0, DHCP_ROW = NX_DNS + 1, APPLY_ROW, SCAN_ROW, NETWORK_FIELDS };
 enum { NX_SAVER_DEFAULT_BRIGHTNESS = 100 };
-enum { PLAYBACK_SLOT, VOLUME_SLOT, LIGHT_SLOT, NETWORK_SLOT, SAVE_SLOT, UPDATE_SLOT, SCAN_SLOT, SLOTS };
+enum { PLAYBACK_SLOT, VOLUME_SLOT, TONE_SLOT, LIGHT_SLOT, NETWORK_SLOT, SAVE_SLOT, UPDATE_SLOT, SCAN_SLOT, SLOTS };
 enum wlan_capability { WLAN_LEGACY, WLAN_UNAVAILABLE, WLAN_AVAILABLE, WLAN_SCAN_ONLY };
 enum light_capability { LIGHT_GENERIC, LIGHT_STEADY, LIGHT_FINE };
 
@@ -26,7 +26,7 @@ struct network {
 };
 struct config {
     struct network net;
-    int brightness, volume;
+    int brightness, volume, bass, treble;
     int preset[NX_PRESET_COUNT];
 };
 struct lan_config {
@@ -72,7 +72,7 @@ struct radio {
     unsigned next_id, network_request, stream_request, key_count;
     int page, row, station, active_station, playing, network;
     int clock_return_page, clock_return_row;
-    int volume, brightness, scene_start;
+    int volume, brightness, scene_start, tone_adjust;
     int muted, arm_preset, editing, edit_parent, caret, reveal, last_key, held;
     unsigned preset_pressed, preset_pending;
     unsigned input_ms, typed_ms;
@@ -112,7 +112,8 @@ static const struct menu_item settings_items[] = {
     {NX_CLOCK_MENU, NXL_CLOCK},
     {NX_LANGUAGE_MENU, NXL_LANGUAGE},
     {NX_SAVER_MENU, NXL_SAVER},
-    {NX_ABOUT, NXL_ABOUT}
+    {NX_ABOUT, NXL_ABOUT},
+    {NX_TONE_MENU, NXL_SOUND}
 };
 static const struct nx_clock_config default_clock = {"pool.ntp.org", 1, 60, 1};
 static const struct nx_mqtt_config default_mqtt = {.port = NX_MQTT_DEFAULT_PORT};
@@ -229,6 +230,11 @@ int nx_set_language(int language)
 static void apply_volume(void)
 {
     queue(VOLUME_SLOT, NX_SET_VOLUME, radio.muted ? -120 : radio.volume);
+}
+
+static void apply_tone(void)
+{
+    queue(TONE_SLOT, NX_SET_TONE, 0);
 }
 
 static void apply_brightness(void)
@@ -656,6 +662,8 @@ const char *nx_current_ip(void) { return radio.ip; }
 int nx_brightness_is_discrete(void) { return radio.light == LIGHT_STEADY; }
 int nx_wlan_ready(void) { return radio.wlan == WLAN_AVAILABLE; }
 int nx_volume(void) { return radio.volume; }
+int nx_bass(void) { return radio.config.bass; }
+int nx_treble(void) { return radio.config.treble; }
 unsigned nx_volume_percent(void) { return (unsigned)((radio.volume + 60) * 100 + 22) / 45u; }
 int nx_muted(void) { return radio.muted; }
 const char *nx_wifi_key(void) { return radio.config.net.psk; }
@@ -1164,6 +1172,7 @@ static void page(int next)
     }
     radio.page = next;
     radio.row = 0;
+    radio.tone_adjust = 0;
     radio.arm_preset = 0;
     radio.preset_pending = 0;
     if (next == NX_FAVORITES_VIEW) select_visible_favorite();
@@ -1531,6 +1540,7 @@ static void cancel_current(void)
         return_from_scan(SCAN_ROW);
         break;
     case NX_CLOCK_MENU:
+    case NX_TONE_MENU:
     case NX_SAVER_MENU:
     case NX_ABOUT:
     case NX_LANGUAGE_MENU: {
@@ -1577,6 +1587,18 @@ int nx_set_volume(int value)
         radio.config.volume = value;
         save();
     }
+    return 1;
+}
+
+int nx_set_tone(int bass, int treble)
+{
+    if (bass < -NX_TONE_LIMIT_DB || bass > NX_TONE_LIMIT_DB ||
+        treble < -NX_TONE_LIMIT_DB || treble > NX_TONE_LIMIT_DB) return 0;
+    if (bass == radio.config.bass && treble == radio.config.treble) return 1;
+    radio.config.bass = bass;
+    radio.config.treble = treble;
+    apply_tone();
+    save();
     return 1;
 }
 
@@ -1706,11 +1728,33 @@ static int preset_in_use(void)
         return 1;
     case NX_CLOCK_MENU:
         return radio.clock_adjust || (!radio.clock_draft.ntp && (radio.row == 1 || radio.row == 2));
+    case NX_TONE_MENU:
+        return radio.tone_adjust;
     case NX_ALARM_EDIT:
         return radio.alarm_editing || radio.row == ALARM_HOUR || radio.row == ALARM_MINUTE ||
                radio.row == ALARM_DURATION;
     default:
         return 0;
+    }
+}
+
+static void tone_menu_key(int key)
+{
+    if (key == NX_LEFT || key == NX_BACK) {
+        if (radio.tone_adjust) radio.tone_adjust = 0;
+        else cancel_current();
+    } else if (key == NX_RIGHT || key == NX_OK || key == NX_PLAY) {
+        radio.tone_adjust = !radio.tone_adjust;
+    } else if (key == NX_UP || key == NX_DOWN) {
+        if (!radio.tone_adjust) {
+            radio.row = move(radio.row, 2, key);
+        } else {
+            int change = key == NX_UP ? 1 : -1;
+            int bass = nx_bass(), treble = nx_treble();
+            if (radio.row == 0) bass += change;
+            else treble += change;
+            (void)nx_set_tone(bass, treble);
+        }
     }
 }
 
@@ -1876,6 +1920,11 @@ void nx_key(int key)
         saver_menu_key(key);
         return;
     }
+    if (radio.page == NX_TONE_MENU && key != NX_STOP && key != NX_MUTE &&
+        key != NX_VOL_UP && key != NX_VOL_DOWN) {
+        tone_menu_key(key);
+        return;
+    }
     if (key == NX_BACK || key == NX_LEFT) {
         cancel_current();
         return;
@@ -2039,6 +2088,15 @@ static void selection(int row, int selected, const char *name)
 {
     if (selected) radio.lines[row][0] = '>';
     text_at(row, 2, name);
+}
+
+static void render_tone_control(int row, int selected, enum nx_label_id label, int value)
+{
+    selection(row, selected, nx_label(label));
+    if (selected && radio.tone_adjust) radio.lines[row][0] = '*';
+    if (value) radio.lines[row][14] = value < 0 ? '-' : '+';
+    number_at(row, 15, (unsigned)(value < 0 ? -value : value));
+    text_at(row, 16, " dB");
 }
 
 static void lan_status(int row)
@@ -2396,6 +2454,12 @@ static void render(void)
     case NX_CLOCK_MENU:
         render_clock();
         break;
+    case NX_TONE_MENU:
+        text_at(0, 0, nx_label(NXL_SOUND));
+        render_tone_control(2, radio.row == 0, NXL_BASS, nx_bass());
+        render_tone_control(4, radio.row == 1, NXL_TREBLE, nx_treble());
+        text_at(7, 0, nx_label(radio.tone_adjust ? NXL_CLOCK_ADJUST : NXL_SELECT_BACK));
+        break;
     case NX_SAVER_MENU:
         text_at(0, 0, nx_label(NXL_SAVER));
         selection(2, radio.row == SAVER_DELAY, nx_label(NXL_SAVER_DELAY));
@@ -2603,7 +2667,8 @@ enum {
     V7_ALARM_DURATIONS = V7_MORE + 1,
     V7_ALARM_TONES = V7_ALARM_DURATIONS + NX_ALARM_COUNT * 2,
     V7_ALARM_TONES_ENABLED = V7_ALARM_TONES + 1,
-    V7_PADDING_BYTES = V7_ALARM_TONES_ENABLED + 1 - V7_MORE,
+    V7_TONE_CONTROL = V7_ALARM_TONES_ENABLED + 1,
+    V7_PADDING_BYTES = V7_TONE_CONTROL + 1 - V7_MORE,
     SHORT_RECORD = 2048
 };
 
@@ -2653,6 +2718,7 @@ static int decode_config(struct config *next, const unsigned char *record, int s
     next->net.dhcp = record[6];
     next->brightness = brightness_level(record[7]);
     next->volume = -(int)record[8];
+    next->bass = next->treble = 0;
     for (int i = 0; i < STORED_PRESETS_V1; ++i) {
         if (record[9 + i] > stations_available) return 0;
         next->preset[i] = (int)record[9 + i] - 1;
@@ -2670,6 +2736,7 @@ static int decode_config(struct config *next, const unsigned char *record, int s
 
 static void restore_config(const struct config *next)
 {
+    int tone_changed = next->bass != radio.config.bass || next->treble != radio.config.treble;
     byte_clear(&radio.previous_wlan, sizeof radio.previous_wlan);
     byte_copy(&radio.config, next, sizeof *next);
     if (next->net.mode == NX_LAN) remember_lan(&next->net);
@@ -2677,6 +2744,7 @@ static void restore_config(const struct config *next)
     radio.volume = next->volume;
     radio.brightness = next->brightness;
     apply_volume();
+    if (tone_changed) apply_tone();
     apply_brightness();
     request_network();
 }
@@ -2740,6 +2808,7 @@ int nx_config_snapshot(void *output, unsigned capacity)
         else if (version < 6 && !same_alarm(&radio.alarms[i], &default_alarm)) version = 6;
     }
     if (saver_configured()) version = 7;
+    if (nx_bass() || nx_treble()) version = 7;
     for (int i = STORED_PRESETS_V1; i < NX_PRESET_COUNT; ++i)
         if (radio.config.preset[i] >= 0) version = 7;
     unsigned size = snapshot_size((unsigned)radio.count, version);
@@ -2816,6 +2885,11 @@ int nx_config_snapshot(void *output, unsigned capacity)
         if (tones) {
             more[V7_ALARM_TONES] = (unsigned char)tones;
             more[V7_ALARM_TONES_ENABLED] = (unsigned char)enabled;
+        }
+        if (nx_bass() || nx_treble()) {
+            /* Each nibble stores a dB value biased by six. Erased padding keeps neutral. */
+            more[V7_TONE_CONTROL] = (unsigned char)(((nx_bass() + NX_TONE_LIMIT_DB) << 4) |
+                                                   (nx_treble() + NX_TONE_LIMIT_DB));
         }
     }
     for (int i = 0; i < radio.count; ++i) {
@@ -2932,6 +3006,12 @@ int nx_config_restore(const void *input, unsigned size)
                 alarms[i].station = NX_ALARM_TONE_STATION;
                 alarms[i].enabled = (enabled & flag) != 0;
             }
+        }
+        unsigned tone = more[V7_TONE_CONTROL];
+        if (tone != 0xff) {
+            next.bass = (int)(tone >> 4) - NX_TONE_LIMIT_DB;
+            next.treble = (int)(tone & 15u) - NX_TONE_LIMIT_DB;
+            if (next.bass > NX_TONE_LIMIT_DB || next.treble > NX_TONE_LIMIT_DB) ok = 0;
         }
     }
     if (ok) {

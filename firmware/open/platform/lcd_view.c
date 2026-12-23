@@ -26,6 +26,7 @@ static const uint8_t silent[] = {28,28,62,127,0,20,8,20};
 static const uint8_t play[] = {0,127,62,62,28,28,8,0,0};
 static const uint8_t stop[] = {0,127,127,127,127,127,127,127,0};
 static const uint8_t gear[] = {8,42,62,99,65,99,62,42,8};
+static const uint8_t equalizer[] = {4,4,127,4,16,127,16,127,8};
 static const uint8_t radio[] = {62,65,85,93,127,93,85,65,62};
 static const uint8_t link[] = {6,22,18,18,127,18,18,22,6};
 static const uint8_t light[] = {8,42,28,54,99,54,28,42,8};
@@ -243,6 +244,7 @@ static void header(uint8_t *f, int page, const char *title)
          * network menu shows the selected mode in its first row. */
         const uint8_t *icon = page == NX_KEY_TEST ? keys :
                               page == NX_BRIGHTNESS_MENU ? light :
+                              page == NX_TONE_MENU ? equalizer :
                               page == NX_CLOCK_MENU ? clock_face :
                               page == NX_NETWORK_MENU ? link : NULL;
         unsigned width = 6 * length(badge) + 6;
@@ -650,7 +652,8 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
         [NX_NETWORK_MENU] = link, [NX_BRIGHTNESS_MENU] = light,
         [NX_KEY_TEST] = keys, [NX_UPDATE_MENU] = upload,
         [NX_CLOCK_MENU] = clock_face, [NX_LANGUAGE_MENU] = globe,
-        [NX_SAVER_MENU] = clock_face, [NX_ABOUT] = info
+        [NX_SAVER_MENU] = clock_face, [NX_ABOUT] = info,
+        [NX_TONE_MENU] = equalizer
     };
     int page = nx_page();
     unsigned clock_top = 12;
@@ -740,6 +743,13 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
             editor(frame, row, s);
         } else if (page == NX_BRIGHTNESS_MENU) {
             brightness(frame, row, s);
+        } else if (page == NX_TONE_MENU) {
+            if (row == 2 || row == 4) {
+                unsigned y = 8u * (unsigned)row + 4u;
+                text(frame, 1, y, s);
+                if (*s == '>' || *s == '*') strip(frame, 0, y - 1, NX_LCD_WIDTH, 0x1ff);
+            }
+            if (row == 7) footer(frame, s);
         } else if (page == NX_KEY_TEST || page == NX_UPDATE_MENU) {
             diagnostics(frame, page, row, s);
         } else {

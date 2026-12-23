@@ -17,14 +17,14 @@ enum nx_keycode {
 };
 enum nx_action {
     NX_NONE, NX_OPEN_STREAM, NX_STOP_STREAM, NX_SET_VOLUME, NX_SET_BRIGHTNESS,
-    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN, NX_OPEN_TONE
+    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN, NX_OPEN_TONE, NX_SET_TONE
 };
 enum nx_page {
     NX_MENU, NX_STATIONS, NX_NOW_PLAYING, NX_SETTINGS, NX_NETWORK_MENU,
     NX_BRIGHTNESS_MENU, NX_KEY_TEST, NX_UPDATE_MENU, NX_EDIT,
     NX_WLAN_SCAN = 10, /* Keep page IDs stable for the simulator and diagnostic clients. */
     NX_LANGUAGE_MENU, NX_CLOCK_MENU, NX_FAVORITES_VIEW, NX_CLOCK_INFO,
-    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18, NX_STANDBY
+    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18, NX_STANDBY, NX_TONE_MENU
 };
 enum nx_language_id { NX_LANG_DE, NX_LANG_EN, NX_LANG_ES, NX_LANG_FR, NX_LANGUAGE_COUNT };
 enum nx_network_mode { NX_LAN, NX_WLAN };
@@ -165,6 +165,10 @@ int nx_volume(void);
 unsigned nx_volume_percent(void);
 int nx_muted(void);
 int nx_set_volume(int value);
+enum { NX_TONE_LIMIT_DB = 6 };
+int nx_bass(void);
+int nx_treble(void);
+int nx_set_tone(int bass, int treble);
 int nx_set_mute(int muted);
 int nx_play_station(int station);
 void nx_stop_station(void);

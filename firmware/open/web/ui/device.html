@@ -156,6 +156,23 @@ button.danger:hover{background:#fee1dc}
       </div>
     </fieldset>
     <p id="playerMessage" class="notice" role="status"></p>
+    <form id="toneForm" class="subsection" aria-labelledby="toneTitle" hidden>
+      <h3 id="toneTitle" data-i18n="tone">Klang</h3>
+      <fieldset id="toneFields" disabled>
+        <div class="fields">
+          <div>
+            <div class="between"><label for="bass" data-i18n="bass">Bass</label><output id="bassValue" for="bass">0 dB</output></div>
+            <input id="bass" type="range" min="-6" max="6" value="0" step="1">
+          </div>
+          <div>
+            <div class="between"><label for="treble" data-i18n="treble">Höhen</label><output id="trebleValue" for="treble">0 dB</output></div>
+            <input id="treble" type="range" min="-6" max="6" value="0" step="1">
+          </div>
+        </div>
+        <button id="toneSave" class="row" type="submit" data-i18n="toneSave" disabled>Klang übernehmen</button>
+      </fieldset>
+      <p id="toneMessage" class="notice" role="status"></p>
+    </form>
   </section>
   <section id="sender" aria-labelledby="stationTitle">
     <div class="between"><h2 id="stationTitle" data-i18n="stations">Sender</h2><span id="stationCount"></span></div>
@@ -453,6 +470,7 @@ let fetching = 0;
 let editingNetwork = false;
 let editingClock = false;
 let editingMqtt = false;
+let editingTone = false;
 let joiningNetwork = false;
 let loading = 0;
 let names = [];
@@ -470,6 +488,11 @@ const labels = {
   stop:["Stopp","Stop","Detener","Arrêter"],
   mute:["Stumm","Mute","Silencio","Couper le son"],
   volume:["Lautstärke","Volume","Volumen","Volume"],
+  tone:["Klang","Tone","Sonido","Tonalité"],
+  bass:["Bass","Bass","Graves","Graves"],
+  treble:["Höhen","Treble","Agudos","Aigus"],
+  toneSave:["Klang übernehmen","Apply tone settings","Aplicar ajustes de sonido","Appliquer la tonalité"],
+  toneSaved:["Klang übernommen.","Tone settings applied.","Ajustes de sonido aplicados.","Tonalité appliquée."],
   stations:["Sender","Stations","Emisoras","Stations"],
   favorites:["Favoriten","Favorites","Favoritos","Favoris"],
   noFavorites:["Keine Favoriten gespeichert.","No favorites saved.","No hay favoritos guardados.","Aucun favori enregistré."],
@@ -704,6 +727,7 @@ function controls() {
   const disabled = !online || busy;
   for (const id of ["playerFields", "stationFields", "presetFields"])
     by(id).disabled = disabled || !playback;
+  by("toneFields").disabled = disabled || !playback || by("toneForm").hidden;
   by("addFields").disabled = busy;
   by("stationSave").disabled = by("stationDelete").disabled = disabled || !playback;
   by("brightnessFields").disabled = disabled || !Number.isInteger(data?.brightness);
@@ -924,6 +948,27 @@ function showVolume(label) {
   put("volumeValue", label);
   by("volume").setAttribute("aria-valuetext", label);
 }
+function showTone(id) {
+  const slider = by(id), value = Number(slider.value);
+  const label = (value < 0 ? "−" : value > 0 ? "+" : "") + Math.abs(value) + " dB";
+  put(id + "Value", label);
+  slider.setAttribute("aria-valuetext", label);
+}
+function toneEdited() {
+  const {bass, treble} = data.player;
+  editingTone = Number(by("bass").value) !== bass || Number(by("treble").value) !== treble;
+  by("toneSave").disabled = !editingTone;
+}
+function renderTone(player) {
+  const available = Number.isInteger(player?.bass) && Number.isInteger(player?.treble);
+  by("toneForm").hidden = !available;
+  if (!available) return;
+  for (const id of ["bass", "treble"]) {
+    if (!editingTone) by(id).value = player[id];
+    showTone(id);
+  }
+  toneEdited();
+}
 function clockMode() {
   const ntp = by("clockMode").value === "ntp";
   by("clockManual").hidden = by("clockInput").disabled = ntp;
@@ -1101,6 +1146,7 @@ function apply(state) {
   by("mute").setAttribute("aria-pressed", String(muted));
   if (document.activeElement !== by("volume") && Number.isInteger(player?.volume)) by("volume").value = player.volume;
   showVolume(document.activeElement === by("volume") ? volumeLabel(by("volume").value) : volume);
+  renderTone(player);
   by("brightnessSteps").hidden = flags.brightness_discrete !== true;
   by("brightnessSlider").hidden = flags.brightness_discrete === true;
   for (const button of brightnessButtons)
@@ -1556,6 +1602,10 @@ by("exportSettings").addEventListener("click", () => {
     volume:data.player.volume, muted:data.player.muted, brightness:data.brightness,
     stations:stationPairs().map(([name,url]) => ({name,url})), presets:data.presets
   };
+  if (Number.isInteger(data.player.bass) && Number.isInteger(data.player.treble)) {
+    settings.bass = data.player.bass;
+    settings.treble = data.player.treble;
+  }
   if (data.clock) {
     const {ntp, server, offset, dst, time} = data.clock;
     settings.clock = {ntp, server, offset, dst};
@@ -1616,6 +1666,20 @@ by("scanResults").addEventListener("change", event => {
 by("mute").addEventListener("click", () => send({action:"mute", value:data?.player?.muted ? 0 : 1}, "playerMessage"));
 by("volume").addEventListener("input", event => showVolume(volumeLabel(event.target.value)));
 by("volume").addEventListener("change", event => send({action:"volume", value:Number(event.target.value)}, "playerMessage"));
+for (const id of ["bass", "treble"]) by(id).addEventListener("input", () => {
+  showTone(id);
+  toneEdited();
+  message("toneMessage", "");
+});
+by("toneForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (by("toneFields").disabled || !editingTone) return;
+  const bass = Number(by("bass").value), treble = Number(by("treble").value);
+  if (await send({action:"tone", bass, treble}, "toneMessage", t("toneSaved"))) {
+    editingTone = false;
+    if (online) renderTone(data.player);
+  }
+});
 by("brightness").addEventListener("input", event => put("brightnessValue", event.target.value + " %"));
 by("brightness").addEventListener("change", event => send({action:"brightness", value:Number(event.target.value)}, "brightnessMessage"));
 for (const button of brightnessButtons) button.addEventListener("click", () =>

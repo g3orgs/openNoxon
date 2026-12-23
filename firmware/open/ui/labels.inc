@@ -37,6 +37,9 @@ NX_LABEL(CLOCK_ADJUST, "^/v Aendern  OK", "^/v Change  OK", "^/v Cambiar  OK", "
 NX_LABEL(OPEN, "OK Oeffnen", "OK Open", "OK Abrir", "OK Ouvrir")
 NX_LABEL(OPEN_MENU, "OK Oeffnen  < Menu", "OK Open  < Menu", "OK Abrir  < Menu", "OK Ouvrir  < Menu")
 NX_LABEL(SELECT_BACK, "OK Waehlen  < Zurueck", "OK Select  < Back", "OK Elegir  < Volver", "OK Choisir  < Retour")
+NX_LABEL(SOUND, "Klang", "Sound", "Sonido", "Son")
+NX_LABEL(BASS, "Bass", "Bass", "Graves", "Graves")
+NX_LABEL(TREBLE, "Hoehen", "Treble", "Agudos", "Aigus")
 NX_LABEL(BACK, "< Zurueck", "< Back", "< Volver", "< Retour")
 
 NX_LABEL(STATIONS, "Sender", "Stations", "Emisoras", "Stations")

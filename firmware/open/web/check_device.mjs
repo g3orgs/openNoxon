@@ -65,6 +65,30 @@ try {
     assert.equal(await page.getAttribute("#volume","aria-valuetext"), pct+" %");
     assert.equal((await state()).player.volume,db);
   }
+  const tone = async () => {
+    const {bass, treble} = (await state()).player;
+    return {bass, treble};
+  };
+  assert.deepEqual(await tone(), {bass:0, treble:0});
+  assert.equal(await page.locator("#toneSave").isEnabled(),false);
+  await page.fill("#bass", "6");
+  await page.fill("#treble", "-6");
+  assert.equal(await page.textContent("#bassValue"), "+6 dB");
+  assert.equal(await page.getAttribute("#treble", "aria-valuetext"), "−6 dB");
+  assert.deepEqual(await tone(), {bass:0, treble:0});
+  await page.click("#toneSave");
+  await ready();
+  assert.deepEqual(await tone(), {bass:6, treble:-6});
+  const {bass, treble} = JSON.parse(await download("#exportSettings"));
+  assert.deepEqual({bass, treble}, {bass:6, treble:-6});
+  const simulatorToken = await page.getAttribute('meta[name="control-token"]', "content");
+  for (const payload of [{bass:0}, {bass:0, treble:7}, {bass:0.5, treble:0}]) {
+    const answer = await page.request.post(base+"/geraet/api/control", {
+      headers:{"X-OpenNoxon-Simulator":simulatorToken}, data:{action:"tone", ...payload}
+    });
+    assert.equal(answer.status(),400);
+    assert.deepEqual(await tone(), {bass:6, treble:-6});
+  }
   await page.selectOption("#clockMode","manual");
   await page.fill("#clockInput","12:34");
   await page.click("#clockSave");
@@ -234,9 +258,9 @@ try {
   await ready();
   assert.equal((await state()).mqtt.port,1884);
   assert.equal((await state()).mqtt.has_password,false);
-  for (const [lang, width, title, status, broker] of [
-    ["de",1240,"Sender","Gestoppt","Broker-Adresse"], ["es",390,"Emisoras","Detenida","Dirección del bróker"],
-    ["fr",320,"Stations","Lecture arrêtée","Adresse du broker"], ["en",768,"Stations","Stopped","Broker address"]
+  for (const [lang, width, title, status, broker, toneTitle] of [
+    ["de",1240,"Sender","Gestoppt","Broker-Adresse","Klang"], ["es",390,"Emisoras","Detenida","Dirección del bróker","Sonido"],
+    ["fr",320,"Stations","Lecture arrêtée","Adresse du broker","Tonalité"], ["en",768,"Stations","Stopped","Broker address","Tone"]
   ]) {
     await page.setViewportSize({width,height:890});
     await page.selectOption("#language",lang);
@@ -244,6 +268,7 @@ try {
     assert.equal(await page.textContent("#stationTitle"),title);
     assert.equal(await page.textContent("#playbackStatus"),status);
     assert.equal(await page.textContent('#mqtt [data-i18n="mqttHost"]'),broker);
+    assert.equal(await page.textContent("#toneTitle"),toneTitle);
     assert.equal(await page.textContent('#mode option[value=wlan]'),"WiFi");
     assert.equal((await state()).language,lang);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),lang+" overflow");
@@ -406,7 +431,7 @@ try {
   await page.selectOption("#alarmStation", "-2");
   assert.equal(await page.inputValue("#alarmStation"), "-2");
   assert.deepEqual(errors,[]);
-  console.log("Chromium: 4 languages, responsive layout, clock, alarm tone, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, presets, station management, JSON, CSV, validation and playback passed");
+  console.log("Chromium: 4 languages, responsive layout, clock, alarm tone, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, tone settings, presets, station management, JSON, CSV, validation and playback passed");
 } finally {
   lab.kill();
   if (browser) await browser.close();

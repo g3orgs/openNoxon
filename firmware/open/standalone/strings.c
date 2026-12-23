@@ -49,3 +49,8 @@ void __aeabi_memclr4(void *destination, size_t count)
 {
     memset(destination, 0, count);
 }
+
+void __aeabi_memclr8(void *destination, size_t count)
+{
+    memset(destination, 0, count);
+}

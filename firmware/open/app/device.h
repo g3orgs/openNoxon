@@ -22,6 +22,7 @@ struct nx_ports {
     void (*scan_wlan)(void *context, unsigned request);
     /* Optional. Play the local wake tone and report playback with this request ID. */
     void (*play_tone)(void *context, unsigned request);
+    void (*tone)(void *context, int bass, int treble);
 };
 
 enum nx_press { NX_PRESS, NX_HOLD, NX_RELEASE };

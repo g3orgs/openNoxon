@@ -1578,6 +1578,54 @@ static void saver_backlight(void)
     assert(nx_saver_brightness() == 100);
 }
 
+static void tone_settings(void)
+{
+    init();
+    assert(!nx_bass() && !nx_treble());
+    unsigned char legacy[NX_SNAPSHOT_BYTES], saved[NX_SNAPSHOT_BYTES];
+    int legacy_size = nx_config_snapshot(legacy, sizeof legacy);
+    assert(legacy_size > 0);
+    assert(nx_play_station(1));
+    unsigned request = action(NX_OPEN_STREAM, 1);
+    nx_player_result_for(request, NX_PLAYING);
+
+    settings();
+    nx_key(NX_UP);
+    nx_key(NX_PLAY);
+    assert(nx_page() == NX_TONE_MENU);
+    shows(2, "0 dB");
+    nx_key(NX_OK);
+    for (int i = 0; i < 8; ++i) nx_key(NX_DOWN);
+    shows(2, "-6 dB");
+    nx_key(NX_BACK);
+    nx_key(NX_DOWN);
+    nx_key(NX_RIGHT);
+    for (int i = 0; i < 8; ++i) nx_key(NX_UP);
+    shows(4, "+6 dB");
+    nx_key(NX_PLAY);
+    nx_key(NX_BACK);
+    assert(nx_page() == NX_SETTINGS);
+    assert(nx_bass() == -6 && nx_treble() == 6);
+    assert(!nx_set_tone(-7, 0) && !nx_set_tone(0, 7));
+    assert(nx_bass() == -6 && nx_treble() == 6);
+    action(NX_SET_TONE, 0);
+    action(NX_SAVE, 0);
+    assert(nx_poll() == NX_NONE);
+    assert(nx_player_request() == request && nx_player_status() == NX_PLAYING);
+
+    int saved_size = nx_config_snapshot(saved, sizeof saved);
+    assert(saved_size > 0 && saved[4] == 7);
+    init();
+    assert(nx_config_restore(saved, (unsigned)saved_size));
+    assert(nx_bass() == -6 && nx_treble() == 6);
+    action(NX_SET_VOLUME, -35);
+    action(NX_SET_TONE, 0);
+    assert(nx_config_restore(legacy, (unsigned)legacy_size));
+    assert(!nx_bass() && !nx_treble());
+    action(NX_SET_VOLUME, -35);
+    action(NX_SET_TONE, 0);
+}
+
 int main(void)
 {
     language_menu();
@@ -1608,6 +1656,7 @@ int main(void)
     alarm_duration_menu_and_snapshot();
     select_wake_tone_with_keys();
     saver_backlight();
+    tone_settings();
     puts("openNoxon native UI tests passed");
     return 0;
 }
