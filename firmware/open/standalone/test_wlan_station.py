@@ -23,11 +23,12 @@ MAC_MODE_ACTIVE = 0xc4020503
 
 
 class StationCard(ReceiveCard):
-    def __init__(self, rf_init=False, fail_b6=False, candidate_scan=False):
+    def __init__(self, rf_init=False, fail_b6=False, candidate_scan=False, cold_sprom=False):
         super().__init__("ready" if candidate_scan else "station")
         self.rf_init = rf_init
         self.fail_b6 = fail_b6
         self.candidate_scan = candidate_scan
+        self.cold_sprom = cold_sprom
         self.rf_writes = []
         self.b6_start = None
         self.b6_ticks = 0
@@ -69,6 +70,9 @@ class StationCard(ReceiveCard):
                 self.sprom_at = value
             elif offset == SPROM_CTL:
                 if read:
+                    if self.cold_sprom:
+                        self.cold_sprom = False
+                        return 0xff
                     return 8
                 assert value == 2
             else:
@@ -277,11 +281,12 @@ def verify_station(build, symbols, live_scan):
 
 
 def verify_rf_init(build, symbols, fail=False):
-    card = StationCard(rf_init=True, fail_b6=fail)
+    card = StationCard(rf_init=True, fail_b6=fail, cold_sprom=not fail)
     radio = Radio(build, symbols, card)
     radio.vm.mem_write(radio.work, AP)
     assert radio.call("set_cck_tx", 1) == 1
     assert radio.call("link_start", 11, radio.work, radio.work + 8) == int(not fail), bytes(card.uart)
+    assert (b"WLAN SPROM retry" in card.uart) == (not fail)
     assert radio.call("set_rf_init", 0) == int(fail)
     assert 2999 <= card.b6_ticks < 3300  # 74.9568 MHz, 128 ticks per modeled timer read.
     writes = card.rf_writes

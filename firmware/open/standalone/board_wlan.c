@@ -165,9 +165,20 @@ static bool open_d11(struct nx_bcm4318_access *access, struct nx_bcm4318_sprom *
     }
 
     prepare_pccard();
-    if (sprom && !nx_bcm4318_read_sprom(&card, wait_us, sprom)) {
-        nx_board_log("WLAN SPROM unavailable\r\n");
-        return false;
+    if (sprom) {
+        /* After a power cycle the PC Card can still return invalid SPROM
+         * data. Retry the checked read before opening the D11 window. */
+        static const unsigned retry_delay_ms[] = {10, 40, 150, 500, 1000};
+        bool ready = nx_bcm4318_read_sprom(&card, wait_us, sprom);
+        for (unsigned i = 0; !ready && i < sizeof retry_delay_ms / sizeof *retry_delay_ms; ++i) {
+            nx_board_log("WLAN SPROM retry\r\n");
+            wait_us(NULL, retry_delay_ms[i] * 1000u);
+            ready = nx_bcm4318_read_sprom(&card, wait_us, sprom);
+        }
+        if (!ready) {
+            nx_board_log("WLAN SPROM unavailable\r\n");
+            return false;
+        }
     }
     struct nx_bcm4318_probe probe;
     static const uint32_t d11_rev9_id = UINT32_C(0x42438129);
