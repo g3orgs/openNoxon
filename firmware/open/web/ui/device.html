@@ -159,6 +159,15 @@ button.danger:hover{background:#fee1dc}
     <form id="toneForm" class="subsection" aria-labelledby="toneTitle" hidden>
       <h3 id="toneTitle" data-i18n="tone">Klang</h3>
       <fieldset id="toneFields" disabled>
+        <label class="row"><span data-i18n="tonePreset">Klangprofil</span>
+          <select id="tonePreset">
+            <option value="0" data-i18n="toneNormal">Normal</option>
+            <option value="1" data-i18n="toneTechno">Techno</option>
+            <option value="2" data-i18n="toneRock">Rock</option>
+            <option value="3" data-i18n="toneClassical">Klassik</option>
+            <option value="-1" data-i18n="toneCustom" disabled>Benutzerdefiniert</option>
+          </select>
+        </label>
         <div class="fields">
           <div>
             <div class="between"><label for="bass" data-i18n="bass">Bass</label><output id="bassValue" for="bass">0 dB</output></div>
@@ -463,6 +472,7 @@ const brightnessButtons = [...document.querySelectorAll("[data-brightness]")];
 const token = document.querySelector("meta[name=control-token]").content;
 const apiRoot = location.pathname === "/geraet" || location.pathname.startsWith("/geraet/") ? "/geraet" : "";
 const empty = "–";
+const tonePresets = [[0, 0], [4, 2], [2, 3], [0, 1]];
 let data = null;
 let online = false;
 let busy = false;
@@ -489,6 +499,12 @@ const labels = {
   mute:["Stumm","Mute","Silencio","Couper le son"],
   volume:["Lautstärke","Volume","Volumen","Volume"],
   tone:["Klang","Tone","Sonido","Tonalité"],
+  tonePreset:["Klangprofil","Tone preset","Perfil de sonido","Profil sonore"],
+  toneNormal:["Normal","Normal","Normal","Normal"],
+  toneTechno:["Techno","Techno","Techno","Techno"],
+  toneRock:["Rock","Rock","Rock","Rock"],
+  toneClassical:["Klassik","Classical","Clásica","Classique"],
+  toneCustom:["Benutzerdefiniert","Custom","Personalizado","Personnalisé"],
   bass:["Bass","Bass","Graves","Graves"],
   treble:["Höhen","Treble","Agudos","Aigus"],
   toneSave:["Klang übernehmen","Apply tone settings","Aplicar ajustes de sonido","Appliquer la tonalité"],
@@ -954,20 +970,23 @@ function showTone(id) {
   put(id + "Value", label);
   slider.setAttribute("aria-valuetext", label);
 }
-function toneEdited() {
-  const {bass, treble} = data.player;
-  editingTone = Number(by("bass").value) !== bass || Number(by("treble").value) !== treble;
+function updateToneForm() {
+  const bass = Number(by("bass").value), treble = Number(by("treble").value);
+  by("tonePreset").value = tonePresets.findIndex(([low, high]) => low === bass && high === treble);
+  showTone("bass");
+  showTone("treble");
+  editingTone = bass !== data.player.bass || treble !== data.player.treble;
   by("toneSave").disabled = !editingTone;
 }
 function renderTone(player) {
   const available = Number.isInteger(player?.bass) && Number.isInteger(player?.treble);
   by("toneForm").hidden = !available;
   if (!available) return;
-  for (const id of ["bass", "treble"]) {
-    if (!editingTone) by(id).value = player[id];
-    showTone(id);
+  if (!editingTone) {
+    by("bass").value = player.bass;
+    by("treble").value = player.treble;
   }
-  toneEdited();
+  updateToneForm();
 }
 function clockMode() {
   const ntp = by("clockMode").value === "ntp";
@@ -1667,8 +1686,16 @@ by("mute").addEventListener("click", () => send({action:"mute", value:data?.play
 by("volume").addEventListener("input", event => showVolume(volumeLabel(event.target.value)));
 by("volume").addEventListener("change", event => send({action:"volume", value:Number(event.target.value)}, "playerMessage"));
 for (const id of ["bass", "treble"]) by(id).addEventListener("input", () => {
-  showTone(id);
-  toneEdited();
+  updateToneForm();
+  message("toneMessage", "");
+});
+by("tonePreset").addEventListener("change", event => {
+  const preset = tonePresets[Number(event.target.value)];
+  if (!preset) return;
+  const [bass, treble] = preset;
+  by("bass").value = bass;
+  by("treble").value = treble;
+  updateToneForm();
   message("toneMessage", "");
 });
 by("toneForm").addEventListener("submit", async event => {

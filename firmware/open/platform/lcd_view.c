@@ -744,8 +744,8 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
         } else if (page == NX_BRIGHTNESS_MENU) {
             brightness(frame, row, s);
         } else if (page == NX_TONE_MENU) {
-            if (row == 2 || row == 4) {
-                unsigned y = 8u * (unsigned)row + 4u;
+            if (row >= 2 && row <= 4) {
+                unsigned y = 16u + 13u * (unsigned)(row - 2);
                 text(frame, 1, y, s);
                 if (*s == '>' || *s == '*') strip(frame, 0, y - 1, NX_LCD_WIDTH, 0x1ff);
             }

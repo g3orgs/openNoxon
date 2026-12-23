@@ -153,12 +153,21 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 ### Am Radio oder mit der Fernbedienung
 
 1. Drücke **Setup** und öffne **Einstellungen → Klang**.
-2. Wähle **Bass** oder **Höhen** mit ↑/↓ und drücke **OK**.
-3. Ändere den Wert mit ↑/↓. Drücke erneut **OK**, um die Einstellung zu übernehmen.
+2. Wähle mit ↑/↓ **Profil**, **Bass** oder **Höhen** und drücke **OK**.
+3. Wechsle das Profil oder ändere den Pegel mit ↑/↓. Das Radio übernimmt jede Änderung sofort. Drücke erneut **OK**, um die Bearbeitung zu beenden.
 
 ### In der Weboberfläche
 
-Öffne **Wiedergabe** und scrolle zum Abschnitt **Klang**. Stelle **Bass** und **Höhen** ein und klicke auf **Klang übernehmen**.
+Öffne **Wiedergabe** und scrolle zum Abschnitt **Klang**. Wähle ein Klangprofil oder stelle **Bass** und **Höhen** einzeln ein. Klicke dann auf **Klang übernehmen**.
+
+| Klangprofil | Bass | Höhen |
+| --- | ---: | ---: |
+| Normal | 0 dB | 0 dB |
+| Techno | +4 dB | +2 dB |
+| Rock | +2 dB | +3 dB |
+| Klassik | 0 dB | +1 dB |
+
+Wenn deine Werte keinem Profil entsprechen, zeigt das Radio **Individuell** an. Im Browser steht **Benutzerdefiniert**.
 
 Beide Regler reichen von **−6 bis +6 dB**. **0 dB** ist neutral. Die Wiedergabe läuft beim Verstellen weiter. Die Firmware blendet die Änderung sanft ein und hält bei Anhebungen Pegelreserve gegen Übersteuerung frei.
 

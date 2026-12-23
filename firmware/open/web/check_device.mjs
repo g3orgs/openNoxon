@@ -70,9 +70,28 @@ try {
     return {bass, treble};
   };
   assert.deepEqual(await tone(), {bass:0, treble:0});
+  assert.equal(await page.inputValue("#tonePreset"), "0");
   assert.equal(await page.locator("#toneSave").isEnabled(),false);
+  // Change the profile through the simulated radio keys, then edit it in the browser.
+  for (const key of [32, 1, 8, 8, 2, 8]) await remote(key);
+  assert.deepEqual(await tone(), {bass:4, treble:2});
+  assert.equal(await page.inputValue("#tonePreset"), "1");
+  assert.equal(await page.locator("#toneSave").isEnabled(),false);
+  for (const [profile, bass, treble] of [["2", 2, 3], ["3", 0, 1], ["1", 4, 2], ["0", 0, 0]]) {
+    const before = await tone();
+    await page.selectOption("#tonePreset", profile);
+    assert.equal(await page.inputValue("#bass"), String(bass));
+    assert.equal(await page.inputValue("#treble"), String(treble));
+    assert.deepEqual(await tone(), before);
+    await page.click("#toneSave");
+    await ready();
+    assert.deepEqual(await tone(), {bass, treble});
+    assert.equal(await page.inputValue("#tonePreset"), profile);
+    assert.equal(await page.locator("#toneSave").isEnabled(),false);
+  }
   await page.fill("#bass", "6");
   await page.fill("#treble", "-6");
+  assert.equal(await page.inputValue("#tonePreset"), "-1");
   assert.equal(await page.textContent("#bassValue"), "+6 dB");
   assert.equal(await page.getAttribute("#treble", "aria-valuetext"), "−6 dB");
   assert.deepEqual(await tone(), {bass:0, treble:0});
@@ -258,9 +277,11 @@ try {
   await ready();
   assert.equal((await state()).mqtt.port,1884);
   assert.equal((await state()).mqtt.has_password,false);
-  for (const [lang, width, title, status, broker, toneTitle] of [
-    ["de",1240,"Sender","Gestoppt","Broker-Adresse","Klang"], ["es",390,"Emisoras","Detenida","Dirección del bróker","Sonido"],
-    ["fr",320,"Stations","Lecture arrêtée","Adresse du broker","Tonalité"], ["en",768,"Stations","Stopped","Broker address","Tone"]
+  for (const [lang, width, title, status, broker, toneTitle, toneCustom] of [
+    ["de",1240,"Sender","Gestoppt","Broker-Adresse","Klang","Benutzerdefiniert"],
+    ["es",390,"Emisoras","Detenida","Dirección del bróker","Sonido","Personalizado"],
+    ["fr",320,"Stations","Lecture arrêtée","Adresse du broker","Tonalité","Personnalisé"],
+    ["en",768,"Stations","Stopped","Broker address","Tone","Custom"]
   ]) {
     await page.setViewportSize({width,height:890});
     await page.selectOption("#language",lang);
@@ -269,6 +290,7 @@ try {
     assert.equal(await page.textContent("#playbackStatus"),status);
     assert.equal(await page.textContent('#mqtt [data-i18n="mqttHost"]'),broker);
     assert.equal(await page.textContent("#toneTitle"),toneTitle);
+    assert.equal(await page.locator("#tonePreset option:checked").textContent(),toneCustom);
     assert.equal(await page.textContent('#mode option[value=wlan]'),"WiFi");
     assert.equal((await state()).language,lang);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),lang+" overflow");

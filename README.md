@@ -24,7 +24,7 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 
 ## Bass und Höhen einstellen
 
-Drücke am Radio oder auf der Fernbedienung **Setup** und öffne **Einstellungen → Klang**. Im Browser findest du die Regler unter **Wiedergabe → Klang**. Beide Werte sind unabhängig einstellbar. **0 dB** ist neutral. Die Regler sind in der Vorschau **v0.1.1-portable.8** enthalten. [Schritt für Schritt](docs/bedienung.md#klang-einstellen)
+Drücke am Radio oder auf der Fernbedienung **Setup** und öffne **Einstellungen → Klang**. Im Browser findest du den Abschnitt unter **Wiedergabe → Klang**. Wähle eines der Profile **Normal**, **Techno**, **Rock** oder **Klassik** oder stelle Bass und Höhen einzeln ein. **0 dB** ist neutral. [Schritt für Schritt](docs/bedienung.md#klang-einstellen)
 
 ## Ansichten
 

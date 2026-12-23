@@ -40,6 +40,12 @@ NX_LABEL(SELECT_BACK, "OK Waehlen  < Zurueck", "OK Select  < Back", "OK Elegir  
 NX_LABEL(SOUND, "Klang", "Sound", "Sonido", "Son")
 NX_LABEL(BASS, "Bass", "Bass", "Graves", "Graves")
 NX_LABEL(TREBLE, "Hoehen", "Treble", "Agudos", "Aigus")
+NX_LABEL(TONE_PROFILE, "Profil", "Profile", "Perfil", "Profil")
+NX_LABEL(TONE_NORMAL, "Normal", "Normal", "Normal", "Normal")
+NX_LABEL(TONE_TECHNO, "Techno", "Techno", "Tecno", "Techno")
+NX_LABEL(TONE_ROCK, "Rock", "Rock", "Rock", "Rock")
+NX_LABEL(TONE_CLASSICAL, "Klassik", "Classical", "Clasica", "Classique")
+NX_LABEL(TONE_CUSTOM, "Individuell", "Custom", "Personal", "Perso.")
 NX_LABEL(BACK, "< Zurueck", "< Back", "< Volver", "< Retour")
 
 NX_LABEL(STATIONS, "Sender", "Stations", "Emisoras", "Stations")

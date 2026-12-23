@@ -48,7 +48,7 @@ Scrolle im Hauptmenü zu **Einstellungen**. Unterhalb von **Uhrzeit** folgen **S
 
 ### Klang
 
-Öffne **Einstellungen → Klang** und wähle **Bass** oder **Höhen**. Beide Regler reichen von −6 bis +6 dB. Im Browser findest du dieselben Einstellungen unter **Wiedergabe → Klang**. [Klang einstellen](bedienung.md#klang-einstellen)
+Öffne **Einstellungen → Klang**. Unter **Profil** findest du Normal, Techno, Rock und Klassik. Darunter kannst du **Bass** und **Höhen** einzeln von −6 bis +6 dB einstellen. Im Browser findest du dieselben Einstellungen unter **Wiedergabe → Klang**. [Klang einstellen](bedienung.md#klang-einstellen)
 
 ### Netzwerk
 

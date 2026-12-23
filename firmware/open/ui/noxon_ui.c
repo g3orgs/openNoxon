@@ -1738,6 +1738,27 @@ static int preset_in_use(void)
     }
 }
 
+enum { TONE_PROFILE_ROW, TONE_BASS_ROW, TONE_TREBLE_ROW, TONE_ROWS };
+
+static const struct {
+    enum nx_label_id label;
+    int bass, treble;
+} tone_profiles[] = {
+    {NXL_TONE_NORMAL, 0, 0},
+    {NXL_TONE_TECHNO, 4, 2},
+    {NXL_TONE_ROCK, 2, 3},
+    {NXL_TONE_CLASSICAL, 0, 1}
+};
+enum { TONE_PROFILES = sizeof tone_profiles / sizeof tone_profiles[0] };
+
+static int current_tone_profile(void)
+{
+    for (int i = 0; i < TONE_PROFILES; ++i)
+        if (tone_profiles[i].bass == nx_bass() && tone_profiles[i].treble == nx_treble())
+            return i;
+    return -1;
+}
+
 static void tone_menu_key(int key)
 {
     if (key == NX_LEFT || key == NX_BACK) {
@@ -1747,11 +1768,16 @@ static void tone_menu_key(int key)
         radio.tone_adjust = !radio.tone_adjust;
     } else if (key == NX_UP || key == NX_DOWN) {
         if (!radio.tone_adjust) {
-            radio.row = move(radio.row, 2, key);
+            radio.row = move(radio.row, TONE_ROWS, key);
+        } else if (radio.row == TONE_PROFILE_ROW) {
+            int profile = current_tone_profile();
+            if (profile < 0) profile = key == NX_DOWN ? 0 : TONE_PROFILES - 1;
+            else profile = move(profile, TONE_PROFILES, key);
+            (void)nx_set_tone(tone_profiles[profile].bass, tone_profiles[profile].treble);
         } else {
             int change = key == NX_UP ? 1 : -1;
             int bass = nx_bass(), treble = nx_treble();
-            if (radio.row == 0) bass += change;
+            if (radio.row == TONE_BASS_ROW) bass += change;
             else treble += change;
             (void)nx_set_tone(bass, treble);
         }
@@ -2090,10 +2116,15 @@ static void selection(int row, int selected, const char *name)
     text_at(row, 2, name);
 }
 
-static void render_tone_control(int row, int selected, enum nx_label_id label, int value)
+static void render_tone_row(int row, int selected, enum nx_label_id label)
 {
     selection(row, selected, nx_label(label));
     if (selected && radio.tone_adjust) radio.lines[row][0] = '*';
+}
+
+static void render_tone_control(int row, int selected, enum nx_label_id label, int value)
+{
+    render_tone_row(row, selected, label);
     if (value) radio.lines[row][14] = value < 0 ? '-' : '+';
     number_at(row, 15, (unsigned)(value < 0 ? -value : value));
     text_at(row, 16, " dB");
@@ -2454,12 +2485,16 @@ static void render(void)
     case NX_CLOCK_MENU:
         render_clock();
         break;
-    case NX_TONE_MENU:
+    case NX_TONE_MENU: {
+        int profile = current_tone_profile();
         text_at(0, 0, nx_label(NXL_SOUND));
-        render_tone_control(2, radio.row == 0, NXL_BASS, nx_bass());
-        render_tone_control(4, radio.row == 1, NXL_TREBLE, nx_treble());
+        render_tone_row(2, radio.row == TONE_PROFILE_ROW, NXL_TONE_PROFILE);
+        text_at(2, 10, nx_label(profile < 0 ? NXL_TONE_CUSTOM : tone_profiles[profile].label));
+        render_tone_control(3, radio.row == TONE_BASS_ROW, NXL_BASS, nx_bass());
+        render_tone_control(4, radio.row == TONE_TREBLE_ROW, NXL_TREBLE, nx_treble());
         text_at(7, 0, nx_label(radio.tone_adjust ? NXL_CLOCK_ADJUST : NXL_SELECT_BACK));
         break;
+    }
     case NX_SAVER_MENU:
         text_at(0, 0, nx_label(NXL_SAVER));
         selection(2, radio.row == SAVER_DELAY, nx_label(NXL_SAVER_DELAY));
