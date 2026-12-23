@@ -21,6 +21,11 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 - 🏠 **Hausautomation** · MQTT mit einstellbarem Topic-Pfad und Home Assistant Discovery.
 - 🌐 **Vier Sprachen** · Deutsch, Englisch, Spanisch und Französisch. Deutsch ist voreingestellt.
 
+
+## Bass und Höhen einstellen
+
+Drücke am Radio oder auf der Fernbedienung **Setup** und öffne **Einstellungen → Klang**. Im Browser findest du die Regler unter **Wiedergabe → Klang**. Beide Werte sind unabhängig einstellbar. **0 dB** ist neutral. Die Regler sind in der Vorschau **v0.1.1-portable.8** enthalten. [Schritt für Schritt](docs/bedienung.md#klang-einstellen)
+
 ## Ansichten
 
 ### Display

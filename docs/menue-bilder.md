@@ -46,6 +46,10 @@ Scrolle im Hauptmenü zu **Einstellungen**. Unterhalb von **Uhrzeit** folgen **S
 
 ![Einstellungen mit Netzwerk, Helligkeit, Tastentest, Firmware und Uhrzeit](screenshots/display-einstellungen.png)
 
+### Klang
+
+Öffne **Einstellungen → Klang** und wähle **Bass** oder **Höhen**. Beide Regler reichen von −6 bis +6 dB. Im Browser findest du dieselben Einstellungen unter **Wiedergabe → Klang**. [Klang einstellen](bedienung.md#klang-einstellen)
+
 ### Netzwerk
 
 Unter **Netzwerk** wählst du **LAN** oder **WiFi** und **DHCP** oder eine feste Adresse. Im WiFi-Modus zeigt dasselbe Menü die Suche, den Netznamen und das Feld für den Schlüssel. Beginne die WiFi-Suche bei aktiver LAN-Verbindung und gestoppter Wiedergabe. Die Adresse des Radios steht unten im Netzwerkmenü. [WiFi am Radio einrichten](bedienung.md#wifi-am-radio-einrichten)

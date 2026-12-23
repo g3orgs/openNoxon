@@ -150,7 +150,15 @@ Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speic
 
 ## Klang einstellen
 
-Öffne am Radio **Einstellungen → Klang**. Wähle **Bass** oder **Höhen** mit ↑/↓ und bestätige mit **OK**. Ändere den Wert mit ↑/↓ und bestätige erneut. Im Browser findest du beide Regler unter **Wiedergabe → Klang** und speicherst sie mit **Klang übernehmen**.
+### Am Radio oder mit der Fernbedienung
+
+1. Drücke **Setup** und öffne **Einstellungen → Klang**.
+2. Wähle **Bass** oder **Höhen** mit ↑/↓ und drücke **OK**.
+3. Ändere den Wert mit ↑/↓. Drücke erneut **OK**, um die Einstellung zu übernehmen.
+
+### In der Weboberfläche
+
+Öffne **Wiedergabe** und scrolle zum Abschnitt **Klang**. Stelle **Bass** und **Höhen** ein und klicke auf **Klang übernehmen**.
 
 Beide Regler reichen von **−6 bis +6 dB**. **0 dB** ist neutral. Die Wiedergabe läuft beim Verstellen weiter. Die Firmware blendet die Änderung sanft ein und hält bei Anhebungen Pegelreserve gegen Übersteuerung frei.
 
