@@ -7,8 +7,8 @@ Notiere vor dem Wechsel deine Sender und Netzwerkeinstellungen. Wenn auf dem Rad
 ## 1. Zwei Dateien herunterladen
 
 1. Lade das passende openNoxon-Paket herunter und entpacke es vollständig.
-   - **Windows 10 oder 11** · Im Explorer mit der rechten Maustaste auf die ZIP-Datei klicken und **Alle extrahieren** wählen. Dann den Ordner mit **BCD erstellen** öffnen. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.7/openNoxon-v0.1.1-portable.7-windows.zip)
-   - **macOS oder Linux** · Das ZIP entpacken und den Ordner `openNoxon-v0.1.1-portable.7-install` öffnen. [Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.7/openNoxon-v0.1.1-portable.7-install.zip)
+   - **Windows 10 oder 11** · Im Explorer mit der rechten Maustaste auf die ZIP-Datei klicken und **Alle extrahieren** wählen. Dann den Ordner mit **BCD erstellen** öffnen. [Windows-Paket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.8/openNoxon-v0.1.1-portable.8-windows.zip)
+   - **macOS oder Linux** · Das ZIP entpacken und den Ordner `openNoxon-v0.1.1-portable.8-install` öffnen. [Installationspaket herunterladen](https://github.com/g3orgs/openNoxon/releases/download/v0.1.1-portable.8/openNoxon-v0.1.1-portable.8-install.zip)
 2. Lade die Datei `TerraTec_NOXON_90elf_Firmware_6921.zip` herunter. Lege sie **als ZIP-Datei** in den entpackten openNoxon-Ordner. Dort liegt auch `openNoxon.bin`. [TerraTec-Originalpaket 6921 herunterladen](https://www.noxon.ch/download/NOXON_90elf/Updates/TerraTec_NOXON_90elf_Firmware_6921.zip)
 
 ## 2. Die Datei für das Radio erstellen
