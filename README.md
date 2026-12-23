@@ -4,6 +4,12 @@ openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOX
 
 [Releases](https://github.com/g3orgs/openNoxon/releases) · [Handbuch](docs/bedienung.md) · [Menüs in Bildern](docs/menue-bilder.md) · [Menüplan als PDF](docs/menuestruktur.pdf) · [Installation und Wiederherstellung](docs/update.md) · [Lizenzen](docs/lizenzen.md)
 
+## Das NOXON 90elf
+
+![TerraTec NOXON 90elf mit Fernbedienung und openNoxon-Startlogo auf dem Display](docs/screenshots/noxon-90elf.png)
+
+Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spiele der 1. und 2. Bundesliga live. TerraTec brachte 2009 gemeinsam mit dem Sender das NOXON 90elf auf den Markt. An Spieltagen rief die erste Sendertaste die Bundesliga-Konferenz auf. Nach dem Verlust der Bundesliga-Audiorechte endete das Fußballprogramm im Juni 2013. [Wikipedia](https://de.wikipedia.org/wiki/90elf) · [Gerätevorstellung bei PCMasters](https://www.pcmasters.de/news/13371455-terratec-stellt-noxon-90elf-vor.html) · [Bericht zur Einstellung bei Digital Fernsehen](https://www.digitalfernsehen.de/news/empfang/radio/nach-rechteverlust-90elf-wird-eingestellt-411504/)
+
 ## Funktionen
 
 - 📻 **Internetradio** · MP3-Streams über HTTP, eigene Senderlisten, Favoriten und neun Senderspeicher.
