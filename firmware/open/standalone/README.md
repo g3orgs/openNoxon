@@ -122,6 +122,26 @@ Die erzeugte Datei liegt für dieses Beispiel unter
   gebaut. Er unterstützt 44,1 kHz und verwendet I²S-Port 4.
 - `BOARD_KEYS=1` aktiviert Fronttasten an GPIO10–12 und den
   NEC-Empfänger an GPIO6. Die Power-Taste hat bisher keine Aktion.
+- `BOARD_IR_DIAG=1` misst mit `BOARD_KEYS=1` und `BOARD_AUDIO=1`
+  den Abstand zwischen tatsächlichen Abfragen des IR-Eingangs. Auf der
+  UART-Konsole setzt `^` die Messung zurück und `|` gibt die `IRGAP`-Zeile
+  aus. Die Werte `_max` stehen in Zählertakten bei der ausgegebenen
+  Frequenz `hz`. `_over` zählt Pausen über rund 0,5 ms. Jede Pause zählt
+  für die Phase, die den größten Zeitanteil daran hatte. `_mixed` zählt
+  davon die Pausen mit Phasenwechsel. Bei `wlan` zählt dafür nur der
+  Wechsel zwischen WLAN und einer anderen Hauptphase. Dieselbe Pause
+  erhält zusätzlich die WLAN-Teilphase mit dem größten Zeitanteil.
+  `wlan_rx` umfasst das Auslesen des Empfangs-FIFO und die
+  Prüfsummenprüfung im PIO-Treiber. `wlan_frame` misst die
+  WPA2/CCMP-Verarbeitung in beiden Richtungen. `wlan_tx` umfasst das
+  Einreihen ausgehender Frames, die Übergabe an den Funkchip und das
+  Lesen des Sendestatus. `wlan_ctrl` zählt den übrigen WLAN-Dienst.
+  Beim Übergang in den TCP/IP-Stack wird WLAN nur für einen
+  verschachtelten Sendeaufruf erneut erfasst. Setze die Messung vor dem
+  Streamstart und nach Beginn der PCM-Ausgabe getrennt zurück.
+  Für einen Opus-Vergleich ergänze beim Bibliotheksbuild `--board-service`
+  um `--silk-service`. In diesem Diagnosebuild schalten `{` und `}` die
+  zusätzlichen SILK-Abfragen während der Wiedergabe ein bzw. aus.
 - Unter **Einstellungen → Netzwerk → Modus WiFi** steht „WiFi suchen“.
   Der passive Scan benötigt gestoppte Wiedergabe und einen freien
   Funkchip. Bei bestehender WLAN-Verbindung zuerst LAN übernehmen.

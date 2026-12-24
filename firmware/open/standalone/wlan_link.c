@@ -2,6 +2,9 @@
 #include "board.h"
 #include "board_wlan.h"
 #include <string.h>
+#ifdef NX_BOARD_IR_DIAG
+#include "board_keys.h"
+#endif
 
 enum {
     ASSOCIATION_MS = 8500, REQUEST_RETRY_MS = 750, TX_TIMEOUT_MS = 350,
@@ -119,7 +122,13 @@ const uint8_t *nx_wlan_link_address(void)
 
 static enum nx_d11_tx_result submit(const uint8_t *frame, size_t size, bool handshake)
 {
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_TX);
+#endif
     enum nx_d11_tx_result sent = nx_board_wlan_link_send(frame, size);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
     if (sent != NX_D11_TX_QUEUED) return sent;
     wlan.tx_pending = true;
     wlan.tx_handshake = handshake;
@@ -137,8 +146,14 @@ static bool send_head(void)
     if (!wlan.count || wlan.tx_pending || wlan.pending_size) return true;
     struct ethernet_frame *next = &wlan.queue[wlan.head];
     if (!wlan.prepared) {
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_FRAME);
+#endif
         wlan.prepared = nx_wpa2_tx(&wlan.wpa, next->bytes, next->size,
                                    wlan.transmit, sizeof wlan.transmit);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         if (!wlan.prepared) return false;
         wlan.busy_since = nx_board_millis(NULL);
     }
@@ -188,7 +203,13 @@ static bool tx_complete(uint32_t now)
 {
     if (!wlan.tx_pending) return true;
     struct nx_d11_tx_status status;
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_TX);
+#endif
     enum nx_d11_tx_result result = nx_board_wlan_link_tx_poll(&status);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
     uint32_t elapsed = now - wlan.tx_started;
     if (result != NX_D11_TX_COMPLETE) {
         if (result == NX_D11_TX_BUSY) {
@@ -270,8 +291,14 @@ static bool process_frames(void (*receive)(const uint8_t *, size_t), unsigned bu
         if (result != NX_D11_PIO_FRAME) continue;
 
         size_t written = 0;
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_FRAME);
+#endif
         enum nx_wpa2_result action = nx_wpa2_receive(&wlan.wpa, frame.mpdu, frame.length,
                                                     wlan.receive, sizeof wlan.receive, &written);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         if (action == NX_WPA2_ERROR) return false;
         if (action == NX_WPA2_SEND) {
             /* A key response can advance the TX PN. Rebuild any data that

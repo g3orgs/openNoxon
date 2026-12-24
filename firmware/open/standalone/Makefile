@@ -36,6 +36,7 @@ BOARD_LCD_GRAPHICS ?= 0
 BOARD_LCD_FINE ?= 0
 BOARD_AUDIO ?= 0
 BOARD_KEYS ?= 0
+BOARD_IR_DIAG ?= 0
 BOARD_WEB ?= 0
 BOARD_WEB_VERSION ?= openNoxon
 BOARD_MQTT ?= 0
@@ -94,6 +95,12 @@ endif
 ifeq ($(BOARD_KEYS),1)
 ARM_INCLUDE += -DNX_BOARD_KEYS
 ARM_OBJS += $(BUILD)/standalone/board_keys.o $(BUILD)/platform/ir_frame.o
+endif
+ifeq ($(BOARD_IR_DIAG),1)
+ifneq ($(BOARD_KEYS)$(BOARD_AUDIO),11)
+$(error BOARD_IR_DIAG requires BOARD_KEYS=1 and BOARD_AUDIO=1)
+endif
+ARM_INCLUDE += -DNX_BOARD_IR_DIAG
 endif
 ifeq ($(BOARD_WEB),1)
 ARM_INCLUDE += -DNX_BOARD_WEB

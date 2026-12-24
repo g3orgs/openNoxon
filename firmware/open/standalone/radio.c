@@ -44,6 +44,9 @@ static uint32_t tls_ticks(void)
 #ifdef NX_BOARD_KEYS
 #include "board_keys.h"
 #endif
+#if defined(NX_BOARD_IR_DIAG) && defined(NOXON_OPUS)
+extern void nx_opus_silk_service_enable(bool enabled) __attribute__((weak));
+#endif
 
 /* A linked station owns the only radio. Keep off-channel retuning out
  * of normal releases until the experimental scheduler is field-tested. */
@@ -875,7 +878,13 @@ static void try_next_ap(struct standalone_radio *r)
 static void receive_wlan(const uint8_t *data, size_t size)
 {
     ++radio.received;
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_OTHER);
+#endif
     nx_net_receive(data, size);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
 }
 
 #ifdef NX_BOARD_AUDIO
@@ -956,7 +965,15 @@ static void service_wifi(struct standalone_radio *r)
 static int send_network(void *context, const uint8_t *data, size_t size)
 {
     struct standalone_radio *r = context;
-    return r->lan_selected ? nx_board_transmit(context, data, size) : nx_wlan_link_transmit(data, size);
+    if (r->lan_selected) return nx_board_transmit(context, data, size);
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_TX);
+#endif
+    int result = nx_wlan_link_transmit(data, size);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
+    return result;
 }
 
 static void network_trace(const char *text)
@@ -1389,6 +1406,25 @@ static void read_key(void)
 #endif
     int code;
     switch (key) {
+#ifdef NX_BOARD_IR_DIAG
+    case '^':
+        nx_keys_ir_diag_reset();
+        return;
+    case '|':
+        nx_keys_ir_diag_report();
+        return;
+#ifdef NOXON_OPUS
+    case '{':
+    case '}':
+        if (nx_opus_silk_service_enable) {
+            bool enabled = key == '{';
+            nx_opus_silk_service_enable(enabled);
+            nx_board_uint("IRSILK enabled=", enabled);
+            nx_board_log("\r\n");
+        } else nx_board_log("IRSILK unavailable\r\n");
+        return;
+#endif
+#endif
     case 'w': code = NX_UP; break;
     case 's': code = NX_DOWN; break;
     case 'a': code = NX_LEFT; break;
@@ -1757,7 +1793,13 @@ static void service_radio_turn(struct standalone_radio *r)
 #endif
 #endif
 #ifdef NX_BOARD_WPA2
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN);
+#endif
     service_wifi(r);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
 #endif
 #if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
 #ifdef __arm__

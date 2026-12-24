@@ -3,6 +3,9 @@
 #ifdef NX_BOARD_AUDIO
 #include "../standalone/board.h"
 #endif
+#ifdef NX_BOARD_IR_DIAG
+#include "../standalone/board_keys.h"
+#endif
 
 void noxon_opus_close(struct noxon_opus *opus)
 {
@@ -34,8 +37,14 @@ static enum noxon_decode_result decode_packet(struct noxon_opus *opus,
     if (!opus->initialized || !packet->length || packet->length > INT32_MAX)
         return NOXON_DECODE_INVALID;
     OpusDecoder *decoder = (OpusDecoder *)(void *)opus->decoder.bytes;
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_OPUS);
+#endif
     int decoded = opus_decode(decoder, packet->packet, (opus_int32)packet->length, pcm,
                               NOXON_OPUS_PCM_CAPACITY / 2, 0);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
     if (decoded <= 0) return NOXON_DECODE_INVALID;
     unsigned frames = (unsigned)decoded;
     uint64_t end = opus->decoded_frames + frames;

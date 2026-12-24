@@ -990,7 +990,13 @@ enum nx_d11_pio_result nx_board_wlan_link_receive(struct nx_d11_pio_frame *frame
     *frame = (struct nx_d11_pio_frame){0};
     if (!wlan_link_leased) return NX_D11_PIO_IO_ERROR;
     const struct nx_d11_io io = d11_io(&link.access);
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_WLAN_RX);
+#endif
     enum nx_d11_pio_result result = nx_d11_pio_receive(&link.rx, &io, link.wire, sizeof link.wire, frame);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
     if (result == NX_D11_PIO_IO_ERROR) nx_board_wlan_link_stop();
     if (result != NX_D11_PIO_FRAME && !frame->bad_fcs) return result;
 

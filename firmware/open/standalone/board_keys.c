@@ -53,6 +53,138 @@ static struct {
     unsigned head, tail;
 } keys;
 
+#ifdef NX_BOARD_IR_DIAG
+enum { IR_DIAG_THRESHOLD = AHB_HZ / 2000u }; /* rounded down from 500 us */
+
+struct ir_gap_stats {
+    uint32_t max_gap, over_threshold, mixed_over_threshold;
+};
+
+static struct {
+    enum nx_keys_ir_phase phase;
+    bool have_sample, mixed, mixed_group;
+    uint32_t last_sample, segment_start, gaps;
+    uint32_t elapsed[NX_KEYS_IR_PHASES];
+    struct ir_gap_stats stats[NX_KEYS_IR_PHASES], wlan;
+} ir_diag;
+
+static enum nx_keys_ir_phase ir_phase_group(enum nx_keys_ir_phase phase)
+{
+    return phase >= NX_KEYS_IR_WLAN_RX ? NX_KEYS_IR_WLAN : phase;
+}
+
+enum nx_keys_ir_phase nx_keys_ir_phase_set(enum nx_keys_ir_phase phase)
+{
+    enum nx_keys_ir_phase previous = ir_diag.phase;
+    if (previous != phase) {
+        if (ir_diag.have_sample) {
+            uint32_t now = *counter;
+            ir_diag.elapsed[previous] += now - ir_diag.segment_start;
+            ir_diag.segment_start = now;
+            ir_diag.mixed = true;
+            if (ir_phase_group(previous) != ir_phase_group(phase)) ir_diag.mixed_group = true;
+        }
+        ir_diag.phase = phase;
+    }
+    return previous;
+}
+
+static enum nx_keys_ir_phase dominant_ir_phase(void)
+{
+    const uint32_t *elapsed = ir_diag.elapsed;
+    enum nx_keys_ir_phase group = ir_phase_group(ir_diag.phase);
+    uint32_t wlan_ticks = elapsed[NX_KEYS_IR_WLAN];
+    for (unsigned i = NX_KEYS_IR_WLAN_RX; i < NX_KEYS_IR_PHASES; ++i)
+        wlan_ticks += elapsed[i];
+
+    uint32_t longest = group == NX_KEYS_IR_WLAN ? wlan_ticks : elapsed[group];
+    for (unsigned i = 0; i < NX_KEYS_IR_WLAN_RX; ++i) {
+        uint32_t ticks = i == NX_KEYS_IR_WLAN ? wlan_ticks : elapsed[i];
+        if (ticks > longest) {
+            group = i;
+            longest = ticks;
+        }
+    }
+    if (group != NX_KEYS_IR_WLAN) return group;
+
+    enum nx_keys_ir_phase phase = ir_phase_group(ir_diag.phase) == NX_KEYS_IR_WLAN
+                                 ? ir_diag.phase : NX_KEYS_IR_WLAN;
+    if (elapsed[NX_KEYS_IR_WLAN] > elapsed[phase]) phase = NX_KEYS_IR_WLAN;
+    for (unsigned i = NX_KEYS_IR_WLAN_RX; i < NX_KEYS_IR_PHASES; ++i)
+        if (elapsed[i] > elapsed[phase]) phase = i;
+    return phase;
+}
+
+static void record_ir_gap(struct ir_gap_stats *stats, uint32_t gap, bool mixed)
+{
+    if (gap > stats->max_gap) stats->max_gap = gap;
+    if (gap > IR_DIAG_THRESHOLD) {
+        ++stats->over_threshold;
+        if (mixed) ++stats->mixed_over_threshold;
+    }
+}
+
+static void measure_ir_gap(uint32_t now)
+{
+    if (ir_diag.have_sample) {
+        uint32_t gap = now - ir_diag.last_sample;
+        enum nx_keys_ir_phase dominant = ir_diag.phase;
+        if (ir_diag.mixed) {
+            /* Attribute each GPIO gap to the largest coarse phase first.
+             * If WLAN wins, assign that same gap to one WLAN subphase. */
+            ir_diag.elapsed[dominant] += now - ir_diag.segment_start;
+            dominant = dominant_ir_phase();
+            for (unsigned i = 0; i < NX_KEYS_IR_PHASES; ++i) ir_diag.elapsed[i] = 0;
+        }
+        ++ir_diag.gaps;
+        record_ir_gap(&ir_diag.stats[dominant], gap, ir_diag.mixed);
+        if (ir_phase_group(dominant) == NX_KEYS_IR_WLAN)
+            record_ir_gap(&ir_diag.wlan, gap, ir_diag.mixed_group);
+    }
+    ir_diag.last_sample = ir_diag.segment_start = now;
+    ir_diag.have_sample = true;
+    ir_diag.mixed = ir_diag.mixed_group = false;
+}
+
+void nx_keys_ir_diag_reset(void)
+{
+    ir_diag.have_sample = false;
+    ir_diag.mixed = ir_diag.mixed_group = false;
+    ir_diag.gaps = 0;
+    ir_diag.wlan = (struct ir_gap_stats){0};
+    for (unsigned i = 0; i < NX_KEYS_IR_PHASES; ++i) {
+        ir_diag.elapsed[i] = 0;
+        ir_diag.stats[i] = (struct ir_gap_stats){0};
+    }
+}
+
+void nx_keys_ir_diag_report(void)
+{
+    static const struct {
+        const char *max, *over, *mixed;
+        const struct ir_gap_stats *stats;
+    } reports[] = {
+        {" other_max=", " other_over=", " other_mixed=", &ir_diag.stats[NX_KEYS_IR_OTHER]},
+        {" opus_max=", " opus_over=", " opus_mixed=", &ir_diag.stats[NX_KEYS_IR_OPUS]},
+        {" wlan_max=", " wlan_over=", " wlan_mixed=", &ir_diag.wlan},
+        {" tls_max=", " tls_over=", " tls_mixed=", &ir_diag.stats[NX_KEYS_IR_TLS]},
+        {" wlan_ctrl_max=", " wlan_ctrl_over=", " wlan_ctrl_mixed=", &ir_diag.stats[NX_KEYS_IR_WLAN]},
+        {" wlan_rx_max=", " wlan_rx_over=", " wlan_rx_mixed=", &ir_diag.stats[NX_KEYS_IR_WLAN_RX]},
+        {" wlan_frame_max=", " wlan_frame_over=", " wlan_frame_mixed=", &ir_diag.stats[NX_KEYS_IR_WLAN_FRAME]},
+        {" wlan_tx_max=", " wlan_tx_over=", " wlan_tx_mixed=", &ir_diag.stats[NX_KEYS_IR_WLAN_TX]},
+    };
+    nx_board_uint("IRGAP hz=", AHB_HZ);
+    nx_board_uint(" threshold=", IR_DIAG_THRESHOLD);
+    nx_board_uint(" gaps=", ir_diag.gaps);
+    for (unsigned i = 0; i < sizeof reports / sizeof reports[0]; ++i) {
+        nx_board_uint(reports[i].max, reports[i].stats->max_gap);
+        nx_board_uint(reports[i].over, reports[i].stats->over_threshold);
+        nx_board_uint(reports[i].mixed, reports[i].stats->mixed_over_threshold);
+    }
+    nx_board_log("\r\n");
+}
+#endif
+
 /* 13063 dispatcher at 0x600c0a90. Stock ID 10 is Power (bit 9)
  * and IDs 62–66 are the five front presets.
  * Raw diagnostics also report bits for functions outside the current UI. */
@@ -210,9 +342,15 @@ void nx_keys_sample(void)
 {
     if (!keys.ir.ready) return;
     bool high = (gpio[GPIO_HIGH] & IR_PIN) != 0;
+#ifdef NX_BOARD_IR_DIAG
+    uint32_t now = *counter;
+    measure_ir_gap(now);
+#endif
     if (high == keys.ir.high) return;
     keys.ir.high = high;
+#ifndef NX_BOARD_IR_DIAG
     uint32_t now = *counter;
+#endif
     uint32_t elapsed = now - keys.ir.edge_tick;
     keys.ir.edge_tick = now;
     if (!high && (!keys.ir.edges || elapsed >= ticks_ms(IR_GAP_MS))) {

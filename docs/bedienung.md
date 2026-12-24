@@ -131,7 +131,7 @@ Der 64-kbit/s-Stream verwendet HE-AAC v1, also AAC-LC mit SBR-Erweiterung. Die A
 
 #### Deutschlandfunk mit AAC oder Opus hinzufügen
 
-Wähle im Webinterface **Sender → Sender hinzufügen** und speichere eine der beiden Adressen. AAC nutzt 192 kbit/s. Opus nutzt 64 kbit/s und benötigt einen Build mit Opus-Unterstützung. Die Firmware folgt beim Start der Weiterleitung zum aktuellen Streamingserver. [Offizielle Livestream-Adressen](https://www.deutschlandfunk.de/livestream-100.html)
+Wähle im Webinterface **Sender → Sender hinzufügen** und speichere die Adresse der gewünschten Variante. AAC und Opus benötigen einen Build mit dem jeweiligen Decoder. Die Firmware folgt beim Start der Weiterleitung zum aktuellen Streamingserver. [Offizielle Livestream-Adressen](https://www.deutschlandfunk.de/livestream-100.html)
 
 | Anzeigename | Stream-Adresse |
 | --- | --- |
@@ -142,7 +142,7 @@ Wähle im Webinterface **Sender → Sender hinzufügen** und speichere eine der 
 
 Die Varianten mit 192 und 64 kbit/s liefen im Gerätetest über LAN mindestens eine Minute ohne gezählte Aussetzer. Über WLAN gab es bei beiden Aussetzer. Bei Opus reagierte außerdem die Fernbedienung vereinzelt verzögert.
 
-**Für WLAN ist AAC mit 48 kbit/s die erste Wahl zum Ausprobieren.** Ein lokaler Teststream lief damit fünf Minuten ohne gezählte Aussetzer, der Empfangspuffer leerte sich gegen Ende jedoch vollständig. Bei Opus mit 24 kbit/s gab es trotz guter Empfangsreserve DMA-Neustarts. Beide niedrigen Stufen bleiben manuelle Optionen. Die DLF-Live-Streams über HTTPS wurden für diese beiden Stufen noch nicht am Radio bestätigt. [Gerätetests und Messwerte](wlan-audio.md#dauertest-mit-niedrigen-bitraten-auf-portable9)
+**Für WLAN ist AAC mit 48 kbit/s die erste Wahl zum Ausprobieren.** Der Deutschlandfunk-Livestream lief mit portable.10 fünf Minuten ohne gezählte PCM-Aussetzer oder DMA-Unterläufe. Bei Opus mit 24 kbit/s zeigten die erhaltenen Debug-Messungen über fünf Minuten ebenfalls keine Audiofehler. Die Fernbedienung reagierte bei Opus auf portable.10 zeitweise nicht. In einem gesonderten Diagnosebuild funktionierten **Setup** und **i** bei aktiver Opus-Korrektur in einem gezielten Nachtest. Beide niedrigen Bitraten lassen sich manuell als Sender speichern. Für die höheren Varianten empfiehlt sich LAN. [Gerätetests und Messwerte](wlan-audio.md#https-live-streams-auf-portable10)
 
 ### CSV und JSON sichern
 

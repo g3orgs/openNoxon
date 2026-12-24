@@ -22,6 +22,41 @@ erstelle mit `--host` anstelle von `--board-service` eine Bibliothek im
 eigenen Verzeichnis und übergib es als `FAAD_HOST_DIR` an
 `make -C firmware/open test-codec`. [Lizenzhinweis](../../../licenses/FAAD2.txt)
 
+## Ogg Opus
+
+Der Standalone-Build bindet den Festkomma-Decoder über `OPUS_DIR` ein.
+Er liest Ogg-Opus-Streams in Mono und Stereo. Für ARM926 aktiviert
+`--board-service` die Abfragen für die Audioausgabe und den IR-Empfänger
+während der Dekodierung. Das Buildskript prüft den SHA-256-Wert des
+Quellarchivs. [Opus-Quellarchiv 1.5.2](https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz)
+
+```sh
+python3 firmware/open/codec/build_opus.py --board-service \
+  --archive "${OPUS_ARCHIVE:?}" --output "${OPUS_DIR:?}"
+```
+
+Bei einer separaten ARM-C-Bibliothek gib deren Header-Verzeichnis mit
+`--headers` an. Für den nativen Pipeline-Test baue mit `--host` in ein
+eigenes Ausgabeverzeichnis und übergib es als `OPUS_HOST_DIR` an
+`make -C firmware/open test-codec`. [Lizenzhinweis](../../../licenses/Opus.txt)
+
+### Zusätzliche Abfragen in SILK und Hybrid messen
+
+Ergänze beim Bibliotheksbuild `--silk-service` zusätzlich zu
+`--board-service` und baue die Firmware mit `BOARD_IR_DIAG=1`,
+`BOARD_KEYS=1` und `BOARD_AUDIO=1`. Die zusätzlichen SILK-Abfragen sind
+beim Start aktiv. UART `}` schaltet sie aus, UART `{` schaltet sie ein.
+`IRSILK enabled=0` bzw. `IRSILK enabled=1` bestätigt den Wechsel.
+
+Vergleiche gleich lange Abschnitte desselben Streams nach dem Anlaufen
+der PCM-Ausgabe. Setze vor jedem Abschnitt mit UART `^` die Messung
+zurück und lies am Ende mit `|` die `IRGAP`-Zeile aus. `opus_max` ist
+die längste gemessene Pause zwischen zwei IR-Abfragen, bei der
+`opus_decode()` den größten Zeitanteil hatte. Der Wert steht in
+Zählertakten bei der Frequenz `hz`. `opus_over` zählt die Pausen
+über rund 0,5 ms. `opus_mixed` zählt davon die Pausen, die auch eine
+andere Phase enthielten. [UART-Diagnose und Messphasen](../standalone/README.md)
+
 ## MP3
 
 Der eigene Rahmen um minimp3 liest MPEG-1 Layer III mit den Abtastraten

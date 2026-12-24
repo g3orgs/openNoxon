@@ -13,6 +13,9 @@
 #include <string.h>
 #ifdef NX_BOARD_TLS
 #include "stream_tls.h"
+#ifdef NX_BOARD_IR_DIAG
+#include "../standalone/board_keys.h"
+#endif
 #ifndef NX_TLS_MIN_UTC
 #define NX_TLS_MIN_UTC 1577836800u
 #endif
@@ -1065,14 +1068,26 @@ static void open_tls(struct fetch *stream)
             end_fetch(1);
             return;
         }
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
         br_hmac_drbg_init(&tls_random, &br_sha256_vtable, seed, sizeof seed);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         for (size_t i = 0; i < sizeof seed; ++i) ((volatile unsigned char *)seed)[i] = 0;
         tls_random_ready = 1;
     }
     uint32_t utc;
     if (!nx_clock_utc(&utc) || utc < NX_TLS_MIN_UTC) return;
+#ifdef NX_BOARD_IR_DIAG
+    enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
     br_hmac_drbg_generate(&tls_random, seed, sizeof seed);
     int ok = nx_stream_tls_open(&tls, stream->host, utc, seed);
+#ifdef NX_BOARD_IR_DIAG
+    nx_keys_ir_phase_set(phase);
+#endif
     for (size_t i = 0; i < sizeof seed; ++i) ((volatile unsigned char *)seed)[i] = 0;
     if (!ok) {
         tls_failure((unsigned)br_ssl_engine_last_error(&tls.client.eng));
@@ -1103,7 +1118,13 @@ static int tls_step(struct fetch *stream)
             end_fetch(1);
             return 0;
         }
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
         br_ssl_engine_sendrec_ack(engine, size);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         (void)tcp_output(stream->tcp);
         stream->last_progress = millis();
         return 1;
@@ -1115,8 +1136,14 @@ static int tls_step(struct fetch *stream)
             return 0;
         }
         memcpy(data, net.scratch, request_size);
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
         br_ssl_engine_sendapp_ack(engine, request_size);
         br_ssl_engine_flush(engine, 0);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         stream->request_sent = 1;
         trace_stream("LAN HTTPS verified and GET\r\n");
         return 1;
@@ -1126,7 +1153,13 @@ static int tls_step(struct fetch *stream)
         unsigned token = stream->token;
         size_t used = read_response(stream, data, size);
         if (!used) return 0;
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
         br_ssl_engine_recvapp_ack(engine, used);
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         stream->last_progress = millis();
         complete_response(stream);
         return stream->active && stream->token == token;
@@ -1135,6 +1168,9 @@ static int tls_step(struct fetch *stream)
         size_t buffered = buffered_input_size(stream);
         if (size > buffered) size = buffered;
         memcpy(data, stream->input + stream->input_head, size);
+#ifdef NX_BOARD_IR_DIAG
+        enum nx_keys_ir_phase phase = nx_keys_ir_phase_set(NX_KEYS_IR_TLS);
+#endif
         uint32_t ticks = net.ops.tls_ticks ? net.ops.tls_ticks() : 0;
         br_ssl_engine_recvrec_ack(engine, size);
         if (net.ops.tls_ticks) {
@@ -1142,6 +1178,9 @@ static int tls_step(struct fetch *stream)
             uint32_t us = elapsed / 75;
             if (us > stream->stats.tls_record_peak_us) stream->stats.tls_record_peak_us = us;
         }
+#ifdef NX_BOARD_IR_DIAG
+        nx_keys_ir_phase_set(phase);
+#endif
         consume(stream, size);
         return 1;
     } else if (stream->eof && !stream->input_size) {

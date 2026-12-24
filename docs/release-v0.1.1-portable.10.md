@@ -8,18 +8,15 @@ Unter **Einstellungen → Debug** zeigt die Weboberfläche während der Wiederga
 
 Am NOXON wurde die Weboberfläche über WPA2-WLAN bei gestecktem LAN-Kabel abgerufen. Bei einem lokalen AAC-Teststream lieferte die Debug-API live Empfangsrate, Pufferstände, CPU-Zeit und die Umrechnung von 48 kHz auf 44,1 kHz.
 
-## Deutschlandfunk über WLAN
+## Klangprofile
 
-Der NOXON spielte mit **portable.9** beide lokalen 48-kHz-Stereo-Teststreams je fünf Minuten über WPA2-WLAN und HTTP ab.
+Die aus portable.9 übernommenen Profile **Normal**, **Techno**, **Rock** und **Klassik** stehen am Radio unter **Einstellungen → Klang** und im Browser unter **Wiedergabe → Klang** zur Verfügung. [Klang einstellen](https://github.com/g3orgs/openNoxon/blob/v0.1.1-portable.10/docs/bedienung.md#klang-einstellen)
 
-| Teststream | PCM-Aussetzer | DMA-Neustarts |
-| --- | ---: | ---: |
-| AAC-LC mit 48 kbit/s | 0 | 0 |
-| Ogg Opus mit 24 kbit/s | 0 | 26 |
+## Nachgetestet am Radio
 
-Beim AAC-Test leerte sich der komprimierte Empfangspuffer gegen Ende. AAC mit 48 kbit/s ist damit ein vorläufiger Kandidat zum manuellen Ausprobieren. [Gerätetests und Messwerte](https://github.com/g3orgs/openNoxon/blob/v0.1.1-portable.10/docs/wlan-audio.md#dauertest-mit-niedrigen-bitraten-auf-portable9)
+Die offiziellen Deutschlandfunk-Streams **AAC 48 kbit/s** und **Ogg Opus 24 kbit/s** liefen mit portable.10 jeweils fünf Minuten über HTTPS im WPA2-WLAN. Die erhaltenen Debug-Messungen zeigten für beide Streams null PCM-Aussetzer und null DMA-Unterläufe. Bei Opus reagierte die Fernbedienung zeitweise nicht. AAC 48 bleibt die erste manuelle Wahl für WLAN. [Gerätetests und Messwerte](https://github.com/g3orgs/openNoxon/blob/main/docs/wlan-audio.md#https-live-streams-auf-portable10)
 
-**Issue #1 bleibt offen.** Für Deutschlandfunk-Livestreams über HTTPS stehen der WLAN-Dauertest am Radio und der Test der Fernbedienung bei Opus weiterhin aus. Für die Varianten mit höherer Bitrate bleibt LAN der am Gerät geprüfte Wiedergabeweg. [Issue #1](https://github.com/g3orgs/openNoxon/issues/1)
+Ein späterer Diagnosebuild prüfte zusätzliche IR-Abfragen im Opus-Decoder. **Setup** und **i** funktionierten in einem gezielten Nachtest mit aktiver Korrektur. Die meisten längeren WLAN-Abfragepausen entfielen auf die Frame-Verarbeitung. Die Diagnose und die optionale Korrektur liegen im aktuellen Quellstand auf `main`. Die unten verlinkten Installationspakete entsprechen dem ursprünglichen Build von portable.10. Die Untersuchung von Issue #1 pausiert. [Diagnosetest im Detail](https://github.com/g3orgs/openNoxon/issues/1#issuecomment-8035404592) · [Issue #1](https://github.com/g3orgs/openNoxon/issues/1)
 
 ## Installation
 

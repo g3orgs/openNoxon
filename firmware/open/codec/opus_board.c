@@ -4,6 +4,22 @@
 
 extern void nx_board_service(void);
 
+#ifdef NX_OPUS_SILK_SERVICE
+#include <stdbool.h>
+
+static bool silk_service_enabled = true;
+
+void nx_opus_silk_service_enable(bool enabled)
+{
+    silk_service_enabled = enabled;
+}
+
+void nx_opus_silk_service(void)
+{
+    if (silk_service_enabled) nx_board_service();
+}
+#endif
+
 typedef uint32_t word __attribute__((__may_alias__));
 enum { CHUNK = 1024, WORD_MASK = sizeof(word) - 1 };
 
