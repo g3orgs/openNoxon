@@ -19,7 +19,7 @@ enum {
 _Static_assert(HEADER_LIMIT + NX_WEB_IMPORT_LIMIT <= STORAGE_SIZE && STORAGE_SIZE <= UINT16_MAX,
                "HTTP buffers must fit in a pbuf copy");
 
-enum route { PAGE, STATE, NETWORK, CONTROL, RECOVERY, NOT_FOUND };
+enum route { PAGE, STATE, DEBUG, NETWORK, CONTROL, RECOVERY, NOT_FOUND };
 
 struct bytes {
     const char *data;
@@ -43,6 +43,7 @@ static struct {
     struct client *pending_network;
     struct bytes html;
     void (*changed)(void *);
+    void (*debug)(void *, struct nx_web_debug *);
     void *context;
 } server;
 
@@ -174,6 +175,7 @@ static enum route resource(struct bytes target)
     target.size = path_size;
     if (equal(target, "/") || equal(target, "/index.asp")) return PAGE;
     if (equal(target, "/api/state")) return STATE;
+    if (equal(target, "/api/debug")) return DEBUG;
     if (equal(target, "/api/network")) return NETWORK;
     if (equal(target, "/api/control")) return CONTROL;
     if (equal(target, "/1003/firmware_update_prepare.asp")) return RECOVERY;
@@ -303,6 +305,69 @@ static char *append(char *out, const char *text)
     return out;
 }
 
+static char *append_number(char *out, size_t value)
+{
+    char digits[3 * sizeof value];
+    unsigned n = 0;
+    for (;; value /= 10) {
+        digits[n++] = (char)('0' + value % 10);
+        if (value < 10) break;
+    }
+    while (n) *out++ = digits[--n];
+    return out;
+}
+
+static struct bytes debug_response(struct client *c)
+{
+    if (!server.debug) return literal("{\"available\":false}");
+    struct nx_web_debug sample = {0};
+    server.debug(server.context, &sample);
+    static const char *const codecs[] = {"none", "mp3", "aac", "opus", "tone"};
+    static const char *const links[] = {"offline", "lan", "wlan"};
+    static const char *const transports[] = {"none", "http", "https"};
+    const unsigned codec = sample.codec, link = sample.link, transport = sample.transport;
+    char *out = append(c->storage, "{\"available\":true,\"playing\":");
+    out = append(out, sample.playing ? "true" : "false");
+    out = append(out, ",\"buffering\":");
+    out = append(out, sample.buffering ? "true" : "false");
+    out = append(out, ",\"codec\":\"");
+    out = append(out, codec <= NX_WEB_DEBUG_TONE ? codecs[codec] : codecs[0]);
+    out = append(out, "\",\"link\":\"");
+    out = append(out, link <= NX_WEB_DEBUG_WLAN ? links[link] : links[0]);
+    out = append(out, "\",\"transport\":\"");
+    out = append(out, transport <= NX_WEB_DEBUG_HTTPS ? transports[transport] : transports[0]);
+    *out++ = '"';
+
+    /* Fixed field names and at most ten digits per number. */
+    const struct { const char *key; uint32_t value; bool valid; } numbers[] = {
+        {"source_hz", sample.source_hz, true},
+        {"output_hz", sample.output_hz, true},
+        {"input_kbps", sample.input_kbps, sample.rate_sample},
+        {"compressed_bytes", sample.compressed_bytes, true},
+        {"pcm_frames", sample.pcm_frames, true},
+        {"gaps", sample.gaps, true},
+        {"underruns", sample.underruns, true},
+        {"tcp_buffer_bytes", sample.tcp_buffer_bytes, true},
+        {"tcp_window_retries", sample.tcp_window_retries, true},
+        {"tcp_pause_ms", sample.tcp_pause_ms, true},
+        {"decoder_us", sample.decoder_us, true},
+        {"cpu_audio_pct", sample.cpu_audio_pct, sample.cpu_sample},
+        {"cpu_net_pct", sample.cpu_net_pct, sample.cpu_sample},
+        {"cpu_wlan_pct", sample.cpu_wlan_pct, sample.cpu_sample},
+    };
+    _Static_assert(STORAGE_SIZE >= 120 + 32 * (sizeof numbers / sizeof numbers[0]),
+                   "Debug JSON must fit in client storage");
+    for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; ++i) {
+        out = append(out, ",\"");
+        out = append(out, numbers[i].key);
+        out = append(out, "\":");
+        out = numbers[i].valid ? append_number(out, numbers[i].value) : append(out, "null");
+    }
+    *out++ = '}';
+    c->used = (size_t)(out - c->storage);
+    return (struct bytes){c->storage, c->used};
+}
+
 static err_t reply(struct client *c, const char *status, const char *type, struct bytes body)
 {
     c->response = body;
@@ -311,13 +376,7 @@ static err_t reply(struct client *c, const char *status, const char *type, struc
     out = append(out, "\r\nContent-Type: ");
     out = append(out, type);
     out = append(out, "\r\nContent-Length: ");
-    char digits[3 * sizeof(size_t)];
-    unsigned n = 0;
-    for (size_t value = body.size;; value /= 10) {
-        digits[n++] = (char)('0' + value % 10);
-        if (value < 10) break;
-    }
-    while (n) *out++ = digits[--n];
+    out = append_number(out, body.size);
     out = append(out, "\r\nConnection: close\r\nCache-Control: no-store\r\n"
                       "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
                       "Referrer-Policy: no-referrer\r\n\r\n");
@@ -351,6 +410,10 @@ static err_t dispatch(struct client *c)
             return refuse(c, "500 Internal Server Error");
         }
         return reply(c, "200 OK", json, (struct bytes){c->storage, c->used});
+    }
+    if (c->route == DEBUG) {
+        clear_input(c);
+        return reply(c, "200 OK", json, debug_response(c));
     }
     if (server.pending_network) return refuse(c, "409 Conflict");
 
@@ -483,4 +546,9 @@ int nx_web_http_start(const char *page, size_t size, void (*changed)(void *), vo
     server.context = context;
     tcp_accept(server.listener, accept_client);
     return 1;
+}
+
+void nx_web_http_set_debug(void (*snapshot)(void *, struct nx_web_debug *))
+{
+    server.debug = snapshot;
 }

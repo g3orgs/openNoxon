@@ -72,6 +72,11 @@ void nx_net_stop(unsigned request);
 /* Query the accepted MIME type of an active request, including in its audio callback. */
 int nx_net_stream_is_aac(unsigned request);
 int nx_net_stream_is_opus(unsigned request);
+enum nx_net_stream_transport {
+    NX_NET_STREAM_NONE, NX_NET_STREAM_HTTP, NX_NET_STREAM_HTTPS
+};
+/* Describe the current fetch after redirects without reporting its URL. */
+enum nx_net_stream_transport nx_net_stream_transport(unsigned request);
 /* Averages can be computed across two snapshots from one play request.
  * Counters span redirects and survive Stop, including the final occupancy.
  * A new play request clears them. */

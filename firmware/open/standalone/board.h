@@ -52,6 +52,8 @@ const struct nx_audio_sink *nx_board_audio_init(void);
 void nx_board_audio_poll(void);
 int nx_board_audio_state(void);
 unsigned nx_board_audio_queued(void);
+unsigned nx_board_audio_gaps(void);
+uint32_t nx_board_audio_underruns(void);
 void nx_board_audio_mute(bool muted);
 void nx_board_audio_buffered(bool buffered);
 void nx_board_audio_long_lead(bool enabled);

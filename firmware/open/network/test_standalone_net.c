@@ -320,8 +320,11 @@ static void play_body(int with_loss, enum window_ack_case ack_case)
     sink_started = 0;
     nx_net_play(player_request, with_loss ? "HtTp://example.test:8080/start" :
                                           "http://example.test:8080/start");
+    assert(nx_net_stream_transport(player_request) == NX_NET_STREAM_HTTP);
+    assert(nx_net_stream_transport(player_request + 1) == NX_NET_STREAM_NONE);
     while (ended < expected_end && clock_ms < deadline) tick();
     assert(ended == expected_end && !error && nx_test_lan_stats.http_requests == body_request);
+    assert(nx_net_stream_transport(player_request) == NX_NET_STREAM_NONE);
     assert(bytes_received == MP3_SIZE && memcmp(received, response, MP3_SIZE) == 0);
     assert(largest_burst >= 3 && dropped == (unsigned)with_loss);
     if (!with_loss) assert(lwip_stats.tcp.drop == initial_drops);
@@ -566,6 +569,7 @@ static void test_https_prerequisites(void)
     size_t body_before = bytes_received;
     nx_net_play(++player_request, "hTtPs://secure.test:8443/audio");
 #ifdef NX_BOARD_TLS
+    assert(nx_net_stream_transport(player_request) == NX_NET_STREAM_HTTPS);
     for (unsigned i = 0; i < 10; ++i) tick();
     assert(seed_requests && ended == previous && !secure_payloads);
     seed_result = -1;

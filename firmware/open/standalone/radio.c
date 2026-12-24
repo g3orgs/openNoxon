@@ -3,6 +3,7 @@
 #include "../network/standalone_net.h"
 #include "../web/api.h"
 #ifdef NX_BOARD_WEB
+#include "../web/debug.h"
 #include "../web/http_server.h"
 extern const char nx_web_page_start[], nx_web_page_end[];
 #endif
@@ -68,6 +69,22 @@ struct standalone_radio {
     bool player_announced, net_ready, lan_selected, ui_pending;
 #ifdef NOXON_AAC
     bool aac_force_core;
+#endif
+#ifdef NX_BOARD_WEB
+    struct {
+        unsigned request;
+        uint32_t at, bytes, input_kbps;
+        bool rate_sample;
+#if defined(NX_BOARD_AUDIO) && defined(__arm__)
+        uint64_t decode_ticks;
+        uint32_t decode_frames, decoder_us;
+#ifdef NX_BOARD_WPA2
+        uint64_t wifi_ticks, net_ticks, audio_ticks;
+        uint32_t cpu_wlan_pct, cpu_net_pct, cpu_audio_pct;
+        bool cpu_sample;
+#endif
+#endif
+    } debug;
 #endif
 #ifdef NX_BOARD_AUDIO
     bool alarm_pcm_stalled;
@@ -1206,9 +1223,120 @@ static bool read_hardware_key(struct standalone_radio *r)
 }
 #endif
 
+#ifdef NX_BOARD_WEB
+#if defined(NX_BOARD_AUDIO) && defined(__arm__) && defined(NX_BOARD_WPA2)
+static uint32_t work_percent(uint64_t ticks, uint32_t elapsed_ms)
+{
+    uint64_t wall_ticks = (uint64_t)elapsed_ms * 74957u;
+    if (ticks >= wall_ticks) return 100;
+    return (uint32_t)((ticks * 100u + wall_ticks / 2u) / wall_ticks);
+}
+#endif
+
+static void sample_debug(struct standalone_radio *r, uint32_t now)
+{
+    bool same_request = r->debug.request == r->player_request;
+    uint32_t elapsed = now - r->debug.at;
+    /* Update once per second, independently of how often the page polls. */
+    if (same_request && (!r->player_request || elapsed < 1000u)) return;
+    r->debug.rate_sample = same_request && !r->audio.tone_active;
+    r->debug.input_kbps = r->debug.rate_sample ?
+        (uint32_t)((uint64_t)(r->stream_bytes - r->debug.bytes) * 8u / elapsed) : 0;
+    r->debug.bytes = r->stream_bytes;
+    r->debug.at = now;
+    r->debug.request = r->player_request;
+#if defined(NX_BOARD_AUDIO) && defined(__arm__)
+    const struct nx_audio *audio = &r->audio.pipeline;
+    uint32_t frames = audio->decode_frames - r->debug.decode_frames;
+    r->debug.decoder_us = same_request && frames ?
+        (uint32_t)(((audio->decode_ticks - r->debug.decode_ticks) / frames) * 1000u / 74957u) : 0;
+    r->debug.decode_ticks = audio->decode_ticks;
+    r->debug.decode_frames = audio->decode_frames;
+#ifdef NX_BOARD_WPA2
+    r->debug.cpu_sample = same_request;
+    if (same_request) {
+        r->debug.cpu_audio_pct = work_percent(r->audio_ticks - r->debug.audio_ticks, elapsed);
+        r->debug.cpu_net_pct = work_percent(r->net_ticks - r->debug.net_ticks, elapsed);
+        r->debug.cpu_wlan_pct = work_percent(r->wifi_ticks - r->debug.wifi_ticks, elapsed);
+    }
+    r->debug.audio_ticks = r->audio_ticks;
+    r->debug.net_ticks = r->net_ticks;
+    r->debug.wifi_ticks = r->wifi_ticks;
+#endif
+#endif
+}
+
+static void web_debug(void *context, struct nx_web_debug *snapshot)
+{
+    const struct standalone_radio *r = context;
+    if (r->net_ready && nx_network_status() == NX_NET_UP) {
+        if (r->lan_selected) snapshot->link = NX_WEB_DEBUG_LAN;
+#ifdef NX_BOARD_WPA2
+        else if (r->wifi == WIFI_READY) snapshot->link = NX_WEB_DEBUG_WLAN;
+#endif
+    }
+    snapshot->playing = r->player_request != 0;
+    if (!snapshot->playing) return;
+    snapshot->buffering = !r->player_announced;
+    const struct nx_audio *audio = &r->audio.pipeline;
+    if (r->audio.tone_active) {
+        snapshot->codec = NX_WEB_DEBUG_TONE;
+        snapshot->source_hz = snapshot->output_hz = 44100;
+    } else {
+        if (r->stream_bytes || audio->source_rate) {
+            switch (audio->codec) {
+            case NX_CODEC_MP3: snapshot->codec = NX_WEB_DEBUG_MP3; break;
+            case NX_CODEC_AAC: snapshot->codec = NX_WEB_DEBUG_AAC; break;
+            case NX_CODEC_OPUS: snapshot->codec = NX_WEB_DEBUG_OPUS; break;
+            }
+        }
+        snapshot->source_hz = audio->source_rate;
+        if (audio->source_rate) snapshot->output_hz = audio->output.sample_rate;
+        snapshot->compressed_bytes = (uint32_t)audio->input_size;
+#ifdef NX_BOARD_WPA2
+        snapshot->compressed_bytes += compressed.size;
+#endif
+        struct nx_net_stream_stats net = nx_net_stream_stats();
+        snapshot->tcp_buffer_bytes = net.ring_bytes;
+        snapshot->tcp_window_retries = net.window_resends;
+        snapshot->tcp_pause_ms = net.rx_pause_peak_ms;
+        switch (nx_net_stream_transport(r->player_request)) {
+        case NX_NET_STREAM_NONE: break;
+        case NX_NET_STREAM_HTTP: snapshot->transport = NX_WEB_DEBUG_HTTP; break;
+        case NX_NET_STREAM_HTTPS: snapshot->transport = NX_WEB_DEBUG_HTTPS; break;
+        }
+    }
+#ifdef NX_BOARD_AUDIO
+    if (r->audio.sink_started) {
+        snapshot->pcm_frames = nx_board_audio_queued();
+        snapshot->gaps = nx_board_audio_gaps();
+        snapshot->underruns = nx_board_audio_underruns();
+        snapshot->buffering = nx_board_audio_state() == 0;
+    }
+#endif
+    if (r->debug.request != r->player_request) return;
+    snapshot->rate_sample = r->debug.rate_sample;
+    snapshot->input_kbps = r->debug.input_kbps;
+#if defined(NX_BOARD_AUDIO) && defined(__arm__)
+    snapshot->decoder_us = r->debug.decoder_us;
+#ifdef NX_BOARD_WPA2
+    snapshot->cpu_sample = r->debug.cpu_sample;
+    if (snapshot->cpu_sample) {
+        snapshot->cpu_audio_pct = r->debug.cpu_audio_pct;
+        snapshot->cpu_net_pct = r->debug.cpu_net_pct;
+        snapshot->cpu_wlan_pct = r->debug.cpu_wlan_pct;
+    }
+#endif
+#endif
+}
+#endif
+
 static void read_key(void)
 {
     uint32_t now = nx_board_millis(NULL);
+#ifdef NX_BOARD_WEB
+    sample_debug(&radio, now);
+#endif
 #ifdef NX_BOARD_LCD_GRAPHICS
     sample_stream_buffer(&radio, now);
 #endif
@@ -1732,6 +1860,7 @@ void nx_standalone_main(void)
     if (radio.net_ready) {
         size_t page_size = (uintptr_t)nx_web_page_end - (uintptr_t)nx_web_page_start;
         int listening = nx_web_http_start(nx_web_page_start, page_size, web_changed, &radio);
+        if (listening) nx_web_http_set_debug(web_debug);
         nx_board_log(listening ? "LAN Web: port 80 ready\r\n" : "LAN Web: start failed\r\n");
     }
 #endif

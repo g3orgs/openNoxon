@@ -135,10 +135,14 @@ Wähle im Webinterface **Sender → Sender hinzufügen** und speichere eine der 
 
 | Anzeigename | Stream-Adresse |
 | --- | --- |
-| Deutschlandfunk AAC | `https://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac?aggregator=web` |
-| Deutschlandfunk Opus | `https://st01.sslstream.dlf.de/dlf/01/high/opus/stream.opus?aggregator=web` |
+| Deutschlandfunk AAC · 192 kbit/s | `https://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac?aggregator=web` |
+| Deutschlandfunk Opus · 64 kbit/s | `https://st01.sslstream.dlf.de/dlf/01/high/opus/stream.opus?aggregator=web` |
+| Deutschlandfunk AAC · 48 kbit/s | `https://st01.sslstream.dlf.de/dlf/01/low/aac/stream.aac?aggregator=web` |
+| Deutschlandfunk Opus · 24 kbit/s | `https://st01.sslstream.dlf.de/dlf/01/low/opus/stream.opus?aggregator=web` |
 
-Beide Varianten liefen im Gerätetest über LAN mindestens eine Minute ohne gezählte Aussetzer. Über WiFi können bei beiden Varianten Aussetzer auftreten. Bei Opus reagierte außerdem die Fernbedienung vereinzelt verzögert. Wenn du Aussetzer bemerkst, verwende LAN oder probiere einen anderen Stream. Sunshine Live AAC mit 64 kbit/s lief im selben WiFi-Test 40 Sekunden ohne gezählte Aussetzer. [Messwerte und Simulation](wlan-audio.md)
+Die Varianten mit 192 und 64 kbit/s liefen im Gerätetest über LAN mindestens eine Minute ohne gezählte Aussetzer. Über WLAN gab es bei beiden Aussetzer. Bei Opus reagierte außerdem die Fernbedienung vereinzelt verzögert.
+
+**Für WLAN ist AAC mit 48 kbit/s die erste Wahl zum Ausprobieren.** Ein lokaler Teststream lief damit fünf Minuten ohne gezählte Aussetzer, der Empfangspuffer leerte sich gegen Ende jedoch vollständig. Bei Opus mit 24 kbit/s gab es trotz guter Empfangsreserve DMA-Neustarts. Beide niedrigen Stufen bleiben manuelle Optionen. Die DLF-Live-Streams über HTTPS wurden für diese beiden Stufen noch nicht am Radio bestätigt. [Gerätetests und Messwerte](wlan-audio.md#dauertest-mit-niedrigen-bitraten-auf-portable9)
 
 ### CSV und JSON sichern
 
@@ -147,6 +151,20 @@ Beide Varianten liefen im Gerätetest über LAN mindestens eine Minute ohne gez�
 **Geräteinfo → Einstellungen exportieren** lädt die Einstellungsübersicht als JSON-Datei. Dazu gehören unter anderem Sprache, Netzprofile, Sender, Senderspeicher, Favoriten, Alarme, Uhr, Bildschirmschoner und Brokerprofil. Die JSON-Datei dient als Nachschlagehilfe bei der manuellen Wiederherstellung. Zum Wiederherstellen der Senderliste verwende die CSV-Datei. WiFi- und MQTT-Kennwörter separat bereithalten. Eigene Stream-Adressen können Zugangsdaten enthalten. Bewahre die Exporte entsprechend auf.
 
 Stoppe nach Änderungen kurz die Wiedergabe, damit das Radio sie dauerhaft speichert. Vor einem Update erst stoppen, kurz warten und beide Dateien exportieren.
+
+## Wiedergabe und WLAN diagnostizieren
+
+In Builds mit Debug-Ansicht öffnest du am Computer oder Handy die Weboberfläche des Radios und klappst **Einstellungen → Debug** auf. Die Werte aktualisieren sich, solange der Bereich sichtbar ist. Die Seite eignet sich zum Vergleichen desselben Senders über LAN und WLAN.
+
+| Anzeige | Was du daran erkennst |
+| --- | --- |
+| Codec, HTTP oder HTTPS und Abtastraten | Welcher Streamtyp aktiv ist und ob die Firmware für den Audioausgang umrechnet. |
+| Empfangsrate und komprimierter Puffer | Die Rate misst, wie viele Streamdaten die Firmware annimmt. Sie zeigt die laufende Wiedergabe, bei vollem Puffer kann der Empfang pausieren. Sinkt der Puffer gegen null und steigt der Aussetzerzähler, fehlt Datennachschub. |
+| PCM-Puffer und Dekodierzeit | Unterbrechungen bei noch gut gefülltem komprimiertem Puffer können auf zu wenig Zeit für Decodierung und Ausgabe hinweisen. |
+| CPU-Zeit für Audio, TCP und WLAN | Die Werte zeigen den Anteil der verstrichenen Zeit, den die Firmware in den gemessenen Arbeitsschritten verbringt. Bedienelemente, andere Arbeit und Leerlauf sind darin nur teilweise oder gar nicht erfasst. |
+| TCP-Puffer, Empfangspause und Fenster-ACKs | Lange Pausen und wiederholte Fenster-ACKs helfen, Probleme im Datentransport einzugrenzen. Sie zählen keine WLAN-Paketverluste. |
+
+Ein PCM-Aussetzer kann auch bei **0 DMA-Unterläufen** auftreten. Bei fehlenden Audiodaten kann die Firmware Stille ausgeben und den DMA damit weiter versorgen. Der Simulator hat keine Messwerte des Geräts. [Gerätetests und Beispiele](wlan-audio.md)
 
 ## Klang einstellen
 

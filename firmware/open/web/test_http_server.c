@@ -206,6 +206,20 @@ static void post(const char *route, const char *host, const char *source, const 
     send_request(request);
 }
 
+static void debug_snapshot(void *context, struct nx_web_debug *debug)
+{
+    assert(context == &notifications);
+    *debug = (struct nx_web_debug){
+        .playing = true, .buffering = true, .rate_sample = true,
+        .codec = NX_WEB_DEBUG_OPUS, .link = NX_WEB_DEBUG_WLAN,
+        .transport = NX_WEB_DEBUG_HTTPS,
+        .source_hz = 48000, .output_hz = 44100, .input_kbps = 0,
+        .compressed_bytes = 32768, .pcm_frames = 4096,
+        .gaps = UINT32_MAX, .underruns = 1, .tcp_buffer_bytes = 1500,
+        .tcp_window_retries = 4, .tcp_pause_ms = 250, .decoder_us = 12500,
+    };
+}
+
 int main(void)
 {
     static char page[70000];
@@ -238,6 +252,30 @@ int main(void)
     send_request("GET /api/state HTTP/1.1\r\nHost: 192.0.2.11\r\n\r\n");
     status(200);
     assert(client.finished && strstr(client.content, "{\"ip\":\"192.0.2.11\"}"));
+
+    connect_peer();
+    send_request("GET /api/debug HTTP/1.1\r\nHost: 192.0.2.11\r\n\r\n");
+    status(200);
+    assert(client.finished && strstr(client.content, "{\"available\":false}"));
+    nx_web_http_set_debug(debug_snapshot);
+    connect_peer();
+    send_request("GET /api/debug HTTP/1.1\r\nHost: 192.0.2.11\r\n\r\n");
+    status(200);
+    assert(client.finished && strstr(client.content, "Cache-Control: no-store"));
+    assert(strstr(client.content,
+                  "{\"available\":true,\"playing\":true,\"buffering\":true,\"codec\":\"opus\",\"link\":\"wlan\","
+                  "\"transport\":\"https\","
+                  "\"source_hz\":48000,\"output_hz\":44100,\"input_kbps\":0,\"compressed_bytes\":32768,"
+                  "\"pcm_frames\":4096,\"gaps\":4294967295,\"underruns\":1,\"tcp_buffer_bytes\":1500,"
+                  "\"tcp_window_retries\":4,\"tcp_pause_ms\":250,\"decoder_us\":12500,\"cpu_audio_pct\":null,"
+                  "\"cpu_net_pct\":null,\"cpu_wlan_pct\":null}"));
+    connect_peer();
+    post("/api/debug", local, origin, json, "{}");
+    status(405);
+    connect_peer();
+    send_request("GET /api/debug HTTP/1.1\r\nHost: other.test\r\n\r\n");
+    status(403);
+    assert(!notifications);
 
     static const char *const timing[] = {"eine Sekunde", "one second", "un segundo", "une seconde"};
     for (language = 0; language < 4; ++language) {

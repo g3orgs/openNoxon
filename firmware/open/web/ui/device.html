@@ -115,6 +115,9 @@ button.danger:hover{background:#fee1dc}
 #csvRows li::marker{font-variant-numeric:tabular-nums;color:#445a70}
 #csvRows small{font-size:.84rem;margin-top:.05rem}
 #settingsLifetime{margin-top:.75rem}
+#debugPanel h3{margin-top:.9rem}
+#debugPanel dl{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);font-variant-numeric:tabular-nums}
+#debugPanel dt{overflow-wrap:anywhere}
 @media(max-width:57rem){.preset{grid-template-columns:1.1rem minmax(0,1fr)}.preset .controls{grid-column:2}}
 @media(max-width:44rem){main{grid-template-columns:1fr}}
 @media(max-width:25rem){.fields{grid-template-columns:1fr}section{padding:.85rem}header .wrap,main{padding:.8rem}.preset .controls{gap:.3rem}.preset button{padding-inline:.4rem}#stationTools button{font-size:.88rem}#stationTools #newStation{flex-basis:100%}#stationTools button{flex:auto}}
@@ -125,7 +128,7 @@ button.danger:hover{background:#fee1dc}
   <h1><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAAA1CAYAAACJOeMNAAAB90lEQVR42u2c2bKDIAxAkeH/f7n35XbG6bCYKDGQc97aqtEkZAFqShvy+cfr9WAh4+MEixtfa7gnr+WZvLtDpJTScRyHdFR/z9l91Ocoxm4dLzHyjk6xdQQAHACiOIA0PJ9ThTRtXD0eB1jMKXY3NvMARscSARYY9ZIuYOdocESOFK2aAIKlicjTvLSBAAAAMQlR+dYKvFrVfz4uSldAERicsA7A7h4iAKSUinaU/ObI3/x5Ne9ayqnJ1Wwgkd6jpNaw1kXWhsje763fat9bydEofMY9ap5nli6aDiBZIbuTe63kWNQKVzqI3vrDW7oowz5xEMJWO6cWLq+mAom8swxpaLbUBUXgzEmWhpE9zTEULzdi3ZbVooCFHG8TTJkRShuIMQwjm6T1JAIs7nja1sxVBLBqwSS9+wp1Si3vX+08LB0k31G4xjCa/fhvRgGNLkb/N5TMHcweDFkrSKO02vd35HhxAsm5s+Son3tGeKS6XgcmgnAAwAEAAAAAAAAAAF5i5qteW28AHcnvLe1qrwnGDtD6fDag5BWxo2uuYPzs2QksR9Z3755mxXL0HJ4Xx8pbI1Oy9OldiU8Y31K3agfYfZn36efrRRUvumUxyMCpPNcAxeuNtTaY3FGodtPKuUDs3UtvJ9SqaSxkxxAqQq1udEbVPf4AZMqXcRcoOKEAAAAASUVORK5CYII=" width="128" height="53" alt="openNoxon by DM1OK"></h1>
   <div>
     <p id="status" class="status" role="status">…</p>
-    <nav aria-label="Seitenabschnitte" data-label="sections"><a href="#player" data-i18n="radio">Radio</a><a href="#sender" data-i18n="stations">Sender</a><a href="#netzwerk" data-i18n="network">Netzwerk</a><a href="#uhrzeit" id="clockLink" data-i18n="clock" hidden>Uhrzeit</a><a href="#alarme" id="alarmLink" data-i18n="alarms" hidden>Alarme</a><a href="#mqtt" id="mqttLink" hidden>MQTT</a><a href="#info" data-i18n="info">Geräteinfo</a></nav>
+    <nav aria-label="Seitenabschnitte" data-label="sections"><a href="#player" data-i18n="radio">Radio</a><a href="#sender" data-i18n="stations">Sender</a><a href="#netzwerk" data-i18n="network">Netzwerk</a><a href="#uhrzeit" id="clockLink" data-i18n="clock" hidden>Uhrzeit</a><a href="#alarme" id="alarmLink" data-i18n="alarms" hidden>Alarme</a><a href="#mqtt" id="mqttLink" hidden>MQTT</a><a href="#info" data-i18n="info">Geräteinfo</a><a href="#einstellungen" data-i18n="remoteSettings">Einstellungen</a></nav>
   </div>
   <div class="header-actions">
     <select id="language" data-label="language" aria-label="Sprache" disabled>
@@ -461,6 +464,42 @@ button.danger:hover{background:#fee1dc}
     </div>
     <p class="subsection"><a href="/1003/firmware_update_prepare.asp?dlang=1003/" data-i18n="recovery">Firmware und Wiederherstellung</a></p>
   </section>
+  <section id="einstellungen" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle" data-i18n="remoteSettings">Einstellungen</h2>
+    <details id="debug">
+      <summary>Debug</summary>
+      <p class="status row" role="status" id="debugStatus"></p>
+      <div id="debugPanel" hidden>
+        <h3 data-i18n="debugStream">Stream und Verbindung</h3>
+        <dl>
+          <dt data-i18n="connection">Verbindung</dt><dd id="debugLink">–</dd>
+          <dt data-i18n="debugTransport">Stream-Protokoll</dt><dd id="debugTransport">–</dd>
+          <dt>Codec</dt><dd id="debugCodec">–</dd>
+          <dt data-i18n="debugSourceRate">Abtastrate der Quelle</dt><dd id="debugSourceRate">–</dd>
+          <dt data-i18n="debugOutputRate">Abtastrate der Ausgabe</dt><dd id="debugOutputRate">–</dd>
+          <dt data-i18n="debugInputRate">Gemessene Empfangsrate</dt><dd id="debugInputRate">–</dd>
+          <dt data-i18n="debugTcpPause">Längste TCP-Empfangspause</dt><dd id="debugTcpPause">–</dd>
+        </dl>
+        <h3 data-i18n="debugAudio">Puffer und Aussetzer</h3>
+        <dl>
+          <dt data-i18n="debugCompressed">Komprimierter Audiopuffer</dt><dd id="debugCompressed">–</dd>
+          <dt data-i18n="debugPcm">PCM-Puffer (Frames)</dt><dd id="debugPcm">–</dd>
+          <dt data-i18n="debugTcp">TCP-Empfangspuffer</dt><dd id="debugTcp">–</dd>
+          <dt data-i18n="debugGaps">Audioaussetzer</dt><dd id="debugGaps">–</dd>
+          <dt data-i18n="debugUnderruns">DMA-Unterläufe</dt><dd id="debugUnderruns">–</dd>
+          <dt data-i18n="debugTcpRetries">Wiederholte TCP-Fenster-Updates</dt><dd id="debugTcpRetries">–</dd>
+        </dl>
+        <h3 data-i18n="debugCpu">CPU-Zeit nach Aufgabe</h3>
+        <dl>
+          <dt data-i18n="debugDecoder">Dekodierzeit pro Frame</dt><dd id="debugDecoder">–</dd>
+          <dt data-i18n="debugCpuAudio">Audioverarbeitung</dt><dd id="debugCpuAudio">–</dd>
+          <dt data-i18n="debugCpuNetwork">Netzwerkverarbeitung</dt><dd id="debugCpuNetwork">–</dd>
+          <dt data-i18n="debugCpuWlan">WLAN-Treiber</dt><dd id="debugCpuWlan">–</dd>
+        </dl>
+        <small data-i18n="debugCpuNote">Die Prozentwerte geben den Anteil an der verstrichenen Zeit je Aufgabe an.</small>
+      </div>
+    </details>
+  </section>
 </div>
 </main>
 <script>
@@ -487,6 +526,10 @@ let names = [];
 let renderedStations = "";
 let renderedPresets = "";
 let renderedScan = "";
+let debugSample = null;
+let debugPending = false;
+let debugOnScreen = false;
+let debugStatusKey = "debugWaiting";
 
 const languages = ["de","en","es","fr"];
 const labels = {
@@ -682,7 +725,29 @@ const labels = {
   badCsv:["CSV mit den Spalten Name und URL in UTF-8 wählen. Komma oder Semikolon als Trennzeichen verwenden.","Choose a UTF-8 CSV with Name and URL columns, separated by commas or semicolons.","Elige un CSV en UTF-8 con las columnas Nombre y URL separadas por comas o punto y coma.","Choisissez un CSV UTF-8 avec les colonnes Nom et URL séparées par une virgule ou un point-virgule."],
   badRow:["Eintrag % ist ungültig.","Entry % is invalid.","La entrada % no es válida.","L’entrée % est incorrecte."],
   overLimit:["Maximal % Sender möglich.","Up to % stations allowed.","Se permiten hasta % emisoras.","Maximum de % stations."],
-  imported:["Senderliste übernommen.","Station list imported.","Lista de emisoras importada.","Liste des stations importée."]
+  imported:["Senderliste übernommen.","Station list imported.","Lista de emisoras importada.","Liste des stations importée."],
+  debugWaiting:["Messwerte werden geladen …","Loading measurements…","Cargando mediciones…","Chargement des mesures…"],
+  debugUnavailable:["Messwerte nicht verfügbar.","Measurements unavailable.","Mediciones no disponibles.","Mesures indisponibles."],
+  debugBuffering:["Audiopuffer füllt sich","Filling audio buffer","Llenando el búfer de audio","Remplissage du tampon audio"],
+  debugStream:["Stream und Verbindung","Stream and connection","Emisión y conexión","Flux et connexion"],
+  debugTransport:["Stream-Protokoll","Stream protocol","Protocolo de la emisión","Protocole du flux"],
+  debugSourceRate:["Abtastrate der Quelle","Source sample rate","Frecuencia de muestreo de origen","Fréquence d’échantillonnage de la source"],
+  debugOutputRate:["Abtastrate der Ausgabe","Output sample rate","Frecuencia de muestreo de salida","Fréquence d’échantillonnage de sortie"],
+  debugInputRate:["Gemessene Empfangsrate","Measured stream receive rate","Tasa de recepción medida","Débit de réception mesuré"],
+  debugTcpPause:["Längste TCP-Empfangspause","Longest TCP receive pause","Mayor pausa de recepción TCP","Plus longue pause de réception TCP"],
+  debugAudio:["Puffer und Aussetzer","Buffers and dropouts","Búferes y cortes","Tampons et coupures"],
+  debugCompressed:["Komprimierter Audiopuffer","Compressed audio buffer","Búfer de audio comprimido","Tampon audio compressé"],
+  debugPcm:["PCM-Puffer (Frames)","PCM buffer (frames)","Búfer PCM (tramas)","Tampon PCM (trames)"],
+  debugTcp:["TCP-Empfangspuffer","TCP receive buffer","Búfer de recepción TCP","Tampon de réception TCP"],
+  debugGaps:["Audioaussetzer","Audio dropouts","Cortes de audio","Coupures audio"],
+  debugUnderruns:["DMA-Unterläufe","DMA underruns","Vaciados del búfer DMA","Sous-alimentations DMA"],
+  debugTcpRetries:["Wiederholte TCP-Fenster-Updates","Repeated TCP window updates","Actualizaciones repetidas de la ventana TCP","Mises à jour répétées de la fenêtre TCP"],
+  debugCpu:["CPU-Zeit nach Aufgabe","CPU time by task","Tiempo de CPU por tarea","Temps CPU par tâche"],
+  debugDecoder:["Dekodierzeit pro Frame","Decode time per frame","Tiempo de decodificación por trama","Temps de décodage par trame"],
+  debugCpuAudio:["Audioverarbeitung","Audio processing","Procesamiento de audio","Traitement audio"],
+  debugCpuNetwork:["Netzwerkverarbeitung","Network processing","Procesamiento de red","Traitement réseau"],
+  debugCpuWlan:["WLAN-Treiber","WiFi driver","Controlador WiFi","Pilote WiFi"],
+  debugCpuNote:["Die Prozentwerte geben den Anteil an der verstrichenen Zeit je Aufgabe an.","Percentages show the share of elapsed time spent on each task.","Los porcentajes indican la parte del tiempo transcurrido dedicada a cada tarea.","Les pourcentages indiquent la part du temps écoulé consacrée à chaque tâche."]
 };
 let lang = -1;
 const t = (id, value) => labels[id][lang].replace("%", () => value);
@@ -696,6 +761,7 @@ function translate(code) {
   document.querySelectorAll(".notice").forEach(node => node.textContent = "");
   setKeyVisibility(by("psk").type === "text");
   if (by("stationEditor").open) put("editTitle", t(editIndex < 0 ? "add" : "edit"));
+  renderDebug();
 }
 
 function put(id, value) {
@@ -793,6 +859,60 @@ async function api(path, body) {
     }
     return answer;
   } finally { clearTimeout(timer); }
+}
+function debugNumber(value, unit = "", digits = 0) {
+  if (!Number.isFinite(value) || value < 0) return empty;
+  const formatted = value.toLocaleString(languages[lang], {maximumFractionDigits:digits});
+  return unit ? formatted + " " + unit : formatted;
+}
+function debugBytes(value) {
+  return value >= 1024 ? debugNumber(value / 1024, "KiB", 1) : debugNumber(value, "B");
+}
+function renderDebug() {
+  by("debugPanel").hidden = !debugSample;
+  put("debugStatus", t(debugStatusKey));
+  if (!debugSample) return;
+  const sample = debugSample;
+  const codecs = {mp3:"MP3", aac:"AAC", opus:"Ogg Opus", tone:t("alarmTone")};
+  const links = {lan:"LAN", wlan:t("wifi"), offline:t("disconnected")};
+  put("debugLink", Object.hasOwn(links, sample.link) ? links[sample.link] : empty);
+  put("debugTransport", ["http", "https"].includes(sample.transport) ? sample.transport.toUpperCase() : empty);
+  put("debugCodec", Object.hasOwn(codecs, sample.codec) ? codecs[sample.codec] : empty);
+  put("debugSourceRate", debugNumber(sample.source_hz || null, "Hz"));
+  put("debugOutputRate", debugNumber(sample.output_hz || null, "Hz"));
+  put("debugInputRate", debugNumber(sample.input_kbps, "kbit/s", 1));
+  put("debugTcpPause", debugNumber(sample.tcp_pause_ms || null, "ms"));
+  put("debugCompressed", debugBytes(sample.compressed_bytes));
+  const pcmFrames = debugNumber(sample.pcm_frames);
+  const pcmTime = pcmFrames !== empty && sample.output_hz > 0 ?
+    " (≈ " + debugNumber(sample.pcm_frames * 1000 / sample.output_hz, "ms") + ")" : "";
+  put("debugPcm", pcmFrames + pcmTime);
+  put("debugTcp", debugBytes(sample.tcp_buffer_bytes));
+  put("debugGaps", debugNumber(sample.gaps));
+  put("debugUnderruns", debugNumber(sample.underruns));
+  put("debugTcpRetries", debugNumber(sample.tcp_window_retries));
+  put("debugDecoder", debugNumber(sample.decoder_us ? sample.decoder_us / 1000 : null, "ms", 2));
+  put("debugCpuAudio", debugNumber(sample.cpu_audio_pct, "%", 1));
+  put("debugCpuNetwork", debugNumber(sample.cpu_net_pct, "%", 1));
+  put("debugCpuWlan", debugNumber(sample.cpu_wlan_pct, "%", 1));
+}
+function debugVisible() {
+  return by("debug").open && debugOnScreen && !document.hidden;
+}
+async function refreshDebug() {
+  if (!debugVisible() || debugPending || busy || fetching) return;
+  debugPending = true;
+  let sample = null;
+  try {
+    sample = await api("/api/debug");
+  } catch {
+    // Hide the previous sample when a request fails.
+  } finally { debugPending = false; }
+  if (!debugVisible()) return;
+  debugSample = sample?.available === true ? sample : null;
+  debugStatusKey = !debugSample ? "debugUnavailable" : debugSample.buffering ? "debugBuffering" :
+    debugSample.playing ? "playing" : "stopped";
+  renderDebug();
 }
 function actionButton(label, title, action) {
   const button = document.createElement("button");
@@ -1712,6 +1832,13 @@ by("brightness").addEventListener("change", event => send({action:"brightness", 
 for (const button of brightnessButtons) button.addEventListener("click", () =>
   send({action:"brightness", value:Number(button.dataset.brightness)}, "brightnessMessage"));
 by("refresh").addEventListener("click", () => reload());
+new IntersectionObserver(([entry]) => {
+  debugOnScreen = entry.isIntersecting;
+  refreshDebug();
+}).observe(by("debug"));
+by("debug").addEventListener("toggle", refreshDebug);
+document.addEventListener("visibilitychange", refreshDebug);
+setInterval(refreshDebug, 2500);
 translate("de");
 // Refresh promptly during a pending connection, then return to the idle interval.
 setInterval(() => {

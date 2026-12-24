@@ -1,6 +1,7 @@
 /* Use the production stream callbacks and audio service with a virtual
  * 44.1 kHz DMA clock. Each input byte is delivered in order, as with TCP. */
 #define NX_BOARD_WPA2
+#define NX_BOARD_WEB
 #include "radio.c"
 #include "av_port.h"
 #include "av_dma.h"
@@ -24,6 +25,16 @@ void nx_board_service(void) { nx_board_audio_poll(); }
 
 int nx_net_stream_is_aac(unsigned request) { assert(request); return codec == NX_CODEC_AAC; }
 int nx_net_stream_is_opus(unsigned request) { assert(request); return codec == NX_CODEC_OPUS; }
+enum nx_net_stream_transport nx_net_stream_transport(unsigned request)
+{
+    assert(request == radio.player_request);
+    return NX_NET_STREAM_HTTP;
+}
+struct nx_net_stream_stats nx_net_stream_stats(void)
+{
+    return (struct nx_net_stream_stats){.ring_bytes = 1460, .window_resends = 2,
+                                        .rx_pause_peak_ms = 115};
+}
 void nx_device_player(unsigned request, int state) { assert(request && state == NX_PLAYING); }
 void nx_net_stop(unsigned request) { (void)request; assert(!"playback stopped"); }
 
@@ -199,12 +210,52 @@ bool nx_wpa2_nonce_step(const uint8_t seed[32], uint8_t snonce[32], uint8_t next
     (void)seed; (void)snonce; (void)next_seed;
     return false;
 }
+int nx_web_take_wlan_seed(unsigned char *output, size_t size)
+{
+    (void)output; (void)size;
+    assert(!"unexpected browser seed request");
+    return 0;
+}
+bool nx_wpa2_browser_nonce(const uint8_t seed[32], uint32_t attempt, uint32_t tick,
+                          uint8_t snonce[32], uint8_t next_seed[32])
+{
+    (void)seed; (void)attempt; (void)tick; (void)snonce; (void)next_seed;
+    assert(!"unexpected browser nonce derivation");
+    return false;
+}
 
 enum scenario { DIRECT, BURSTS, OUTAGE, DECODER_DELAY, SCHEDULER, SCHEDULER_LOW };
 struct result {
     unsigned gaps, reserve_at_gap, frames;
     uint64_t fingerprint;
 };
+
+static void check_debug_snapshot(bool saw_payload_rate)
+{
+    struct nx_web_debug snapshot = {0};
+    web_debug(&radio, &snapshot);
+    assert(snapshot.playing && !snapshot.buffering);
+    assert(snapshot.codec == (codec == NX_CODEC_AAC ? NX_WEB_DEBUG_AAC : NX_WEB_DEBUG_OPUS));
+    assert(snapshot.transport == NX_WEB_DEBUG_HTTP);
+    assert(snapshot.source_hz == 48000 && snapshot.output_hz == RATE);
+    assert(saw_payload_rate && snapshot.rate_sample && !snapshot.cpu_sample);
+    assert(snapshot.compressed_bytes == compressed.size + radio.audio.pipeline.input_size);
+    assert(snapshot.pcm_frames == nx_board_audio_queued());
+    assert(snapshot.gaps == gaps && !snapshot.underruns);
+    assert(snapshot.tcp_buffer_bytes == 1460 && snapshot.tcp_window_retries == 2 &&
+           snapshot.tcp_pause_ms == 115);
+
+    ++radio.player_request;
+    snapshot = (struct nx_web_debug){0};
+    web_debug(&radio, &snapshot);
+    assert(!snapshot.rate_sample && !snapshot.input_kbps);
+
+    radio.player_request = 0;
+    snapshot = (struct nx_web_debug){0};
+    web_debug(&radio, &snapshot);
+    assert(!snapshot.playing && !snapshot.rate_sample && !snapshot.gaps &&
+           snapshot.codec == NX_WEB_DEBUG_NONE && snapshot.transport == NX_WEB_DEBUG_TRANSPORT_NONE);
+}
 
 static struct result simulate(size_t length, enum scenario scenario)
 {
@@ -213,6 +264,7 @@ static struct result simulate(size_t length, enum scenario scenario)
     dma_ready = previously_audible = stereo_signal = false;
     nx_standalone_audio_init(&radio.audio, nx_board_audio_init());
     radio.player_request = 1;
+    radio.debug.request = 0;
     radio.player_announced = false;
     radio.audio_token = nx_standalone_audio_open(&radio.audio);
     radio.stream_bytes = 0;
@@ -236,7 +288,10 @@ static struct result simulate(size_t length, enum scenario scenario)
     nx_board_audio_buffered(reserve != 0);
 
     size_t sent = 0;
+    bool saw_payload_rate = false;
     for (now = 0; now < RUN_MS; ++now) {
+        sample_debug(&radio, now);
+        saw_payload_rate |= radio.debug.rate_sample && radio.debug.input_kbps > 0;
         /* Retain backpressured bytes. A burst makes all delayed bytes
          * available on the next receive opportunity. */
         const unsigned arrival = scenario == DIRECT ? now : now - now % 1000;
@@ -272,6 +327,7 @@ static struct result simulate(size_t length, enum scenario scenario)
     }
     assert(radio.audio.pipeline.source_rate == 48000);
     assert(nx_board_audio_state() == 1 && stereo_signal);
+    check_debug_snapshot(saw_payload_rate);
     struct result result = {gaps, reserve_at_gap, audible_frames, fingerprint};
     nx_standalone_audio_stop(&radio.audio);
     return result;
@@ -308,4 +364,6 @@ int main(int argc, char **argv)
     assert(!low_reserve.gaps && key_count == 2 && paint_count == 2);
     printf("%s: PCM priority with 32–48 KiB of input, WLAN first below 32 KiB, "
            "Setup and i dispatched at I/O boundaries\n", argv[1]);
+    printf("%s: debug codec, transport, rate, buffers, gaps and request reset passed\n",
+           argv[1]);
 }

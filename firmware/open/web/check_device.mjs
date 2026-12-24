@@ -38,6 +38,53 @@ try {
   assert.equal(await page.textContent("#aboutAuthor"),"DM1OK");
   assert.equal(await page.textContent("#aboutBuild"),"Entwicklungsstand");
   assert.equal(await page.getAttribute("#aboutProject","href"),"https://github.com/g3orgs/openNoxon");
+  assert.equal(await page.textContent('nav a[href="#einstellungen"]'),"Einstellungen");
+  let debugRequests = 0;
+  let debug = {available:true, playing:true, buffering:false, codec:"opus", link:"wlan", transport:"https",
+    source_hz:48000, output_hz:44100, input_kbps:27.5, tcp_pause_ms:430,
+    compressed_bytes:24576, pcm_frames:41000, gaps:0, underruns:0, tcp_buffer_bytes:0,
+    tcp_window_retries:2, decoder_us:12500, cpu_audio_pct:22, cpu_net_pct:4, cpu_wlan_pct:8};
+  await page.route("**/api/debug", route => {
+    ++debugRequests;
+    return route.fulfill({json:debug});
+  });
+  assert.equal(await page.locator("#debug[open]").count(),0);
+  await page.evaluate(() => refreshDebug());
+  assert.equal(debugRequests,0);
+  await page.click("#debug summary");
+  await page.waitForSelector("#debugPanel:visible");
+  assert.equal(await page.textContent("#debugCodec"),"Ogg Opus");
+  assert.equal(await page.textContent("#debugLink"),"WiFi");
+  assert.equal(await page.textContent("#debugTransport"),"HTTPS");
+  assert.equal(await page.textContent("#debugSourceRate"),"48.000 Hz");
+  assert.equal(await page.textContent("#debugOutputRate"),"44.100 Hz");
+  assert.equal(await page.textContent("#debugInputRate"),"27,5 kbit/s");
+  assert.equal(await page.textContent("#debugTcpPause"),"430 ms");
+  assert.equal(await page.textContent("#debugCompressed"),"24 KiB");
+  assert.equal(await page.textContent("#debugPcm"),"41.000 (≈ 930 ms)");
+  assert.equal(await page.textContent("#debugTcpRetries"),"2");
+  assert.equal(await page.textContent("#debugDecoder"),"12,5 ms");
+  assert.equal(await page.textContent("#debugCpuAudio"),"22 %");
+  debug = {...debug, buffering:true, input_kbps:19, gaps:3};
+  await page.waitForFunction(() => document.getElementById("debugGaps").textContent === "3");
+  assert.equal(await page.textContent("#debugStatus"),"Audiopuffer füllt sich");
+  assert.equal(await page.textContent("#debugInputRate"),"19 kbit/s");
+  debug = {available:true, playing:false, codec:"none", link:"lan", transport:"none",
+    source_hz:0, output_hz:0, input_kbps:null, decoder_us:0, cpu_audio_pct:null};
+  await page.evaluate(() => refreshDebug());
+  await page.waitForFunction(() => document.getElementById("debugStatus").textContent === "Gestoppt");
+  assert.equal(await page.textContent("#debugCodec"),"–");
+  assert.equal(await page.textContent("#debugInputRate"),"–");
+  assert.equal(await page.textContent("#debugCpuAudio"),"–");
+  debug = {available:false};
+  await page.evaluate(() => refreshDebug());
+  await page.waitForSelector("#debugPanel",{state:"hidden"});
+  assert.equal(await page.textContent("#debugStatus"),"Messwerte nicht verfügbar.");
+  await page.click("#debug summary");
+  const closedRequests = debugRequests;
+  await page.evaluate(() => refreshDebug());
+  assert.equal(debugRequests,closedRequests);
+  await page.unroute("**/api/debug");
   const remote = async key => {
     await page.click('#remoteFields [data-key="' + key + '"]');
     await page.waitForSelector("#remoteFields:enabled");
@@ -453,7 +500,7 @@ try {
   await page.selectOption("#alarmStation", "-2");
   assert.equal(await page.inputValue("#alarmStation"), "-2");
   assert.deepEqual(errors,[]);
-  console.log("Chromium: 4 languages, responsive layout, clock, alarm tone, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, tone settings, presets, station management, JSON, CSV, validation and playback passed");
+  console.log("Chromium: 4 languages, responsive layout, live debug, clock, alarm tone, standby, screen saver brightness, MQTT setup and export, WiFi, About, recovery links, volume %, tone settings, presets, station management, JSON, CSV, validation and playback passed");
 } finally {
   lab.kill();
   if (browser) await browser.close();

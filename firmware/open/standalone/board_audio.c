@@ -342,6 +342,16 @@ unsigned nx_board_audio_queued(void)
     return output.queued;
 }
 
+unsigned nx_board_audio_gaps(void)
+{
+    return output.gaps;
+}
+
+uint32_t nx_board_audio_underruns(void)
+{
+    return output.dma ? nx_av_dma_metrics()->underruns : 0;
+}
+
 void nx_board_audio_mute(bool value)
 {
     muted = value;

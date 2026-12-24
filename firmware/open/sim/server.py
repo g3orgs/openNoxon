@@ -227,6 +227,14 @@ def handler(lab, *, legacy=False):
                 else:
                     self.respond(200, lab.radio.public_web_state(device=path == "/geraet/api/state"))
                 return
+            if path in ("/api/debug", "/geraet/api/debug"):
+                if legacy:
+                    self.respond(404, {"error": "Nur die originalen Netzeinstellungen sind verfügbar."})
+                elif not lab.recent_recovery.bootable:
+                    self.respond(503, {"error": "Bootloader-Recovery aktiv."})
+                else:
+                    self.respond(200, {"available": False})
+                return
             if path == "/1003/status_information.asp":
                 status = "connected" if lab.radio.snapshot()["connected_ip"] else "disconnected"
                 row = f"<tr><td>Verbindungsstatus</td><td>{status}</td></tr>"

@@ -32,3 +32,18 @@ make -C firmware/open test-wifi-stream \
 Ein zusätzlicher Test der Hauptschleife prüft für beide Formate, dass die Firmware bei knapper PCM-Reserve und 32 bis 48 KiB Eingangsdaten zuerst PCM nachfüllt. Unter 32 KiB hat WLAN-Empfang Vorrang. Die Firmware verarbeitet die simulierten, bereits erkannten Tasten **Setup** und **i** jeweils am Ende eines Netzwerkaufrufs vor dem nächsten Arbeitsschritt. Die 10 und 15 ms für die Netzwerkaufrufe gibt das Modell vor.
 
 WLAN-Chip, Funkbedingungen, TCP/TLS und elektrische IR-Signale am GPIO sind in diesem Audiotest nicht abgebildet. Die Ergebnisse können daher die Wiedergabe im heimischen WLAN nicht am Radio bestätigen. Für die beiden Deutschlandfunk-Varianten bleibt LAN der am Gerät geprüfte Wiedergabeweg.
+
+## Dauertest mit niedrigen Bitraten auf portable.9
+
+Ein NOXON 90elf V1.4 spielte über echtes WPA2-WLAN je einen lokalen AAC-LC- und Ogg-Opus-Teststream in 48-kHz-Stereo ab. Beide Fassungen enthielten dasselbe vorhandene Sprach- und Testtonmaterial. Das LAN-Kabel blieb gesteckt und die Firmware verwendete für beide Streams ausschließlich WLAN. Der Server lieferte die Daten per HTTP. Damit ist der Test mit der Live-Quelle des Deutschlandradios über HTTPS noch offen.
+
+| Variante | Messdauer | PCM-Aussetzer | DMA-Neustarts |
+| --- | ---: | ---: | ---: |
+| Ogg Opus 24 kbit/s | 5 Minuten | 0 | 26 |
+| AAC-LC 48 kbit/s | 5 Minuten | 0 | 0 |
+
+Opus hatte an allen Messpunkten mindestens 138 KiB komprimierte Daten in Reserve. Die DMA-Zähler für Unterläufe und Zeitversatz erfassten dieselben 26 Neustarts. Diese Messung weist auf ein Problem der Ausgabezeit hin. Ob jeder Neustart hörbar war, wurde nicht gemessen. Niedrigere Opus-Bitraten können den Decoder je nach Modus und Paketdauer weiterhin stark beanspruchen.
+
+AAC nahm im Schnitt 43,9 kbit/s an, bei einer Quelldatenrate von 47,8 kbit/s. Der komprimierte Vorrat fiel von rund 117 KiB auf null und blieb auch beim letzten Messpunkt leer. Die PCM-Ausgabe lief im Messfenster ohne gezählte Fehler.
+
+**Für WLAN zuerst AAC 48 manuell ausprobieren.** Es war die bessere Variante im fünfminütigen Vergleich, hatte aber wenig Empfangsreserve. Opus 24 bleibt als manuelle Alternative verfügbar und zeigte in diesem Test DMA-Neustarts. Beide Varianten bleiben ohne automatische WLAN-Voreinstellung, bis der Live-Stream über HTTPS länger am Gerät geprüft ist. LAN bleibt der empfohlene Weg für die DLF-Varianten mit höherer Bitrate.

@@ -796,6 +796,13 @@ int nx_net_stream_is_opus(unsigned request)
     return stream->active && stream->request == request && radio_http_is_opus(&stream->http);
 }
 
+enum nx_net_stream_transport nx_net_stream_transport(unsigned request)
+{
+    const struct fetch *stream = &net.stream;
+    if (!stream->active || stream->request != request) return NX_NET_STREAM_NONE;
+    return stream->secure ? NX_NET_STREAM_HTTPS : NX_NET_STREAM_HTTP;
+}
+
 struct nx_net_stream_stats nx_net_stream_stats(void)
 {
     return net.stream.stats;

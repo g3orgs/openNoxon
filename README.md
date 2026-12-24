@@ -15,7 +15,7 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 - 📻 **Internetradio** · MP3-Streams direkt oder aus M3U-Listen über HTTP und HTTPS, eigene Senderlisten, Favoriten und neun Senderspeicher. Je nach Firmware-Build auch AAC und Ogg Opus. [Sender hinzufügen](docs/bedienung.md#sender-und-speicherplätze-verwalten)
 - 🎚️ **Klang** · Bass und Höhen getrennt von −6 bis +6 dB einstellen. [Klang einstellen](docs/bedienung.md#klang-einstellen)
 - 📡 **Netzwerk** · LAN und 2,4-GHz-WiFi mit WPA2-Personal. IPv4-Konfiguration per DHCP oder manuell.
-- 📱 **Weboberfläche** · Steuerung und Einstellungen im Browser mit mobiler Ansicht. Sender lassen sich bearbeiten, sortieren und per CSV importieren oder exportieren.
+- 📱 **Weboberfläche** · Steuerung und Einstellungen im Browser mit mobiler Ansicht. Sender lassen sich bearbeiten, sortieren und per CSV importieren oder exportieren. Die [Debug-Ansicht](docs/bedienung.md#wiedergabe-und-wlan-diagnostizieren) zeigt Streamdaten, Puffer und CPU-Zeit.
 - 🕒 **Uhrenradio** · Große Uhr mit aktiven Alarmen und Wiedergabestatus, NTP und einstellbarer Bildschirmschoner. Fünf tägliche Alarme mit eigener Lautstärke, Alarmhelligkeit und Weckdauer. Jeder Alarm kann mit einem Sender oder dem lokalen Weckton starten. Bei einem Streamausfall übernimmt der Weckton automatisch. [Alarme einrichten](docs/bedienung.md#alarme)
 - 💡 **Anzeige** · openNoxon-Startlogo, elf Stufen für die Hintergrundbeleuchtung und eine eigene Helligkeit für den Bildschirmschoner.
 - 🏠 **Hausautomation** · MQTT mit einstellbarem Topic-Pfad und Home Assistant Discovery.
