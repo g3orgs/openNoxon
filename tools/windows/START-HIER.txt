@@ -12,11 +12,11 @@ openNoxon für das TerraTec NOXON 90elf V1.4
    openNoxon-90elf-v1.4.bcd im selben Ordner.
 
 Die nächsten Schritte am Radio stehen in der Installationsanleitung.
-https://github.com/g3orgs/openNoxon/blob/main/docs/update.md
+https://github.com/g3orgs/openNoxon/blob/v0.1.1-portable.9/docs/update.md
 
 Das Windows-Paket enthält CPython 3.14.11 (32 Bit) von python.org.
 Die Lizenz und Hinweise zu den Bibliotheken stehen in runtime/LICENSE.txt.
 https://www.python.org/downloads/release/python-31411/
 
 Firmware-Quellen und Lizenzen
-https://github.com/g3orgs/openNoxon/releases/tag/v0.1.1-portable.8
+https://github.com/g3orgs/openNoxon/releases/tag/v0.1.1-portable.9
