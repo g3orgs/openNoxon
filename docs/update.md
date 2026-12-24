@@ -23,6 +23,8 @@ python3 tools/prepare-bcd.py "TerraTec_NOXON_90elf_Firmware_6921.zip"
 
 **Ergebnis** · Im selben Ordner liegt jetzt **`openNoxon-90elf-v1.4.bcd`**. Falls das Originalpaket fehlt, prüfe den Ordner und den genauen Namen der TerraTec-ZIP. Falls du die BCD erneut erstellen willst, verschiebe die vorhandene BCD vorher aus dem Ordner.
 
+Die lokal erstellte BCD verwendet den **Dateikopf (Header)** der TerraTec-Firmware 6921 als Vorlage. Sie übernimmt deren **Werkskonfiguration** und **Ressourcenblock** unverändert und ersetzt die ursprüngliche Anwendung durch openNoxon. Die GPL von openNoxon räumt keine Nutzungs- oder Weitergaberechte an den übernommenen TerraTec-Bestandteilen ein. [Lizenzen und Quellcode](lizenzen.md)
+
 ## 3. Die Update-Seite des Radios öffnen
 
 1. Verbinde das Radio per **LAN-Kabel** mit dem Router. Dein Computer kann per WLAN oder LAN mit demselben Heimnetz verbunden sein.
