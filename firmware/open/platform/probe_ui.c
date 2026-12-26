@@ -233,6 +233,7 @@ bool probe_ui_test(void)
     if (!check_ir()) {
         return false;
     }
+    nx_key(decode_command(0x14));
     nx_key(decode_command(0x13));
     if (nx_page() != NX_STATIONS || nx_selected() != 0) {
         return false;

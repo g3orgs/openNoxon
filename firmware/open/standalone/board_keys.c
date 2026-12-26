@@ -254,9 +254,14 @@ static void front_frame(uint32_t now)
     if (!keys.front.have_last || changed) log_raw("Keys: front raw ", raw);
     keys.front.have_last = true;
     keys.front.last = raw;
-    for (unsigned i = 0; i < FRONT_BITS; ++i) {
+    /* Check changed buttons and those still eligible for a hold event.
+     * Visit low bits first to preserve the order of simultaneous events. */
+    uint32_t pending = changed | (keys.front.active & ~keys.front.held);
+    while (pending) {
+        unsigned i = (unsigned)__builtin_ctz(pending);
         int code = front_key[i];
         uint32_t mask = 1u << i;
+        pending &= ~mask;
         if (!code) continue;
         if (changed & mask) {
             keys.front.held &= ~mask;
@@ -269,8 +274,7 @@ static void front_frame(uint32_t now)
                 keys.front.active &= ~mask;
                 enqueue(code, NX_RELEASE);
             }
-        } else if ((keys.front.active & mask) &&
-                   !(keys.front.held & mask) && now - keys.front.pressed_at[i] >= KEY_HOLD_MS) {
+        } else if (now - keys.front.pressed_at[i] >= KEY_HOLD_MS) {
             keys.front.held |= mask;
             enqueue(code, NX_HOLD);
         }
@@ -474,6 +478,7 @@ static void ir_poll(void)
             enqueue(keys.ir.key, NX_PRESS);
         }
     }
+    if (!keys.ir.key && !keys.ir.edges) return;
     uint32_t now = *counter;
     if (keys.ir.key && now - keys.ir.received_at >= ticks_ms(IR_RELEASE_MS)) ir_release();
     if (keys.ir.edges && now - keys.ir.edge_tick >= ticks_ms(IR_GAP_MS)) {

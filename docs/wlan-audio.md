@@ -12,26 +12,38 @@ Die Opus-Dekodierung brauchte im Mittel rund 54 ms und in der Spitze 60 ms für 
 
 Bei 48-kHz-Wiedergabe über WLAN zieht die Hauptschleife einen Audioblock vor, wenn wenig dekodiertes PCM und mindestens 32 KiB komprimierte Daten bereitliegen. Das Netzwerk kommt zwischen den beiden Audioaufrufen an die Reihe. Die Firmware verarbeitet bereits erkannte Tastenereignisse zwischen den Aufrufen für WLAN, TCP und Audio. Dadurch kann das Display früher reagieren. Die Erfassung und Dekodierung der IR-Flanken selbst bleibt gleich.
 
+Bei MP3 mit 128 kbit/s sank der dekodierte PCM-Puffer im Gerätetest trotz bis zu 147.450 Byte komprimierter Reserve. Die Dekodierung konnte zeitweise weniger PCM-Frames bereitstellen, als die Ausgabe verbrauchte. Bei weniger als 32.768 PCM-Frames und mindestens 64 KiB komprimiertem Vorrat holt die Firmware deshalb in Abständen von mindestens 100 ms höchstens zwei WLAN-Rahmen aus dem Empfangspuffer des Funkchips. WLAN-Senden und TCP werden weiterhin in jeder Schleifenrunde bedient. Sinkt der komprimierte Vorrat unter die Grenze oder erholt sich die PCM-Reserve, kehrt der Empfang zum normalen Takt zurück.
+
+Der stabile MP3-Referenzlauf auf portable.5 dauerte nach einem Kaltstart ohne LAN-Kabel 60 Sekunden. Über HTTPS traten in dem Messfenster keine gemeldeten Lücken, Unterläufe oder Streamfehler auf. [Release portable.5](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.1-portable.5) · [MP3-Regression](https://github.com/g3orgs/openNoxon/issues/4)
+
 ## Offline-Test
 
-Der Test erzeugt lokal zwei Stereo-Streams mit FFmpeg und speist sie wie Netzwerkdaten in den Puffer der Firmware. Er verwendet die produktiven AAC- und Opus-Decoder, den Resampler und die PCM-Warteschlange. Die Zeit und der DMA-Verbrauch werden simuliert. Der Test benötigt weder ein Radio noch eine Netzwerkverbindung.
+Der Test erzeugt mit FFmpeg lokale Stereo-Testsignale für MP3, AAC und Ogg Opus und speist sie wie Netzwerkdaten in den Puffer der Firmware. Er verwendet die produktive Audiokette mit dem jeweiligen Decoder, dem Resampler und der PCM-Warteschlange. Zeit und DMA-Verbrauch werden simuliert. Der Test benötigt weder ein Radio noch eine Netzwerkverbindung.
 
-Für den Test brauchst du FFmpeg mit libopus und die für den Host gebauten Bibliotheken [FAAD2 und Opus](../firmware/open/codec/README.md).
+Für den Test brauchst du FFmpeg mit libmp3lame und libopus sowie die für den Host gebauten Bibliotheken [FAAD2 und Opus](../firmware/open/codec/README.md).
 
 ```sh
 make -C firmware/open test-wifi-stream \
   FAAD_HOST_DIR=/pfad/zum/faad-host-build OPUS_HOST_DIR=/pfad/zum/opus-host-build
 ```
 
-| Szenario | AAC und Opus |
+| Szenario | Ergebnis |
 | --- | --- |
-| Gleichmäßige Datenzufuhr oder gebündelte Anlieferung im Sekundentakt | In beiden Fällen 37 Sekunden Testlauf ohne gezählte Aussetzer. Die ersten 400.000 ausgegebenen PCM-Frames stimmen überein. |
-| 22 Sekunden ohne neue Streamdaten | Je ein Aussetzer bei leerem Empfangspuffer. Die Wiedergabe setzt selbstständig wieder ein. |
-| 3 Sekunden ohne Dekodierung bei weiterlaufendem Empfang | Je ein Aussetzer trotz mehr als 128 KiB im Empfangspuffer. Die Wiedergabe setzt selbstständig wieder ein. |
+| Gleichmäßige Datenzufuhr oder gebündelte Anlieferung im Sekundentakt | 37 Sekunden ohne gezählte Aussetzer bei MP3 128, AAC 48 und 192 sowie Opus 24 und 64 kbit/s. Die ersten 400.000 ausgegebenen PCM-Frames stimmen zwischen den beiden Anlieferungsarten überein. |
+| 22 Sekunden ohne neue Streamdaten | Je ein Aussetzer bei leerem Empfangspuffer für MP3 128, AAC 192 und Opus 64 kbit/s. Die Wiedergabe setzt selbstständig wieder ein. |
+| 3 Sekunden ohne Dekodierung bei weiterlaufendem Empfang | Je ein Aussetzer trotz mehr als 128 KiB im Empfangspuffer für dieselben Formate. Die Wiedergabe setzt selbstständig wieder ein. |
 
-Ein zusätzlicher Test der Hauptschleife prüft für beide Formate, dass die Firmware bei knapper PCM-Reserve und 32 bis 48 KiB Eingangsdaten zuerst PCM nachfüllt. Unter 32 KiB hat WLAN-Empfang Vorrang. Die Firmware verarbeitet die simulierten, bereits erkannten Tasten **Setup** und **i** jeweils am Ende eines Netzwerkaufrufs vor dem nächsten Arbeitsschritt. Die 10 und 15 ms für die Netzwerkaufrufe gibt das Modell vor.
+Ein Test der Hauptschleife prüft, dass die Firmware bei knapper PCM-Reserve zuerst dekodiert, sofern mindestens 64 KiB komprimierte Daten für MP3 mit 44,1 kHz bereitliegen. Bei den 48-kHz-Testsignalen von AAC und Opus liegt diese Grenze bei 32 KiB. Unterhalb der jeweiligen Grenze hat der WLAN-Empfang Vorrang. Die Firmware verarbeitet die simulierten, bereits erkannten Tasten **Setup** und **i** jeweils am Ende eines Netzwerkaufrufs vor dem nächsten Arbeitsschritt. Das Modell gibt 10 und 15 ms für die Netzwerkaufrufe vor.
+
+Für die UART-Abnahme erfasst der Test während eines mindestens zweiminütigen MP3-Laufs zusammengehörende Abfragen mit `V` und `v`. Aus den Protokollen berechnet `tools/analyze_wlan_mp3.py` die Audio- und Dekodierraten, Pufferstände, die aus den DMA-Zählern abgeleitete Stille und die Anteile der Firmware-Laufzeit. Für einen isolierten 128-kbit/s-Lauf prüft `--require-seconds 120 --expect-kbps 128` zusätzlich Bitrate, fortlaufende Wiedergabe im WLAN sowie PCM- und DMA-Zähler.
+
+Ein weiterer Test prüft die Empfangstaktung bei PCM-Knappheit für MP3, AAC und Opus. Er prüft die Rückkehr zum normalen Empfang an beiden Puffergrenzen und den 100-ms-Takt über den Überlauf der Gerätezeit hinweg.
 
 WLAN-Chip, Funkbedingungen, TCP/TLS und elektrische IR-Signale am GPIO sind in diesem Audiotest nicht abgebildet. Die Ergebnisse können daher die Wiedergabe im heimischen WLAN nicht am Radio bestätigen. Für die beiden Deutschlandfunk-Varianten bleibt LAN der am Gerät geprüfte Wiedergabeweg.
+
+## LAN-Kurztest der MP3-Korrektur
+
+Auf dem Projektgerät liefen lokal erzeugte Testsignale über HTTP mit MP3 128 kbit/s, AAC 48 kbit/s und Ogg Opus 24 kbit/s. In den jeweils zwölf Sekunden langen UART-Messfenstern wurden PCM-Frames ausgegeben. Die Zähler für Lücken und DMA-Unterläufe blieben bei allen drei Formaten bei null.
 
 ## Dauertest mit niedrigen Bitraten auf portable.9
 

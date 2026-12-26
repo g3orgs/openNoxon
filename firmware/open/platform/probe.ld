@@ -1,9 +1,9 @@
 ENTRY(_start)
 
 MEMORY {
-    IMAGE (rx) : ORIGIN = probe_image_base, LENGTH = 48K
-    WORK (rw)  : ORIGIN = 0x60014000, LENGTH = 16K
-    STACK (rw) : ORIGIN = 0x60018000, LENGTH = 8K
+    IMAGE (rx) : ORIGIN = probe_image_base, LENGTH = 128K
+    WORK (rw)  : ORIGIN = 0x60028000, LENGTH = 32K
+    STACK (rw) : ORIGIN = 0x60030000, LENGTH = 8K
 }
 
 PHDRS {
@@ -40,6 +40,6 @@ SECTIONS {
 }
 
 ASSERT(_start == ORIGIN(IMAGE), "ARM entry offset must be zero")
-ASSERT(ORIGIN(WORK) + LENGTH(WORK) == ORIGIN(STACK), "working memory overlaps stack")
+ASSERT(ORIGIN(WORK) + LENGTH(WORK) == ORIGIN(STACK), "work memory must end at the stack boundary")
 ASSERT((__stack_top & 7) == 0, "stack must meet ARM EABI alignment")
 ASSERT(__data_load + SIZEOF(.data) <= ORIGIN(IMAGE) + LENGTH(IMAGE), "image too large")

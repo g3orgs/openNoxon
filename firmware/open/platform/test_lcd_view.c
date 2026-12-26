@@ -46,7 +46,7 @@ static void draw(int page)
     draw_time(page, NULL);
 }
 
-static void check_footer_text(unsigned x, const char *value)
+static void check_text(unsigned x, unsigned top, const char *value)
 {
     static const uint8_t glyphs[][5] = {
 #include "font5x8.inc"
@@ -54,9 +54,14 @@ static void check_footer_text(unsigned x, const char *value)
     for (; *value; ++value, x += 6) {
         assert(x + 5 <= NX_LCD_WIDTH);
         for (unsigned i = 0; i < 5; ++i)
-            for (unsigned y = 0; y < 7; ++y)
-                assert(pixel(x + i, 55 + y) == ((glyphs[*value - ' '][i] >> y) & 1));
+            for (unsigned y = 0; y < 8; ++y)
+                assert(pixel(x + i, top + y) == ((glyphs[*value - ' '][i] >> y) & 1));
     }
+}
+
+static void check_footer_text(unsigned x, const char *value)
+{
+    check_text(x, 55, value);
 }
 
 static void player_footer(void)
@@ -491,10 +496,36 @@ static void home_alarms(void)
     nx_init();
     assert(nx_alarm_configure(1, &(struct nx_alarm){
         .station = 0, .enabled = 1, .minute = 420, .volume = 40, .brightness = 20}));
+    assert(nx_alarm_configure(2, &(struct nx_alarm){
+        .station = NX_ALARM_TONE_STATION, .enabled = 1, .minute = 945, .volume = 40, .brightness = 20}));
+    assert(nx_alarm_configure(NX_ALARM_COUNT, &(struct nx_alarm){
+        .station = NX_ALARM_TONE_STATION, .enabled = 0, .minute = 1210, .volume = 40, .brightness = 20}));
+    uint8_t saved[NX_SNAPSHOT_BYTES];
+    int bytes = nx_config_snapshot(saved, sizeof saved);
+    nx_init();
+    assert(bytes > 0 && nx_config_restore(saved, (unsigned)bytes));
+    nx_key(NX_INFO_KEY);
+    assert(strstr(nx_line(1), "(1) 7:00 Uhr") && strstr(nx_line(2), "(2) 15:45 Uhr"));
+    nx_key(NX_BACK);
     nx_key(NX_PLAY);
     draw(NX_ALARMS);
-    assert(strstr(nx_line(1), "07:00") && !strstr(nx_line(6), "Groove Salad"));
-    for (int i = 1; i < NX_ALARM_COUNT; ++i) nx_key(NX_DOWN);
+    assert(strstr(nx_line(1), "07:00  An") && strstr(nx_line(2), "15:45  An"));
+    assert(strstr(nx_line(3), "--:--  Aus") && strstr(nx_line(NX_ALARM_COUNT), "20:10  Aus"));
+    check_text(30, 23, "15:45");
+    for (int slot = 1; slot <= NX_ALARM_COUNT; ++slot) {
+        char title[] = "Alarm 1";
+        title[6] = (char)('0' + slot);
+        nx_key(NX_OK);
+        draw(NX_ALARM_EDIT);
+        check_text(16, 2, title);
+        assert(!ink(12) && pixel(3, 14) && ink(54) == NX_LCD_WIDTH);
+        nx_key(NX_UP);
+        draw(NX_ALARM_EDIT);
+        check_text(16, 2, title);
+        assert(strstr(nx_line(5), "Uebernehmen") && !ink(12) && pixel(3, 46));
+        nx_key(NX_BACK);
+        if (slot < NX_ALARM_COUNT) nx_key(NX_DOWN);
+    }
     draw(NX_ALARMS);
     assert(pixel(1, 47) && ink(55) == NX_LCD_WIDTH && ink(57));
     nx_key(NX_BACK);

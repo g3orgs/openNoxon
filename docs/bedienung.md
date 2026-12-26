@@ -82,7 +82,7 @@ Das Radio unterstützt **2,4 GHz mit WPA2-Personal (PSK, AES/CCMP)**. Der geprü
 
 1. Stoppe die Wiedergabe. Lasse für die Einrichtung das LAN-Kabel angeschlossen. Wenn das Radio bereits über WiFi verbunden ist, wähle zuerst **LAN** und bestätige mit **Übernehmen**.
 2. Öffne **Einstellungen → Netzwerk**, wechsle im Feld **Modus** auf **WiFi** und öffne **WiFi suchen**. Wähle dein Netz aus der Liste. Für ein verborgenes Netz gibst du die SSID direkt unter **WiFi-Name** ein.
-3. Gib den WiFi-Schlüssel ein und übernimm das Feld mit **Play**. Prüfe anschließend **IP: DHCP** oder deine manuellen IPv4-Werte.
+3. Gib den WiFi-Schlüssel ein und übernimm das Feld mit **Play**. Bei der Ersteinrichtung speichert das Radio damit WiFi-Name und Schlüssel, während die Verbindung über LAN laufen kann. Prüfe anschließend **IP: DHCP** oder deine manuellen IPv4-Werte.
 4. Wähle **Verbinden**. Warte, bis die neue IP-Adresse unter **Netzwerk** erscheint. Bei fehlgeschlagener Anmeldung oder IP-Zuteilung kehrt das Radio zum LAN-Profil zurück. Prüfe in diesem Fall das LAN-Kabel, die SSID, das Kennwort und die WiFi-Einstellungen des Routers.
 
 ### WiFi-Schlüssel mit der Fernbedienung eingeben
@@ -100,7 +100,7 @@ Drücke eine Ziffer mehrfach, um durch ihre Zeichen zu wechseln. Die nächste Zi
 | **Play / OK** | Feld übernehmen. Rechts am Textende übernimmt das Feld ebenfalls. |
 | **Stop** | Das offene Feld verwerfen. **Home** verwirft den Netzwerkentwurf und zeigt die Wiedergabe. |
 
-Die erste neu eingegebene Ziffer ersetzt einen gespeicherten Schlüssel im Entwurf. Wenn du nur ein Zeichen korrigieren möchtest, bewege zuerst den Cursor. Die Fernbedienung unterstützt druckbare ASCII-Zeichen. Am Geräte-LCD erscheint das aktuelle Schlüsselzeichen kurz. In der Vorschau bleibt es maskiert.
+Die erste neu eingegebene Ziffer ersetzt einen gespeicherten Schlüssel im Entwurf. Wenn du nur ein Zeichen korrigieren möchtest, bewege zuerst den Cursor. Die Fernbedienung unterstützt druckbare ASCII-Zeichen. Beginnt das Feld leer, bleibt die Eingabe am Geräte-LCD bis zur Übernahme sichtbar. Beim erneuten Öffnen eines ausgefüllten Felds und in der Webvorschau erscheint der Schlüssel maskiert.
 
 ## Weboberfläche
 
@@ -168,11 +168,13 @@ Ein PCM-Aussetzer kann auch bei **0 DMA-Unterläufen** auftreten. Bei fehlenden 
 
 ## Klang einstellen
 
+Über WLAN spielt das Radio automatisch neutral, um die Audioverarbeitung zu entlasten. Das Radio speichert deine Klangwerte und verwendet sie bei der nächsten Wiedergabe über LAN.
+
 ### Am Radio oder mit der Fernbedienung
 
 1. Drücke **Setup** und öffne **Einstellungen → Klang**.
 2. Wähle mit ↑/↓ **Profil**, **Bass** oder **Höhen** und drücke **OK**.
-3. Wechsle das Profil oder ändere den Pegel mit ↑/↓. Das Radio übernimmt jede Änderung sofort. Drücke erneut **OK**, um die Bearbeitung zu beenden.
+3. Wechsle das Profil oder ändere den Pegel mit ↑/↓. Drücke erneut **OK**, um die Bearbeitung zu beenden.
 
 ### In der Weboberfläche
 
@@ -187,7 +189,7 @@ Ein PCM-Aussetzer kann auch bei **0 DMA-Unterläufen** auftreten. Bei fehlenden 
 
 Wenn deine Werte keinem Profil entsprechen, zeigt das Radio **Individuell** an. Im Browser steht **Benutzerdefiniert**.
 
-Beide Regler reichen von **−6 bis +6 dB**. **0 dB** ist neutral. Die Wiedergabe läuft beim Verstellen weiter. Die Firmware blendet die Änderung sanft ein und hält bei Anhebungen Pegelreserve gegen Übersteuerung frei.
+Beide Regler reichen von **−6 bis +6 dB**. **0 dB** ist neutral. Bei laufender LAN-Wiedergabe blendet die Firmware Änderungen sofort sanft ein und hält bei Anhebungen Pegelreserve gegen Übersteuerung frei.
 
 ## Uhr, Helligkeit und Bildschirmschoner
 

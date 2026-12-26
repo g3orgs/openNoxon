@@ -443,8 +443,7 @@ class Radio:
         if logo:
             self.draw_logo(frame)
         else:
-            # The remote display must never call nx_local_line: only the
-            # physical LCD may reveal the WLAN key's current character.
+            # Use the masked UI view for all remote display previews.
             self.input_time(int(self.clock() * 1000))
             self.draw_lcd(frame, self.line, self.clock_time())
         return bytes(frame).hex()

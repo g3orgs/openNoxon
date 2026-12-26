@@ -4,6 +4,7 @@ LLVM_NM ?= llvm-nm
 OBJCOPY ?= llvm-objcopy
 PYTHON ?= python3
 BUILD ?= build
+ARM_LIBGCC ?= $(shell arm-none-eabi-gcc -mcpu=arm926ej-s -mfloat-abi=soft -print-libgcc-file-name 2>/dev/null)
 
 ARCH = --target=arm-none-eabi -mcpu=arm926ej-s -marm -mfloat-abi=soft
 CFLAGS = -std=c11 -Os -Wall -Wextra -Werror -pedantic -ffreestanding \
@@ -52,7 +53,7 @@ $(BUILD)/memory.o: ../codec/arm_test/memory.c ../codec/arm_test/string.h | $(BUI
 $(BUILD)/noxon-lcd-bus.o: noxon_lcd_bus.c noxon_lcd_bus.h st7565s.h | $(BUILD)
 	$(CLANG) $(ARCH) $(CFLAGS) -c "$<" -o "$@"
 
-$(BUILD)/noxon-ui.o: ../ui/noxon_ui.c ../ui/noxon_ui.h ../ui/labels.h ../ui/labels.inc ../../uart-smoke/t09_stations.inc | $(BUILD)
+$(BUILD)/noxon-ui.o: ../ui/noxon_ui.c ../ui/noxon_ui.h ../ui/labels.h ../ui/labels.inc ../ui/clock.inc ../ui/alarm.inc ../ui/saver.inc ../ui/version.h ../../uart-smoke/t09_stations.inc | $(BUILD)
 	$(CLANG) $(ARCH) $(CFLAGS) -I../ui -c "$<" -o "$@"
 
 $(BUILD)/probe-services.o: probe_services.c probe_tests.h ../ui/noxon_ui.h ../network/dhcp.h ../settings/journal.h ../stream/radio_http.h ../audio/pcm.h | $(BUILD)
@@ -88,8 +89,9 @@ $(BUILD)/probe-nor-model.elf: probe.ld $(OBJECTS)
 $(BUILD)/probe-sdram-model.elf: probe.ld $(OBJECTS)
 	$(LLD) $(LDFLAGS) --defsym=probe_image_base=0x60008000 -T "$<" $(OBJECTS) -o "$@"
 
-$(BUILD)/probe-ui-model.elf: probe.ld $(UI_OBJECTS) $(SERVICE_OBJECTS)
-	$(LLD) $(LDFLAGS) --defsym=probe_image_base=0x60008000 -T "$<" $(filter %.o,$^) -o "$@"
+$(BUILD)/probe-ui-model.elf: probe.ld $(UI_OBJECTS) $(SERVICE_OBJECTS) $(ARM_LIBGCC)
+	@test -f "$(ARM_LIBGCC)" || { echo 'ARM_LIBGCC benötigt libgcc.a für ARM926 Softfloat.'; exit 1; }
+	$(LLD) $(LDFLAGS) --defsym=probe_image_base=0x60008000 -T "$<" $(filter %.o,$^) "$(ARM_LIBGCC)" -o "$@"
 
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(OBJCOPY) -O binary "$<" "$@"

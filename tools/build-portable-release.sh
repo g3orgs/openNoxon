@@ -38,7 +38,7 @@ fi
 opus_dir=""
 if [ -f "$archives/opus-1.5.2.tar.gz" ]; then
     opus_dir="$work/opus"
-    python3 "$project_dir/firmware/open/codec/build_opus.py" --board-service \
+    python3 "$project_dir/firmware/open/codec/build_opus.py" --board-service --silk-service \
         --headers "$ARM_C_HEADERS" --archive "$archives/opus-1.5.2.tar.gz" --output "$opus_dir"
 fi
 python3 "$project_dir/firmware/open/network/build_bearssl.py" --arm \

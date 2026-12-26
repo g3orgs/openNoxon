@@ -117,6 +117,12 @@ def verify(image, symbols, *, clock_running):
         assert vm.reg_read(UC_ARM_REG_PC) == RETURN
         return vm.reg_read(UC_ARM_REG_R0)
 
+    def line(row, size, *, local=False):
+        rows = EVENT + 64
+        call("nx_local_lines" if local else "nx_lines", rows)
+        address, = unpack("<I", vm.mem_read(rows + 4 * row, 4))
+        return bytes(vm.mem_read(address, size))
+
     def run_ms(duration):
         events = []
         for _ in range(duration):
@@ -181,6 +187,14 @@ def verify(image, symbols, *, clock_running):
         board.raw = 0
         assert run_ms(108) == [(code, RELEASE)]
     assert b"Keys: front raw 0x00000008\r\nKeys: front raw 0x00000000" in board.logs
+
+    board.raw = (1 << 23) | (1 << 10) | (1 << 2)
+    assert run_ms(108) == [(RIGHT, PRESS), (PLAY, PRESS)]
+    assert run_ms(630) == [(RIGHT, HOLD), (PLAY, HOLD)]
+    board.raw = 1 << 23
+    assert run_ms(108) == [(RIGHT, RELEASE), (PLAY, RELEASE)]
+    board.raw = 0
+    assert run_ms(108) == []
 
     send(0xEB14F304)
     assert run_ms(1) == [(DOWN, PRESS)]
@@ -281,24 +295,25 @@ def verify(image, symbols, *, clock_running):
     assert board.logs == b"Keys: NEC raw 0xec13f304\r\n"
 
     # Follow the decoded presses all the way through the linked editor.
-    # Only the physical LCD may see the pending letter, even before expiry.
+    # Only the physical LCD may see the first entry, including settled letters.
     def type_digit(code):
         call("nx_input_time", board.time_us // 1000)
         call("nx_key", code)
-        assert vm.mem_read(call("nx_line", 2), 1) == b"*"
-        return bytes(vm.mem_read(call("nx_local_line", 2), 2))
+        assert line(2, 1) == b"*"
+        return line(2, 2, local=True)
 
     assert type_digit(DIGIT_0 + 2) == b"a "
     full_repeat(0x03)
     full_repeat(0x03)
-    for cmd, expected in ((0x03, b"b "), (0x03, b"c "), (0x04, b"*d")):
+    for cmd, expected in ((0x03, b"b "), (0x03, b"c "), (0x04, b"cd")):
         command(cmd)
         events = run_ms(1)
         assert len(events) == 2 and events[1][1] == PRESS
         assert type_digit(events[1][0]) == expected
         full_repeat(cmd)
     assert call("nx_input_time", board.time_us // 1000 + 1000) == 1
-    assert vm.mem_read(call("nx_local_line", 2), 2) == b"**"
+    assert line(2, 2, local=True) == b"cd"
+    assert line(2, 2) == b"**"
     assert board.logs == b"Keys: NEC raw 0xec13f304\r\n"
 
     def dispatch(events):
@@ -371,8 +386,10 @@ def verify(image, symbols, *, clock_running):
         dispatch(run_ms(1))
         dispatch(run_ms(190))
         assert call("nx_page") == MENU and call("nx_poll") == 0
-        assert call("nx_player_request") == request
-        assert bytes(vm.mem_read(call("nx_line", 1), 8)).startswith(b"> Alarm")
+        assert call("nx_player_status") == 2  # NX_PLAYING
+        if "nx_player_request" in symbols:
+            assert call("nx_player_request") == request
+        assert line(1, 8).startswith(b"> Alarm")
         call("nx_key", PLAY)
         assert call("nx_page") == ALARM_MENU
         assert enabled() == 0
@@ -405,7 +422,7 @@ def verify(image, symbols, *, clock_running):
         assert call("nx_page") == ALARM_MENU and call("nx_poll") == 0
         dispatch(run_ms(190))
         assert call("nx_page") == NOW_PLAYING and call("nx_poll") == 1
-        assert vm.mem_read(call("nx_line", 1), 12) == b"Secret Agent"
+        assert line(1, 12) == b"Secret Agent"
 
 
 def main():

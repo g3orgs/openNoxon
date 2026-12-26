@@ -15,7 +15,9 @@ UART_STATUS = 0x2C
 UART_TX = 0x30
 FIFO_FULL = 1 << 4
 POLL_LIMIT = 65536
-RAM_BASE, RAM_BYTES = 0x60014000, 0x6000
+IMAGE_BYTES = 0x20000
+RAM_BASE, RAM_BYTES = 0x60028000, 0xA000
+WORK_BYTES = 0x8000
 MARKER = b"openNoxon native platform probe\r\n"
 UI_MARKER = (
     b"openNoxon ARM UI IR Play/Stop LCD OK\r\n"
@@ -68,8 +70,8 @@ class UART:
 
 def execute(image, symbols, marker, blocked_after=None, mode=0x13, corrupt_cookie=False):
     entry = symbols["_start"]
-    require(entry % 4 == 0 and 1 <= len(image) <= 48 * 1024, "invalid image range")
-    require(symbols["__stack_bottom"] == RAM_BASE + 0x4000, "stack partition")
+    require(entry % 4 == 0 and 1 <= len(image) <= IMAGE_BYTES, "invalid image range")
+    require(symbols["__stack_bottom"] == RAM_BASE + WORK_BYTES, "stack partition")
     require(symbols["__stack_top"] == RAM_BASE + RAM_BYTES, "stack bounds")
     require(symbols["__data_start"] == RAM_BASE, ".data region")
     require(symbols["__bss_end"] <= symbols["__stack_bottom"], "static data exceeds ram")

@@ -114,7 +114,7 @@ void nx_key_up(int key);
 const char *nx_line(int row);
 /* Single-render views. Consume all rows before the next UI render. */
 void nx_lines(const char *rows[NX_ROWS]);
-/* Local LCD only. Reveals the current character while editing a WLAN key. */
+/* Local LCD only. Shows the WLAN key when the editor opened with an empty field. */
 const char *nx_local_line(int row);
 void nx_local_lines(const char *rows[NX_ROWS]);
 int nx_page(void);

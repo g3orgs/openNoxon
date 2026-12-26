@@ -73,10 +73,10 @@ struct radio {
     int page, row, station, active_station, playing, network;
     int clock_return_page, clock_return_row;
     int volume, brightness, scene_start, tone_adjust;
-    int muted, arm_preset, editing, edit_parent, caret, reveal, last_key, held;
+    int muted, arm_preset, editing, edit_parent, caret, last_key, held;
     unsigned preset_pressed, preset_pending;
     unsigned input_ms, typed_ms;
-    int tap_key, tap_index, uppercase, replace_secret;
+    int tap_key, tap_index, uppercase, replace_secret, show_new_key;
     int draft_requires_psk;
     enum light_capability light;
     enum wlan_capability wlan;
@@ -1289,10 +1289,10 @@ static void open_editor(int field)
               radio.clock_draft.server : field_text(&radio.draft, field));
     radio.editing = field;
     radio.caret = 0;
-    radio.reveal = 0;
     radio.tap_key = 0;
     radio.uppercase = 0;
     radio.replace_secret = field == NX_PSK && radio.edit[0];
+    radio.show_new_key = field == NX_PSK && !radio.edit[0];
     radio.edit_parent = radio.page;
     radio.page = NX_EDIT;
 }
@@ -1308,7 +1308,6 @@ static void finish_tap(void)
 {
     if (radio.tap_key) ++radio.caret;
     radio.tap_key = 0;
-    radio.reveal = 0;
 }
 
 int nx_input_time(unsigned now_ms)
@@ -1322,7 +1321,7 @@ int nx_input_time(unsigned now_ms)
         changed = 1;
     }
     if (saver_tick(now_ms)) changed = 1;
-    if (radio.page != NX_EDIT || (!radio.tap_key && !radio.reveal) ||
+    if (radio.page != NX_EDIT || !radio.tap_key ||
         now_ms - radio.typed_ms < TAP_MS) return changed;
     finish_tap();
     return 1;
@@ -1355,7 +1354,6 @@ static void editor_digit(int key, int max)
     char c = group[radio.tap_index];
     if (radio.uppercase && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
     radio.edit[radio.caret] = c;
-    radio.reveal = radio.editing == NX_PSK;
     radio.tap_key = key;
     radio.typed_ms = radio.input_ms;
 }
@@ -1385,7 +1383,6 @@ static void editor_key(int key)
     if (key == NX_PLAY || (key == NX_RIGHT && i == n)) key = NX_OK;
     if (key == NX_STOP) key = NX_BACK;
     radio.tap_key = 0;
-    radio.reveal = 0;
     if (key == NX_BACK || key == NX_HOME) {
         byte_clear(radio.edit, sizeof radio.edit);
         radio.page = key == NX_HOME ? NX_MENU : radio.edit_parent;
@@ -1414,6 +1411,12 @@ static void editor_key(int key)
         default: destination = radio.draft.dns; break;
         }
         copy_text(destination, (unsigned)max + 1, radio.edit);
+        /* Stage the first complete profile without switching away from LAN.
+         * Changes to a saved profile go through the normal Connect flow. */
+        if (field == NX_PSK && radio.edit[0] && !radio.config.net.psk[0] &&
+            (!radio.config.net.ssid[0] || same_text(radio.config.net.ssid, radio.draft.ssid)) &&
+            nx_wlan_profile(radio.draft.ssid, radio.edit, 1))
+            radio.message = NXL_STAGED;
         byte_clear(radio.edit, sizeof radio.edit);
         radio.page = radio.edit_parent;
     } else if (key == NX_LEFT && i > 0) {
@@ -1429,8 +1432,6 @@ static void editor_key(int key)
             int c = radio.edit[i] ? radio.edit[i] : (key == NX_UP ? '0' - 1 : 'z' + 1);
             c += key == NX_UP ? 1 : -1;
             radio.edit[i] = (char)(c > 126 ? 32 : c < 32 ? 126 : c);
-            radio.reveal = field == NX_PSK;
-            radio.typed_ms = radio.input_ms;
         } else {
             int c = radio.edit[i];
             if (c == '.') c = key == NX_UP ? '0' : '9';
@@ -2212,13 +2213,14 @@ static void render_wlan_scan(void)
     text_at(7, 0, nx_label(NXL_SELECT_BACK));
 }
 
-static void render_editor(void)
+static void render_editor(int local)
 {
     unsigned n = length(radio.edit);
     int start = radio.caret >= EDIT_COLUMNS ? radio.caret - EDIT_COLUMNS + 1 : 0;
+    int mask = radio.editing == NX_PSK && !(local && radio.show_new_key);
     text_at(0, 0, field_label(radio.editing));
     for (unsigned i = (unsigned)start; i < n && i - (unsigned)start < EDIT_COLUMNS; ++i)
-        radio.lines[2][i - (unsigned)start] = radio.editing == NX_PSK ? '*' : radio.edit[i];
+        radio.lines[2][i - (unsigned)start] = mask ? '*' : radio.edit[i];
     radio.lines[3][radio.caret - start] = '^';
     if (radio.editing == NX_SSID || radio.editing == NX_PSK || radio.editing == NX_NTP_SERVER) {
         text_at(5, 0, radio.uppercase ? "2 ABC  3 DEF  1 .?!" : "2 abc  3 def  1 .?!");
@@ -2358,7 +2360,7 @@ static void render_alarms(void)
         format_time(time, alarm->minute / 60, alarm->minute % 60);
         selection((int)i + 1, (unsigned)radio.row == i, "");
         number_at((int)i + 1, 2, i + 1);
-        text_at((int)i + 1, 5, alarm->station >= 0 ? time : "--:--");
+        text_at((int)i + 1, 5, valid_alarm_source(alarm->station, radio.count) ? time : "--:--");
         text_at((int)i + 1, 12, nx_label(alarm->enabled ? NXL_ALARM_ON : NXL_OFF));
     }
     text_at(7, 0, nx_label(NXL_ALARM_HOLD));
@@ -2371,8 +2373,9 @@ static void render_alarm_edit(void)
         NXL_ALARM_DURATION, NXL_APPLY
     };
     const struct nx_alarm *draft = &radio.alarm_draft;
-    text_at(0, 0, nx_label(NXL_ALARM));
-    number_at(0, 18, radio.alarm_index + 1);
+    const char *title = nx_label(NXL_ALARM);
+    text_at(0, 0, title);
+    number_at(0, (int)length(title) + 1, radio.alarm_index + 1);
     int start = list_start(radio.row);
     if (start > ALARM_ITEMS - LIST_ROWS) start = ALARM_ITEMS - LIST_ROWS;
     for (int i = start; i < start + LIST_ROWS; ++i) {
@@ -2405,7 +2408,7 @@ static void render_alarm_edit(void)
     text_at(7, 0, nx_label(radio.alarm_editing ? NXL_CLOCK_ADJUST : NXL_SELECT_BACK));
 }
 
-static void render(void)
+static void render(int local)
 {
     for (int row = 0; row < NX_ROWS; ++row) {
         for (int col = 0; col < NX_COLUMNS; ++col) radio.lines[row][col] = ' ';
@@ -2542,7 +2545,7 @@ static void render(void)
         render_wlan_scan();
         break;
     case NX_EDIT:
-        render_editor();
+        render_editor(local);
         break;
     case NX_BRIGHTNESS_MENU:
         text_at(0, 0, nx_label(NXL_DISPLAY));
@@ -2586,32 +2589,31 @@ static void render(void)
 const char *nx_line(int row)
 {
     if (row < 0 || row >= NX_ROWS) return "";
-    render();
+    render(0);
     return radio.lines[row];
 }
 
 const char *nx_local_line(int row)
 {
-    const char *line = nx_line(row);
-    if (row == 2 && radio.page == NX_EDIT && radio.editing == NX_PSK && radio.reveal) {
-        int col = radio.caret >= EDIT_COLUMNS ? EDIT_COLUMNS - 1 : radio.caret;
-        radio.lines[2][col] = radio.edit[radio.caret];
-    }
-    return line;
+    if (row < 0 || row >= NX_ROWS) return "";
+    render(1);
+    return radio.lines[row];
 }
 
-/* Both line readers render the complete page. Ask for the sensitive row
- * explicitly so only the LCD version can reveal the active character. */
+static void render_lines(const char *rows[NX_ROWS], int local)
+{
+    render(local);
+    for (int i = 0; i < NX_ROWS; ++i) rows[i] = radio.lines[i];
+}
+
 void nx_lines(const char *rows[NX_ROWS])
 {
-    nx_line(2);
-    for (int i = 0; i < NX_ROWS; ++i) rows[i] = radio.lines[i];
+    render_lines(rows, 0);
 }
 
 void nx_local_lines(const char *rows[NX_ROWS])
 {
-    nx_local_line(2);
-    for (int i = 0; i < NX_ROWS; ++i) rows[i] = radio.lines[i];
+    render_lines(rows, 1);
 }
 
 void nx_key_up(int key)

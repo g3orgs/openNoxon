@@ -657,7 +657,7 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
     };
     int page = nx_page();
     unsigned clock_top = 12;
-    bool clock_status = false;
+    bool footer_status = false;
     for (int row = 0; row < NX_ROWS; ++row) {
         const char *s = line(row);
         if (!s) s = "";
@@ -701,10 +701,10 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
             if (row <= 5) clock_row(frame, row, s);
             if (row == 6) {
                 strip(frame, 0, 54, NX_LCD_WIDTH, 1);
-                clock_status = length(s) > 0;
-                if (clock_status) center(frame, 56, s);
+                footer_status = length(s) > 0;
+                if (footer_status) center(frame, 56, s);
             }
-            if (row == 7 && !clock_status) center(frame, 56, s);
+            if (row == 7 && !footer_status) center(frame, 56, s);
         } else if (page == NX_LANGUAGE_MENU) {
             if (row <= NX_LANGUAGE_COUNT) {
                 unsigned y = 4 + 10 * row;
@@ -737,6 +737,14 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
                 strip(frame, 0, 55, NX_LCD_WIDTH, 1);
                 center(frame, 57, nx_notice() ? nx_notice() : s);
             }
+        } else if (page == NX_ALARM_EDIT) {
+            if (row <= 5) text(frame, 1, 5 + 8 * row, s);
+            if (row == 6) {
+                strip(frame, 0, 54, NX_LCD_WIDTH, 1);
+                footer_status = length(s) > 0;
+                if (footer_status) center(frame, 56, s);
+            }
+            if (row == 7 && !footer_status) center(frame, 56, s);
         } else if (page == NX_NETWORK_MENU || page == NX_WLAN_SCAN) {
             networks(frame, page, row, s);
         } else if (page == NX_EDIT) {

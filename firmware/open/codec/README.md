@@ -27,11 +27,12 @@ eigenen Verzeichnis und übergib es als `FAAD_HOST_DIR` an
 Der Standalone-Build bindet den Festkomma-Decoder über `OPUS_DIR` ein.
 Er liest Ogg-Opus-Streams in Mono und Stereo. Für ARM926 aktiviert
 `--board-service` die Abfragen für die Audioausgabe und den IR-Empfänger
-während der Dekodierung. Das Buildskript prüft den SHA-256-Wert des
-Quellarchivs. [Opus-Quellarchiv 1.5.2](https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz)
+während der Dekodierung. Der portable Build nutzt zusätzlich
+`--silk-service` für SILK- und Hybrid-Pakete. Das Buildskript prüft den
+SHA-256-Wert des Quellarchivs. [Opus-Quellarchiv 1.5.2](https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz)
 
 ```sh
-python3 firmware/open/codec/build_opus.py --board-service \
+python3 firmware/open/codec/build_opus.py --board-service --silk-service \
   --archive "${OPUS_ARCHIVE:?}" --output "${OPUS_DIR:?}"
 ```
 
@@ -42,8 +43,7 @@ eigenes Ausgabeverzeichnis und übergib es als `OPUS_HOST_DIR` an
 
 ### Zusätzliche Abfragen in SILK und Hybrid messen
 
-Ergänze beim Bibliotheksbuild `--silk-service` zusätzlich zu
-`--board-service` und baue die Firmware mit `BOARD_IR_DIAG=1`,
+Verwende den obigen Bibliotheksbuild und baue die Firmware mit `BOARD_IR_DIAG=1`,
 `BOARD_KEYS=1` und `BOARD_AUDIO=1`. Die zusätzlichen SILK-Abfragen sind
 beim Start aktiv. UART `}` schaltet sie aus, UART `{` schaltet sie ein.
 `IRSILK enabled=0` bzw. `IRSILK enabled=1` bestätigt den Wechsel.

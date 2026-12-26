@@ -4,6 +4,7 @@
 from argparse import ArgumentParser
 from pathlib import Path
 from runpy import run_path
+from struct import unpack
 
 from test_boot import ENTRY, load_symbols
 from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM
@@ -193,17 +194,30 @@ def verify(image, symbols, mode):
     assert lcd.sent[len(INIT_COMMANDS):] == expected
     assert lcd.received == len(lcd.sent) and not lcd.route and not lcd.pending
     if "nx_lcd_draw_logo" in symbols:
+        rows = FRAME + 1024
+        line_callback = rows + 32
+
+        def display_line(_vm, _address, _width, _data):
+            row = vm.reg_read(UC_ARM_REG_R0)
+            assert 0 <= row < 8
+            address, = unpack("<I", vm.mem_read(rows + 4 * row, 4))
+            vm.reg_write(UC_ARM_REG_R0, address)
+            vm.reg_write(UC_ARM_REG_PC, vm.reg_read(UC_ARM_REG_LR))
+
+        vm.hook_add(UC_HOOK_CODE, display_line, begin=line_callback, end=line_callback)
         asset = Path(__file__).resolve().parents[2] / "uart-smoke/splash_t02.py"
         call("nx_lcd_draw_logo", FRAME)
         logo = bytes(vm.mem_read(FRAME, 1024))
         assert logo == run_path(str(asset))["splash"]()
         call("nx_init")
-        call("nx_lcd_draw_ui", FRAME, symbols["nx_line"])
+        call("nx_lines", rows)
+        call("nx_lcd_draw_ui", FRAME, line_callback)
         home = bytes(vm.mem_read(FRAME, 1024))
         call("nx_key", 2)  # Internetradio is the second main menu entry.
         call("nx_key", 5)
         assert call("nx_page") == 1  # NX_STATIONS
-        call("nx_lcd_draw_ui", FRAME, symbols["nx_line"])
+        call("nx_lines", rows)
+        call("nx_lcd_draw_ui", FRAME, line_callback)
         stations = bytes(vm.mem_read(FRAME, 1024))
         assert any(home) and any(stations) and len({logo, home, stations}) == 3
     verify_backlight(lcd, call, bus)

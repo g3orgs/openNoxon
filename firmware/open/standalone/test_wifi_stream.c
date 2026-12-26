@@ -16,8 +16,19 @@ static uint32_t now;
 static unsigned due, audible_frames, gaps, reserve_at_gap;
 static uint64_t fingerprint;
 static bool dma_ready, muted, previously_audible, stereo_signal;
+static bool lan_carrier;
+static unsigned network_stream;
 static enum nx_audio_codec codec;
 static const struct nx_av_dma_stats dma_stats;
+static const struct {
+    const char *name;
+    enum nx_web_debug_codec debug_codec;
+    unsigned source_rate, dma_lead, priority_bytes;
+} formats[] = {
+    [NX_CODEC_MP3] = {"mp3", NX_WEB_DEBUG_MP3, RATE, 0, 64u * 1024u},
+    [NX_CODEC_AAC] = {"aac", NX_WEB_DEBUG_AAC, 48000, 98304, 32u * 1024u},
+    [NX_CODEC_OPUS] = {"opus", NX_WEB_DEBUG_OPUS, 48000, 98304, 32u * 1024u},
+};
 
 void nx_board_log(const char *text) { (void)text; }
 uint32_t nx_board_millis(void *context) { (void)context; return now; }
@@ -35,8 +46,23 @@ struct nx_net_stream_stats nx_net_stream_stats(void)
     return (struct nx_net_stream_stats){.ring_bytes = 1460, .window_resends = 2,
                                         .rx_pause_peak_ms = 115};
 }
-void nx_device_player(unsigned request, int state) { assert(request && state == NX_PLAYING); }
-void nx_net_stop(unsigned request) { (void)request; assert(!"playback stopped"); }
+void nx_device_player(unsigned request, int state)
+{
+    assert(request && (state == NX_PLAYING || (lan_carrier && state == NX_STOPPED)));
+    if (lan_carrier) nx_player_result_for(request, state);
+}
+void nx_net_play(unsigned request, const char *url)
+{
+    assert(lan_carrier && request && url[0] && !network_stream);
+    network_stream = request;
+}
+void nx_net_stop(unsigned request)
+{
+    assert(lan_carrier && request);
+    network_stream = 0;
+}
+bool nx_board_cache_profile(unsigned mode) { assert(mode == 1); return true; }
+bool nx_board_cache_start(void) { return true; }
 
 bool nx_av_init(unsigned rate) { assert(rate == RATE); return true; }
 bool nx_av_synced(void) { return true; }
@@ -56,7 +82,7 @@ void nx_av_stop(void) {}
 
 bool nx_av_dma_init_with_lead(unsigned rate, unsigned lead)
 {
-    assert(rate == RATE && lead == 98304);
+    assert(rate == RATE && lead == formats[codec].dma_lead);
     due = 0;
     dma_ready = muted = true;
     return true;
@@ -101,6 +127,7 @@ static unsigned key_count, paint_count, key_ready_at, refill_before_rx;
 static int queued_key;
 static unsigned wlan_at, net_at;
 static bool expect_refill_first;
+static enum nx_wlan_receive *wlan_receive_probe;
 
 bool nx_keys_poll(int *key, enum nx_press *type)
 {
@@ -143,6 +170,10 @@ enum nx_wlan_link_state nx_wlan_link_step(void (*receive)(const uint8_t *, size_
                                          enum nx_wlan_receive mode)
 {
     assert(receive);
+    if (wlan_receive_probe) {
+        *wlan_receive_probe = mode;
+        return NX_WLAN_LINK_UP;
+    }
     assert(!wlan_at && !key_count && !paint_count);
     if (expect_refill_first) {
         assert(mode == NX_WLAN_RX_LIMITED);
@@ -176,7 +207,7 @@ void nx_av_test_stop(void) { assert(!"unexpected AV test"); }
  * interface enters the test already connected. */
 void nx_net_receive(const uint8_t *frame, size_t size) { (void)frame; (void)size; }
 void nx_net_link(int up) { (void)up; assert(!"changed link"); }
-bool nx_board_link(void) { return false; }
+bool nx_board_link(void) { return lan_carrier; }
 int nx_net_use_mac(const uint8_t mac[6]) { (void)mac; return 0; }
 void nx_net_dhcp_request_unicast(int enabled) { (void)enabled; }
 void nx_net_configure(unsigned request, int dhcp, const struct nx_net_ipv4 *settings)
@@ -230,14 +261,140 @@ struct result {
     uint64_t fingerprint;
 };
 
+struct tone_settings {
+    unsigned char bytes[NX_SNAPSHOT_BYTES];
+    int size;
+};
+
+static void dispatch_tone_actions(struct tone_settings *saved)
+{
+    for (int action; (action = nx_poll()) != NX_NONE;) {
+        switch (action) {
+        case NX_SET_TONE: tone(&radio, nx_bass(), nx_treble()); break;
+        case NX_OPEN_STREAM: play(&radio, nx_action_id(), nx_action_url()); break;
+        case NX_STOP_STREAM: stop(&radio, nx_action_id()); break;
+        case NX_SAVE:
+            saved->size = nx_config_snapshot(saved->bytes, sizeof saved->bytes);
+            assert(saved->size > 0);
+            break;
+        case NX_APPLY_NETWORK:
+            /* Model a ready interface without replacing the playback callbacks. */
+            radio.lan_selected = nx_network_mode() == NX_LAN;
+            radio.wifi = radio.lan_selected ? WIFI_IDLE : WIFI_READY;
+            nx_network_result_for(nx_action_id(), NX_NET_UP, "192.0.2.1");
+            break;
+        case NX_SET_VOLUME: volume(&radio, nx_volume(), nx_muted()); break;
+        case NX_SET_BRIGHTNESS: break;
+        default: assert(!"unexpected UI action in tone test");
+        }
+    }
+}
+
+static void restore_tone_settings(struct tone_settings *saved)
+{
+    nx_init();
+    nx_enable_wlan_assistant(1);
+    nx_standalone_audio_init(&radio.audio, nx_board_audio_init());
+    assert(saved->size > 0 && nx_config_restore(saved->bytes, (unsigned)saved->size));
+    dispatch_tone_actions(saved);
+}
+
+static void check_pcm_tone(int bass, int treble)
+{
+    const struct nx_pcm *pcm = &radio.audio.pipeline.output;
+    assert(pcm->sample_rate == RATE);
+    assert(pcm->tone.bass_db == bass && pcm->tone.treble_db == treble);
+    assert(!pcm->tone.ramp_left && pcm->tone.primed == (bass != 0 || treble != 0));
+}
+
+static void start_tone_stream(struct tone_settings *saved, size_t length)
+{
+    assert(nx_network_status() == NX_NET_UP && nx_play_station(0));
+    dispatch_tone_actions(saved);
+    assert(network_stream && radio.player_request == network_stream);
+
+    size_t sent = 0;
+    const uint32_t deadline = now + 7000;
+    while (now < deadline && nx_player_status() != NX_PLAYING) {
+        size_t chunk = length - sent;
+        if (chunk > 1430) chunk = 1430;
+        if (chunk) sent += mp3(&radio, network_stream, input + sent, chunk);
+        service_audio(&radio);
+        clock_poll();
+        ++now;
+    }
+    assert(nx_player_status() == NX_PLAYING && nx_board_audio_state() == 1);
+    assert(radio.audio.pipeline.codec == codec);
+}
+
+static void stop_tone_stream(struct tone_settings *saved)
+{
+    nx_stop_station();
+    dispatch_tone_actions(saved);
+    assert(nx_player_status() == NX_STOPPED && !network_stream && !radio.player_request);
+}
+
+static void check_tone_routes(size_t length)
+{
+    struct tone_settings saved = {0}, wlan_profile = {0};
+    lan_carrier = radio.net_ready = true;
+    nx_init();
+    nx_enable_wlan_assistant(1);
+    nx_standalone_audio_init(&radio.audio, nx_board_audio_init());
+    assert(nx_apply_network(NX_WLAN, 1, "Test network", "", "", "", "", ""));
+    assert(nx_set_tone(2, 3));
+    dispatch_tone_actions(&saved);
+    restore_tone_settings(&saved);
+    assert(nx_bass() == 2 && nx_treble() == 3 && nx_board_link());
+
+    start_tone_stream(&saved, length);
+    check_pcm_tone(0, 0);
+    assert(nx_set_tone(4, 2));
+    dispatch_tone_actions(&wlan_profile);
+    assert(wlan_profile.size > 0 && nx_bass() == 4 && nx_treble() == 2);
+    check_pcm_tone(0, 0);
+
+    /* A WLAN stream keeps producing PCM from its reserve after EOF. */
+    stream_end(&radio, network_stream, 0);
+    assert(nx_apply_network(NX_LAN, 1, "", "", "", "", "", ""));
+    dispatch_tone_actions(&saved);
+    assert(radio.lan_selected && nx_player_status() == NX_PLAYING);
+    assert(nx_set_tone(-2, 1));
+    dispatch_tone_actions(&saved);
+    const unsigned before_tail = audible_frames;
+    for (const uint32_t tail_until = now + 250; now < tail_until; ++now) {
+        service_audio(&radio);
+        clock_poll();
+    }
+    assert(audible_frames > before_tail);
+    assert(nx_player_status() == NX_PLAYING && nx_bass() == -2 && nx_treble() == 1);
+    check_pcm_tone(0, 0);
+    stop_tone_stream(&saved);
+
+    start_tone_stream(&saved, length);
+    check_pcm_tone(-2, 1);
+    stop_tone_stream(&saved);
+
+    assert(nx_apply_network(NX_WLAN, 1, "Test network", "", "", "", "", ""));
+    dispatch_tone_actions(&saved);
+    assert(nx_bass() == -2 && nx_treble() == 1);
+    start_tone_stream(&saved, length);
+    check_pcm_tone(0, 0);
+    stop_tone_stream(&saved);
+
+    restore_tone_settings(&wlan_profile);
+    assert(nx_network_mode() == NX_WLAN && nx_bass() == 4 && nx_treble() == 2);
+    lan_carrier = radio.net_ready = false;
+}
+
 static void check_debug_snapshot(bool saw_payload_rate)
 {
     struct nx_web_debug snapshot = {0};
     web_debug(&radio, &snapshot);
     assert(snapshot.playing && !snapshot.buffering);
-    assert(snapshot.codec == (codec == NX_CODEC_AAC ? NX_WEB_DEBUG_AAC : NX_WEB_DEBUG_OPUS));
+    assert(snapshot.codec == formats[codec].debug_codec);
     assert(snapshot.transport == NX_WEB_DEBUG_HTTP);
-    assert(snapshot.source_hz == 48000 && snapshot.output_hz == RATE);
+    assert(snapshot.source_hz == formats[codec].source_rate && snapshot.output_hz == RATE);
     assert(saw_payload_rate && snapshot.rate_sample && !snapshot.cpu_sample);
     assert(snapshot.compressed_bytes == compressed.size + radio.audio.pipeline.input_size);
     assert(snapshot.pcm_frames == nx_board_audio_queued());
@@ -273,12 +430,12 @@ static struct result simulate(size_t length, enum scenario scenario)
     assert(radio.audio_token);
 
     const bool scheduler = scenario == SCHEDULER || scenario == SCHEDULER_LOW;
-    /* Exercise the priority guard with compressed input on both sides
-     * of the 32 KiB threshold; leave enough data for one decode turn. */
+    const unsigned priority_bytes = formats[codec].priority_bytes;
     unsigned receive_cap = NX_MP3_BUFFER_CAPACITY;
     if (scheduler) {
         expect_refill_first = scenario == SCHEDULER;
-        receive_cap = (expect_refill_first ? 48u : 24u) * 1024u;
+        receive_cap = expect_refill_first ? priority_bytes + 16u * 1024u :
+                                           priority_bytes - 8u * 1024u;
         queued_key = key_count = paint_count = wlan_at = net_at = 0;
         nx_init();
         nx_key(NX_PLAYER_KEY);
@@ -306,11 +463,14 @@ static struct result simulate(size_t length, enum scenario scenario)
 
         clock_poll();
         if (scheduler && now >= 7000 && !net_at) {
-            if (nx_board_audio_queued() < RATE / 2) {
+            /* MP3 must refill before the simulated 25 ms of I/O when
+             * the board has only 17 ms of PCM remaining. */
+            unsigned pcm_limit = codec == NX_CODEC_MP3 && expect_refill_first ? 768 : RATE / 2;
+            if (nx_board_audio_queued() < pcm_limit) {
                 refill_before_rx = nx_board_audio_queued();
                 assert(refill_before_rx > 0);
                 assert(compressed.size > NX_COMPRESSED_CAPACITY);
-                assert((compressed.size >= 32u * 1024u) == expect_refill_first);
+                assert((compressed.size >= priority_bytes) == expect_refill_first);
                 assert(compressed.size <= receive_cap);
                 radio.net_ready = true;
                 radio.ui_pending = false;
@@ -325,7 +485,7 @@ static struct result simulate(size_t length, enum scenario scenario)
         }
         assert(nx_board_audio_state() >= 0);
     }
-    assert(radio.audio.pipeline.source_rate == 48000);
+    assert(radio.audio.pipeline.source_rate == formats[codec].source_rate);
     assert(nx_board_audio_state() == 1 && stereo_signal);
     check_debug_snapshot(saw_payload_rate);
     struct result result = {gaps, reserve_at_gap, audible_frames, fingerprint};
@@ -333,18 +493,84 @@ static struct result simulate(size_t length, enum scenario scenario)
     return result;
 }
 
+static void check_receive_at(uint32_t time, enum nx_wlan_receive expected)
+{
+    enum nx_wlan_receive observed = expected == NX_WLAN_RX_NORMAL ? NX_WLAN_RX_LIMITED : NX_WLAN_RX_NORMAL;
+    now = time;
+    wlan_receive_probe = &observed;
+    service_wifi(&radio);
+    wlan_receive_probe = NULL;
+    assert(observed == expected);
+}
+
+static void check_receive_pacing(void)
+{
+    const uint32_t start = UINT32_MAX - 49u;
+    const unsigned input_reserve = formats[codec].priority_bytes;
+    radio.wifi = WIFI_READY;
+    radio.lan_selected = false;
+    radio.player_request = 1;
+    radio.audio.pipeline.codec = codec;
+    radio.audio.pipeline.source_rate = formats[codec].source_rate;
+    nx_mp3_buffer_reset(&compressed, input_reserve);
+    compressed.primed = true;
+    compressed.size = input_reserve - 1;
+    assert(!nx_board_audio_queued());
+
+    check_receive_at(start, NX_WLAN_RX_NORMAL);
+    ++compressed.size;
+    check_receive_at(start, NX_WLAN_RX_LIMITED);
+    check_receive_at(start + 1u, NX_WLAN_RX_DEFERRED);
+    check_receive_at(start + 99u, NX_WLAN_RX_DEFERRED);
+    check_receive_at(start + 100u, NX_WLAN_RX_LIMITED);
+
+    --compressed.size;
+    check_receive_at(start + 101u, NX_WLAN_RX_NORMAL);
+    ++compressed.size;
+    check_receive_at(start + 101u, NX_WLAN_RX_LIMITED);
+
+    static const int16_t silence[2 * 512];
+    const unsigned pcm_reserve = formats[codec].source_rate == 48000 ? 49152u : 32768u;
+    const struct nx_audio_sink *sink = nx_board_audio_init();
+    nx_board_audio_buffered(true);
+    nx_board_audio_long_lead(formats[codec].dma_lead != 0);
+    assert(sink->start(NULL, RATE));
+    for (unsigned left = pcm_reserve - 1; left;) {
+        unsigned frames = left < 512 ? left : 512;
+        assert(sink->write(NULL, silence, frames));
+        left -= frames;
+    }
+    check_receive_at(start + 102u, NX_WLAN_RX_DEFERRED);
+    assert(sink->write(NULL, silence, 1));
+    check_receive_at(start + 102u, NX_WLAN_RX_NORMAL);
+    sink->stop(NULL);
+}
+
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
-    if (!strcmp(argv[1], "aac")) codec = NX_CODEC_AAC;
-    else if (!strcmp(argv[1], "opus")) codec = NX_CODEC_OPUS;
-    else assert(!"unknown codec");
+    assert(argc == 2 || (argc == 3 && !strcmp(argv[2], "steady")));
+    unsigned index = 0;
+    while (index < sizeof formats / sizeof *formats && strcmp(argv[1], formats[index].name))
+        ++index;
+    assert(index < sizeof formats / sizeof *formats);
+    codec = (enum nx_audio_codec)index;
 
     size_t length = fread(input, 1, sizeof input, stdin);
-    assert(length > 200000 && length < sizeof input && feof(stdin));
+    assert(length > 100000 && length < sizeof input && feof(stdin));
+
+    check_tone_routes(length);
+    printf("%s: WLAN tone bypass with LAN carrier, profile save/restore and transport changes passed\n",
+           argv[1]);
 
     struct result direct = simulate(length, DIRECT);
     struct result bursts = simulate(length, BURSTS);
+    assert(!direct.gaps && !bursts.gaps);
+    assert(direct.frames > FINGERPRINT_FRAMES && bursts.frames > FINGERPRINT_FRAMES);
+    assert(direct.fingerprint == bursts.fingerprint);
+    if (argc == 3) {
+        printf("%s: direct and WLAN bursts, zero gaps and identical PCM\n", argv[1]);
+        return 0;
+    }
     struct result outage = simulate(length, OUTAGE);
     struct result decoder = simulate(length, DECODER_DELAY);
     printf("%s: direct gaps=%u, WLAN burst gaps=%u, 22 s ingress pause gaps=%u (%u buffered bytes), "
@@ -352,9 +578,6 @@ int main(int argc, char **argv)
            argv[1], direct.gaps, bursts.gaps, outage.gaps, outage.reserve_at_gap,
            decoder.gaps, decoder.reserve_at_gap);
 
-    assert(!direct.gaps && !bursts.gaps);
-    assert(direct.frames > FINGERPRINT_FRAMES && bursts.frames > FINGERPRINT_FRAMES);
-    assert(direct.fingerprint == bursts.fingerprint);
     assert(outage.gaps == 1 && !outage.reserve_at_gap);
     assert(decoder.gaps == 1 && decoder.reserve_at_gap >= 64u * 1024u);
 
@@ -362,8 +585,10 @@ int main(int argc, char **argv)
     assert(!scheduler.gaps && key_count == 2 && paint_count == 2);
     struct result low_reserve = simulate(length, SCHEDULER_LOW);
     assert(!low_reserve.gaps && key_count == 2 && paint_count == 2);
-    printf("%s: PCM priority with 32–48 KiB of input, WLAN first below 32 KiB, "
-           "Setup and i dispatched at I/O boundaries\n", argv[1]);
+    check_receive_pacing();
+    printf("%s: 100 ms WLAN RX pacing under PCM pressure passes its time and buffer limits\n", argv[1]);
+    printf("%s: PCM priority at %u KiB of input, WLAN first below that threshold, "
+           "Setup and i dispatched at I/O boundaries\n", argv[1], formats[codec].priority_bytes / 1024u);
     printf("%s: debug codec, transport, rate, buffers, gaps and request reset passed\n",
            argv[1]);
 }

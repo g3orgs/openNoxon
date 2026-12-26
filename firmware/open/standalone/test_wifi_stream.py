@@ -1,8 +1,8 @@
-"""Repeat the AAC and Opus test with a simulated WLAN delivery schedule.
+"""Test MP3, AAC and Opus with a simulated WLAN delivery schedule.
 
 From firmware/open run python3 -m standalone.test_wifi_stream CC FAAD_DIR OPUS_DIR.
 FAAD_DIR and OPUS_DIR refer to the same host builds as the codec tests.
-FFmpeg generates the two test streams locally.
+FFmpeg generates the test streams locally.
 """
 
 from pathlib import Path
@@ -11,17 +11,22 @@ from sys import argv
 from tempfile import TemporaryDirectory
 
 
-def encode(codec):
+def encode(codec, bitrate):
     formats = {
-        "aac": ["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k", "-f", "adts"],
+        "mp3": ["-c:a", "libmp3lame", "-f", "mp3"],
+        "aac": ["-c:a", "aac", "-profile:a", "aac_low", "-f", "adts"],
         "opus": [
-            "-c:a", "libopus", "-b:a", "64k", "-vbr", "off",
+            "-c:a", "libopus", "-vbr", "off",
             "-frame_duration", "60", "-page_duration", "540000", "-f", "opus",
         ],
     }
-    source = "aevalsrc=0.1*sin(2*PI*375*t)|0.1*sin(2*PI*715*t):s=48000:d=44"
+    rate = 44100 if codec == "mp3" else 48000
+    source = f"aevalsrc=0.1*sin(2*PI*375*t)|0.1*sin(2*PI*715*t):s={rate}:d=44"
     return run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", source, *formats[codec], "-"],
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", source,
+            "-b:a", f"{bitrate}k", *formats[codec], "-",
+        ],
         capture_output=True, check=True,
     ).stdout
 
@@ -47,8 +52,11 @@ def main(cc, faad, opus):
             ],
             check=True,
         )
-        for name in ("aac", "opus"):
-            run([executable, name], input=encode(name), check=True)
+        run([executable, "mp3"], input=encode("mp3", 128), check=True)
+        for name, bitrate in (("aac", 48), ("opus", 24)):
+            run([executable, name, "steady"], input=encode(name, bitrate), check=True)
+        for name, bitrate in (("aac", 192), ("opus", 64)):
+            run([executable, name], input=encode(name, bitrate), check=True)
 
 
 if __name__ == "__main__":

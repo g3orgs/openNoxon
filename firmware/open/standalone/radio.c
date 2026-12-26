@@ -116,7 +116,7 @@ struct standalone_radio {
     uint32_t wifi_deadline, wifi_attempt, wifi_rx_at;
     uint8_t wifi_first[6], wifi_retry_seed[NX_WLAN_SEED_BYTES];
     bool wifi_unicast_dhcp, wifi_basic_rates, wifi_second, wifi_fresh;
-    bool wifi_cck, wifi_retry_address;
+    bool wifi_cck, wifi_retry_address, stream_uses_wlan;
     unsigned rate_profile, buffer_profile;
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
     uint64_t wifi_ticks, net_ticks, audio_ticks;
@@ -443,6 +443,7 @@ static void end_audio(struct standalone_radio *r, int state)
     r->alarm_pcm_stalled = false;
 #endif
 #ifdef NX_BOARD_WPA2
+    r->stream_uses_wlan = false;
     nx_mp3_buffer_reset(&compressed, 0);
 #endif
     if (request) {
@@ -561,6 +562,18 @@ static bool prepare_playback(struct standalone_radio *r)
     return true;
 }
 
+static void tone(void *context, int bass, int treble)
+{
+    struct standalone_radio *r = context;
+#ifdef NX_BOARD_WPA2
+    if (r->stream_uses_wlan) {
+        bass = 0;
+        treble = 0;
+    }
+#endif
+    nx_pcm_set_tone(&r->audio.pipeline.output, bass, treble);
+}
+
 static void play(void *context, unsigned request, const char *url)
 {
     struct standalone_radio *r = context;
@@ -583,6 +596,11 @@ static void play(void *context, unsigned request, const char *url)
     r->player_request = request;
     r->stream_bytes = 0;
 #ifdef NX_BOARD_WPA2
+    /* A stream keeps the transport selected when it opens, even if a
+     * later network change leaves buffered data to play out. */
+    r->stream_uses_wlan = !r->lan_selected;
+    tone(r, nx_bass(), nx_treble());
+
     static const unsigned kib[] = {128, 256, 32, 0};
     nx_mp3_buffer_reset(&compressed, r->lan_selected ? 0 : kib[r->buffer_profile] * 1024u);
 #ifdef NX_BOARD_AUDIO
@@ -632,12 +650,6 @@ static void volume(void *context, int db, int mute)
 #ifdef NX_BOARD_AUDIO
     nx_board_audio_mute(mute != 0);
 #endif
-}
-
-static void tone(void *context, int bass, int treble)
-{
-    struct standalone_radio *r = context;
-    nx_pcm_set_tone(&r->audio.pipeline.output, bass, treble);
 }
 
 static int settings_load(void *context, uint8_t data[NX_SNAPSHOT_BYTES])
@@ -888,18 +900,19 @@ static void receive_wlan(const uint8_t *data, size_t size)
 }
 
 #ifdef NX_BOARD_AUDIO
-static bool wifi_resampled_playback(const struct standalone_radio *r)
+static bool wifi_audio_catchup(const struct standalone_radio *r)
 {
     return r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
-           compressed.primed && r->audio.pipeline.source_rate == 48000u;
+           compressed.primed && (r->audio.pipeline.codec == NX_CODEC_MP3 ||
+                                 r->audio.pipeline.source_rate == 48000u);
 }
 
 static bool audio_priority(const struct standalone_radio *r)
 {
     bool resampled = r->audio.pipeline.source_rate == 48000u;
     unsigned reserve = resampled ? 49152u : 32768u;
-    /* At 192 kbit/s, 32 KiB is still over a second of input. Keep refilling
-     * PCM before taking a full RX burst while that much data is available. */
+    /* Let the decoder catch up when it already has compressed data.
+     * Keep the existing RX thresholds for native-rate and resampled audio. */
     unsigned input_reserve = resampled ? 32u * 1024u : 64u * 1024u;
     return r->wifi == WIFI_READY && !r->lan_selected && r->player_request &&
            compressed.primed && compressed.size >= input_reserve &&
@@ -924,7 +937,9 @@ static void service_wifi(struct standalone_radio *r)
     uint32_t now = nx_board_millis(NULL);
     if (audio_priority(r)) {
         mode = NX_WLAN_RX_LIMITED;
-        if (r->audio.pipeline.source_rate == 48000u) {
+        /* Bound receive bursts while the decoder rebuilds the PCM reserve.
+         * The link still handles TX and the main loop still runs TCP. */
+        if (wifi_audio_catchup(r)) {
             if ((int32_t)(now - r->wifi_rx_at) >= 0)
                 r->wifi_rx_at = now + AUDIO_RX_INTERVAL_MS;
             else mode = NX_WLAN_RX_DEFERRED;
@@ -1760,7 +1775,7 @@ static void playback_key_checkpoint(struct standalone_radio *r)
 #ifdef NX_BOARD_KEYS
     /* Decoder and RX callbacks may sample IR but cannot dispatch keys while
      * those stacks are active. Dispatch the queued key between service calls. */
-    if (wifi_resampled_playback(r) && read_hardware_key(r)) service_ui(r);
+    if (wifi_audio_catchup(r) && read_hardware_key(r)) service_ui(r);
 #else
     (void)r;
 #endif
@@ -1785,7 +1800,7 @@ static void service_radio_turn(struct standalone_radio *r)
 #if defined(NX_BOARD_WPA2) && defined(NX_BOARD_AUDIO)
     /* Split the two catch-up turns across network service when the decoder
      * already has enough input and the PCM queue is below its reserve. */
-    bool refill_first = wifi_resampled_playback(r) && audio_priority(r);
+    bool refill_first = wifi_audio_catchup(r) && audio_priority(r);
     if (refill_first) service_audio_turn(r);
 #ifdef __arm__
     unsigned request = r->player_request;
@@ -1818,7 +1833,7 @@ static void service_radio_turn(struct standalone_radio *r)
 #endif
     playback_key_checkpoint(r);
     service_audio_turn(r);
-    if (!refill_first && wifi_resampled_playback(r) && audio_priority(r))
+    if (!refill_first && wifi_audio_catchup(r) && audio_priority(r))
         service_audio_turn(r);
 #else
     service_audio(r);

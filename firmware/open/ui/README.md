@@ -55,8 +55,8 @@ Datenschutz und kann wiederholte `NX_SAVE`-Ereignisse beim Regeln von
 Pegel und Helligkeit zusammenfassen. Die CRC schützt vor versehentlich
 beschädigten Daten. Für den Browser sind `nx_line` und `nx_config_text`
 vorgesehen. Eingetippte Schlüssel bleiben darin maskiert. Allein
-`nx_local_line` zeigt während des Änderns das Zeichen unter dem Cursor
-auf dem lokalen Display. Die Felder verwenden druckbare ASCII-Zeichen.
+`nx_local_line` zeigt die Eingabe auf dem lokalen Display, wenn das
+Schlüsselfeld beim Öffnen leer war. Die Felder verwenden druckbare ASCII-Zeichen.
 Beim Wechsel des WLAN-Namens gilt der bisherige Schlüssel als verworfen,
 außer die Eingabe liefert ausdrücklich einen neuen.
 
