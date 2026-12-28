@@ -219,9 +219,13 @@ Außerhalb eines Alarms geht das Radio mit **Power** in Standby. Beim Aufwecken 
 Richte bis zu fünf tägliche Alarme ein. Für jeden Alarm legst du **Ortszeit**, **Wecksignal**, **Lautstärke**, **Displayhelligkeit** und **Weckdauer** fest.
 
 1. Drücke **Setup**, um das Hauptmenü zu öffnen. Drücke **Play** oder **→ (OK)**, um **Alarme** zu öffnen. Wähle Platz **1–5** und bestätige erneut, um das Profil zu bearbeiten.
-2. Stelle den Alarm auf **An**. Wähle am Gerät unter **Quelle** einen Sender oder **Weckton**. Die Weckdauer findest du unter **Dauer** direkt nach **Helligkeit**. Öffne einen Wert mit **→**, ändere ihn mit ↑ oder ↓ und bestätige ihn. Stunde, Minute und Dauer kannst du auch mit den Zifferntasten eingeben.
-3. Wähle **Übernehmen**. Im Webabschnitt **Alarme** wählst du den Alarmplatz und stellst unter **Wecksignal** einen Sender oder **Weckton** ein. Trage die übrigen Werte einschließlich **Weckdauer (Minuten)** ein und klicke **Alarm übernehmen**.
+2. Schalte den Alarm in der ersten Zeile mit **Play** oder **→ (OK)** an oder aus. Das wirkt sofort. Wähle unter **Quelle** einen Sender oder **Weckton**. Die Weckdauer findest du unter **Dauer** direkt nach **Helligkeit**. Öffne einen Wert mit **→** und ändere ihn mit ↑ oder ↓. Stunde, Minute und Dauer kannst du auch mit den Zifferntasten eingeben.
+3. Das Radio übernimmt Änderungen automatisch beim Verlassen des Felds oder Alarmprofils oder nach zwei Sekunden Eingabepause. Gib Stunde und Minute mit je zwei Ziffern ein, zum Beispiel **0 8 3 0** für 08:30 Uhr. Eine einzelne Ziffer bleibt bis zur zweiten Ziffer oder bis zum Verlassen des Felds in der Eingabe.
 4. Halte in der Alarmliste eine der Tasten **1–5**, um den passenden Alarm umzuschalten. Eine Kurzbetätigung startet den belegten Senderspeicher. Aktive Alarme stehen über der großen Uhr.
+
+Im Webabschnitt **Alarme** wählst du den Alarmplatz, das **Wecksignal** und die übrigen Werte einschließlich **Weckdauer (Minuten)**. Klicke dort auf **Alarm übernehmen**.
+
+Das Radio schreibt die Einstellungen frühestens 800 ms, nachdem es die letzte Änderung übernommen hat, in den Flash-Speicher. Bei laufendem Stream schreibt es erst nach **Stop**.
 
 Zum Wecken braucht das Radio Strom und eine gültige Ortszeit. Der lokale **Weckton** funktioniert ohne Netzwerk. Ist ein Sender eingestellt, springt der Weckton bei einem Streamfehler ein oder wenn die Wiedergabe nach 20 Sekunden noch nicht begonnen hat. Lautstärke, Helligkeit und die verbleibende Weckdauer richten sich weiter nach dem Alarmprofil. Wenn zwei Alarme zur selben Minute fällig sind, spielt der Alarm mit der kleineren Nummer. War das Gerät zum Termin ausgeschaltet, wartet es auf den nächsten Termin.
 
@@ -229,7 +233,7 @@ Gespeicherte Senderalarme behalten beim Update ihre Senderzuordnung. Nach der R�
 
 Die **Weckdauer** reicht von **0 bis 1440 Minuten**. **0 Minuten** erscheinen am Gerät als **Unbegrenzt**. In dieser Einstellung beendest du den Alarm von Hand.
 
-![Alarmprofil mit 30 Minuten Weckdauer und 20 Prozent Helligkeit](screenshots/display-alarmprofil-werte.png)
+![Alarm 1 mit 30 Minuten Weckdauer und 20 Prozent Helligkeit](screenshots/display-alarmprofil-werte.png)
 
 Während eines Alarms bleibt die im Profil gewählte Helligkeit auch beim ersten Druck auf eine Navigationstaste aktiv. **Stop** hält die Wiedergabe an. Alarmhelligkeit und Weckdauer bleiben aktiv. Der Alarm endet, wenn die eingestellte Dauer abläuft oder du **Power** am Gerät oder Handsender beziehungsweise **⏻ Standby** im Browser drückst. Die Wiedergabe stoppt und das Radio zeigt die große Uhr bei normaler Helligkeit. Wenn der Alarm beendet ist, schaltet **Power** in Standby.
 

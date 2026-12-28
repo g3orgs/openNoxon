@@ -270,6 +270,51 @@ def add_service_points(source):
         path.write_text("extern void nx_board_service(void);\n" + code, encoding="utf-8")
 
 
+def optimize_aac_pcm_output(source):
+    """Reuse channel pointers for the common fixed-point mono/stereo output."""
+    signature = """void* output_to_PCM(NeAACDecStruct *hDecoder,
+                    real_t **input, void *sample_buffer, uint8_t channels,
+                    uint16_t frame_len, uint8_t format)
+{"""
+    substitute(source, "output", signature, """static INLINE int16_t nx_faad_sample16(real_t value)
+{
+    const int32_t half = 1 << (REAL_BITS - 1);
+    /* Match FAAD's signed half-step rounding. The clipping checks also
+     * guarantee the subsequent addition cannot overflow an int32_t. */
+    if (value >= REAL_CONST(32767) - half) return INT16_MAX;
+    if (value <= REAL_CONST(-32768) + half) return INT16_MIN;
+    return (int16_t)((value + (value < 0 ? -half : half)) >> REAL_BITS);
+}
+
+""" + signature + """
+    /* LC and SBR frames use full 64-sample groups. For these lengths
+     * the stereo loop keeps two samples per step and the same poll count. */
+    if (format == FAAD_FMT_16BIT && frame_len && !(frame_len & 63) &&
+        !hDecoder->downMatrix && (channels == 1 || channels == 2))
+    {
+        const real_t *left = input[hDecoder->internal_channel[0]];
+        int16_t *out = sample_buffer;
+        if (channels == 1)
+        {
+            for (unsigned i = 0; i < frame_len; ++i)
+            {
+                if (!(i & 63)) nx_board_service();
+                out[i] = nx_faad_sample16(left[i]);
+            }
+        } else {
+            const real_t *right = input[hDecoder->internal_channel[hDecoder->upMatrix == 1 ? 0 : 1]];
+            for (unsigned i = 0; i < frame_len; ++i)
+            {
+                if (!(i & 31)) nx_board_service();
+                out[2 * i] = nx_faad_sample16(left[i]);
+                out[2 * i + 1] = nx_faad_sample16(right[i]);
+            }
+        }
+        return sample_buffer;
+    }
+""")
+
+
 def build(archive, output, cc, ar, host=False, board_service=False, headers=None):
     source_bytes = archive.read_bytes()
     if hashlib.sha256(source_bytes).hexdigest() != DIGEST:
@@ -286,6 +331,7 @@ def build(archive, output, cc, ar, host=False, board_service=False, headers=None
         configure_sbr_bypass(source)
         if board_service:
             add_service_points(source)
+            optimize_aac_pcm_output(source)
 
         header = (upstream / "include/faad.h.in").read_text(encoding="utf-8")
         (stage / "faad.h").write_text(header.replace("@VERSION@", VERSION), encoding="utf-8")

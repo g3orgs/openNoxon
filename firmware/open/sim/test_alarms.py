@@ -37,6 +37,102 @@ class AlarmTests(TestCase):
         self.control("alarm", slot=slot, time=time, station=station, volume=volume, brightness=brightness,
                      alarm_enabled=enabled)
 
+    def test_remote_alarm_edits_are_saved_without_apply(self):
+        self.local("00:00")
+        self.alarm(1, "07:30", station=0, enabled=False)
+        self.alarm(2, "19:25", station=1, volume=60, brightness=70)
+        original = self.state()["alarms"]
+        press = self.radio.press
+
+        saved = self.radio.saved
+        for key in ("home", "ok", "ok"):
+            press(key)
+        self.assertEqual(self.state()["screen"][0].strip(), "Alarm 1")
+        self.assertEqual(self.radio.saved, saved)
+        for enabled in (True, False, True):
+            saved = self.radio.saved
+            press("ok")
+            self.assertEqual(self.state()["alarms"][0]["enabled"], enabled)
+            self.assertNotEqual(self.radio.saved, saved)
+
+        saved = self.radio.saved
+        press("down")
+        for digit in "114":
+            press(digit)
+            if digit == "4":
+                self.advance(2.1)  # Keep a partial minute even across the autosave delay.
+            self.assertEqual(self.state()["alarms"][0]["time"], "07:30")
+            self.assertEqual(self.radio.saved, saved)
+        press("7")
+        self.assertEqual(self.state()["alarms"][0]["time"], "11:47")
+        self.assertNotEqual(self.radio.saved, saved)
+
+        saved = self.radio.saved
+        press("up")
+        for digit in "2260":
+            press(digit)
+        self.advance(2.1)
+        self.assertEqual(self.state()["alarms"][0]["time"], "11:47")
+        self.assertEqual(self.radio.saved, saved)
+
+        for key in ("down", "ok", "down"):
+            press(key)
+        self.assertTrue(any("Weckton" in row for row in self.state()["screen"]))
+        self.advance(1.5)
+        self.assertEqual(self.state()["alarms"][0]["station"], 0)
+        self.assertEqual(self.radio.saved, saved)
+        self.advance(0.6)
+        self.assertEqual(self.state()["alarms"][0]["station"], TONE_STATION)
+        self.assertNotEqual(self.radio.saved, saved)
+
+        saved = self.radio.saved
+        for key in ("ok", "down", "ok", "up"):
+            press(key)
+        self.assertEqual(self.state()["alarms"][0]["volume"], 40)
+        self.assertEqual(self.radio.saved, saved)
+        press("back")
+        self.assertEqual(self.state()["screen"][0].strip(), "Alarm 1")
+        self.assertEqual(self.state()["alarms"][0]["volume"], 45)
+        self.assertNotEqual(self.radio.saved, saved)
+
+        saved = self.radio.saved
+        for key in ("down", "ok", "down"):
+            press(key)
+        self.assertEqual(self.state()["alarms"][0]["brightness"], 20)
+        self.assertEqual(self.radio.saved, saved)
+        press("home")
+        self.assertEqual(self.state()["alarms"][0]["brightness"], 10)
+        self.assertNotEqual(self.radio.saved, saved)
+
+        for key in ("ok", "ok", "up"):
+            press(key)
+        self.assertNotIn("Uebernehmen", " ".join(self.state()["screen"]))
+        saved = self.radio.saved
+        for digit in "42":
+            press(digit)
+            self.assertEqual(self.state()["alarms"][0]["duration"], 0)
+            self.assertEqual(self.radio.saved, saved)
+        self.advance(1.5)
+        self.assertEqual(self.radio.saved, saved)
+        self.advance(0.6)
+        self.assertEqual(self.state()["alarms"][0]["duration"], 42)
+        self.assertNotEqual(self.radio.saved, saved)
+
+        saved = self.radio.saved
+        for digit in "123":
+            press(digit)
+            self.assertEqual(self.state()["alarms"][0]["duration"], 42)
+            self.assertEqual(self.radio.saved, saved)
+        press("info")
+        self.assertTrue(self.state()["clock_view"])
+        persisted = self.radio.saved
+        self.assertNotEqual(persisted, saved)
+
+        expected = dict(original[0], enabled=True, time="11:47", station=TONE_STATION,
+                        volume=45, brightness=10, duration=123)
+        self.radio.startup(persisted)
+        self.assertEqual(self.state()["alarms"], [expected, *original[1:]])
+
     def test_schedule_starts_stream_and_keeps_settings(self):
         self.local("06:59")
         self.alarm(1, "07:00")

@@ -1465,13 +1465,15 @@ static void alarm_duration_menu_and_snapshot(void)
     unsigned char legacy[NX_SNAPSHOT_BYTES];
     unsigned char saved[NX_SNAPSHOT_BYTES];
     init();
+    uint32_t start = UINT32_MAX - 1000u;
+    nx_input_time(start);
     assert(nx_set_saver_seconds(2));
+    action(NX_SAVE, 0);
     int legacy_size = nx_config_snapshot(legacy, sizeof legacy);
     assert(legacy_size == 2048 && legacy[4] == 7);
     nx_key(NX_PLAY);
     nx_key(NX_PLAY);
     assert(nx_page() == NX_ALARM_EDIT);
-    nx_key(NX_UP);
     nx_key(NX_UP);
     shows(5, "Dauer");
     shows(5, "Unbegrenzt");
@@ -1480,10 +1482,15 @@ static void alarm_duration_menu_and_snapshot(void)
     nx_key(NX_DIGIT_4);
     nx_key(NX_DIGIT_0);
     shows(5, "1440");
-    nx_key(NX_PLAY);
-    nx_key(NX_DOWN);
-    nx_key(NX_PLAY);
+    nx_input_time(start + 1999u);
+    assert(nx_alarm_at(1)->duration == 0 && nx_poll() == NX_NONE);
+    assert(nx_input_time(start + 2000u));
+    action(NX_SAVE, 0);
+    assert(nx_page() == NX_ALARM_EDIT && nx_alarm_at(1)->duration == NX_ALARM_MAX_DURATION_MINUTES);
+    nx_key(NX_BACK);
+    nx_key(NX_BACK);
     assert(nx_page() == NX_ALARMS && nx_alarm_at(1)->duration == NX_ALARM_MAX_DURATION_MINUTES);
+    assert(nx_poll() == NX_NONE);
     struct nx_alarm invalid = *nx_alarm_at(1);
     ++invalid.duration;
     assert(!nx_alarm_configure(1, &invalid));
@@ -1507,6 +1514,76 @@ static void alarm_duration_menu_and_snapshot(void)
     assert(nx_alarm_at(NX_ALARM_COUNT)->duration == 5);
 }
 
+static void alarm_time_autosaves_when_complete(void)
+{
+    init();
+    nx_input_time(1000);
+    const struct nx_clock_config clock = {.server = "pool.ntp.org", .offset = 60};
+    const struct nx_alarm alarm = {.station = 5, .enabled = 1, .minute = 7 * 60, .volume = 40, .brightness = 20};
+    assert(nx_clock_configure(&clock, "07:59"));
+    assert(nx_alarm_configure(1, &alarm));
+    action(NX_SAVE, 0);
+    nx_key(NX_PLAY);
+    nx_key(NX_PLAY);
+    nx_key(NX_DOWN);
+    nx_input_time(60000);
+    nx_key(NX_DIGIT_0);
+    nx_key(NX_DIGIT_8);
+    nx_input_time(61000);
+    assert(nx_player_status() == NX_STOPPED && nx_alarm_at(1)->minute == alarm.minute);
+    assert(nx_poll() == NX_NONE);
+    nx_key(NX_DIGIT_3);
+    nx_key(NX_DIGIT_0);
+    assert(nx_alarm_at(1)->minute == 8 * 60 + 30);
+    action(NX_SAVE, 0);
+
+    nx_key(NX_UP);
+    nx_key(NX_DIGIT_1);
+    nx_key(NX_DIGIT_4);
+    nx_key(NX_DIGIT_6);
+    nx_key(NX_DIGIT_0);
+    assert(nx_alarm_at(1)->minute == 8 * 60 + 30 && nx_poll() == NX_NONE);
+
+    nx_key(NX_DOWN);
+    nx_key(NX_DOWN);
+    nx_key(NX_OK);
+    nx_key(NX_UP);
+    struct nx_alarm web = *nx_alarm_at(1);
+    web.brightness = 90;
+    assert(nx_alarm_configure(1, &web));
+    action(NX_SAVE, 0);
+    nx_key(NX_INFO_KEY);
+    assert(nx_page() == NX_CLOCK_INFO && nx_alarm_at(1)->volume == 45 && nx_alarm_at(1)->brightness == 90);
+    action(NX_SAVE, 0);
+    assert(nx_input_time(1861000) && nx_player_status() == NX_OPENING);
+}
+
+static void alarm_keeps_stream_request_when_editing_source(void)
+{
+    init();
+    nx_input_time(1000);
+    const struct nx_clock_config clock = {.server = "pool.ntp.org", .offset = 60};
+    const struct nx_alarm alarm = {.station = 0, .enabled = 1, .minute = 7 * 60, .volume = 40, .brightness = 20};
+    assert(nx_clock_configure(&clock, "06:59"));
+    assert(nx_alarm_configure(1, &alarm));
+    action(NX_SAVE, 0);
+    nx_key(NX_PLAY);
+    nx_key(NX_PLAY);
+    for (unsigned row = 0; row < 3; ++row) nx_key(NX_DOWN);
+    nx_key(NX_OK);
+    nx_input_time(60000);
+    nx_key(NX_DOWN);
+    assert(nx_alarm_at(1)->station == 0);
+
+    assert(nx_input_time(61000) && nx_player_status() == NX_OPENING);
+    assert(nx_page() == NX_NOW_PLAYING && nx_alarm_at(1)->station == NX_ALARM_TONE_STATION);
+    action(NX_SET_VOLUME, -42);
+    action(NX_SET_BRIGHTNESS, 20);
+    unsigned request = action(NX_OPEN_STREAM, 0);
+    assert(nx_alarm_stream_request(request));
+    action(NX_SAVE, 0);
+}
+
 static void select_wake_tone_with_keys(void)
 {
     unsigned char saved[NX_SNAPSHOT_BYTES];
@@ -1514,15 +1591,18 @@ static void select_wake_tone_with_keys(void)
     nx_key(NX_PLAY);
     nx_key(NX_PLAY);
     assert(nx_page() == NX_ALARM_EDIT);
+    assert(nx_alarm_at(1)->station == -1 && nx_poll() == NX_NONE);
     nx_key(NX_PLAY); /* Enable the alarm. */
+    assert(nx_alarm_at(1)->enabled);
+    action(NX_SAVE, 0);
     for (unsigned row = 0; row < 3; ++row) nx_key(NX_DOWN);
     shows(4, "Quelle");
     nx_key(NX_PLAY);
     nx_key(NX_DOWN); /* Wrap from the first station to the tone. */
     shows(4, "Weckton");
-    nx_key(NX_PLAY);
-    for (unsigned row = 0; row < 4; ++row) nx_key(NX_DOWN);
-    nx_key(NX_PLAY);
+    nx_key(NX_BACK);
+    action(NX_SAVE, 0);
+    nx_key(NX_BACK);
     assert(nx_page() == NX_ALARMS && nx_alarm_at(1)->enabled);
     assert(nx_alarm_at(1)->station == NX_ALARM_TONE_STATION);
 
@@ -1691,6 +1771,8 @@ int main(void)
     standby_and_alarm();
     timed_alarm_returns_to_clock();
     alarm_duration_menu_and_snapshot();
+    alarm_time_autosaves_when_complete();
+    alarm_keeps_stream_request_when_editing_source();
     select_wake_tone_with_keys();
     saver_backlight();
     tone_settings();

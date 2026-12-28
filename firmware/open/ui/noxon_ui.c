@@ -45,8 +45,9 @@ struct radio {
     struct nx_clock_config clock, clock_draft;
     struct nx_alarm alarms[NX_ALARM_COUNT], alarm_draft;
     unsigned alarm_index, alarm_date, alarm_fired, alarm_editing, alarm_digits;
+    unsigned alarm_changes, alarm_number;
     unsigned alarm_stream_request;
-    uint32_t alarm_started_ms, alarm_duration_ms;
+    uint32_t alarm_started_ms, alarm_duration_ms, alarm_changed_ms;
     int alarm_active, alarm_brightness;
     struct nx_mqtt_config mqtt;
     unsigned mqtt_revision;
@@ -118,6 +119,8 @@ static const struct menu_item settings_items[] = {
 static const struct nx_clock_config default_clock = {"pool.ntp.org", 1, 60, 1};
 static const struct nx_mqtt_config default_mqtt = {.port = NX_MQTT_DEFAULT_PORT};
 static const struct nx_alarm default_alarm = {.station = -1, .minute = 7 * 60, .volume = 40, .brightness = 20};
+enum { ALARM_ENABLE, ALARM_HOUR, ALARM_MINUTE, ALARM_STATION, ALARM_VOLUME,
+       ALARM_BRIGHTNESS, ALARM_DURATION, ALARM_ITEMS };
 enum {
     MAIN_ITEMS = sizeof main_items / sizeof main_items[0],
     SETTINGS_ITEMS = sizeof settings_items / sizeof settings_items[0],
@@ -146,6 +149,8 @@ static void open_clock_view(void);
 static void remember_lan(const struct network *c);
 static int alarm_check(void);
 static int alarm_expire(uint32_t now);
+static int alarm_edit_idle(uint32_t now);
+static void alarm_edit_save(void);
 static void dismiss_alarm(void);
 static void play_alarm_tone(void);
 
@@ -513,9 +518,10 @@ static void remap_stations(const int *map, int count)
         alarm->station = valid_index(alarm->station) ? map[alarm->station] : -1;
         if (alarm->station < 0) alarm->enabled = 0;
     }
-    if (radio.page == NX_ALARM_EDIT && radio.alarm_draft.station != NX_ALARM_TONE_STATION) {
+    if ((radio.alarm_changes & (1u << ALARM_STATION)) &&
+        radio.alarm_draft.station != NX_ALARM_TONE_STATION) {
         radio.alarm_draft.station = valid_index(radio.alarm_draft.station) ? map[radio.alarm_draft.station] : -1;
-        if (radio.alarm_draft.station < 0) radio.alarm_draft.enabled = 0;
+        if (radio.alarm_draft.station < 0) radio.alarm_changes &= ~(1u << ALARM_STATION);
     }
     for (int i = 0; i < NX_PRESET_COUNT; ++i) {
         int old = radio.config.preset[i];
@@ -1164,6 +1170,10 @@ static int network_fields(int fields[NETWORK_FIELDS])
 static void page(int next)
 {
     int was_standby = radio.page == NX_STANDBY;
+    if (radio.page == NX_ALARM_EDIT && next != NX_ALARM_EDIT) {
+        alarm_edit_save();
+        radio.alarm_editing = 0;
+    }
     if (radio.page == NX_WLAN_SCAN) {
         radio.scan.request = 0;
         radio.scan.count = 0;
@@ -1313,7 +1323,8 @@ static void finish_tap(void)
 int nx_input_time(unsigned now_ms)
 {
     radio.input_ms = now_ms;
-    int changed = clock_tick(now_ms);
+    int changed = alarm_edit_idle(now_ms);
+    if (clock_tick(now_ms)) changed = 1;
     if (alarm_expire(now_ms)) changed = 1;
     if (radio.playing == NX_OPENING && nx_alarm_stream_request(radio.stream_request) &&
         now_ms - radio.alarm_started_ms >= ALARM_STREAM_START_MS) {
@@ -2370,9 +2381,11 @@ static void render_alarm_edit(void)
 {
     static const enum nx_label_id labels[] = {
         NXL_ALARM, NXL_HOUR, NXL_MINUTE, NXL_ALARM_SOURCE, NXL_ALARM_GAIN, NXL_BRIGHTNESS,
-        NXL_ALARM_DURATION, NXL_APPLY
+        NXL_ALARM_DURATION
     };
-    const struct nx_alarm *draft = &radio.alarm_draft;
+    struct nx_alarm value = alarm_edit_profile();
+    if (value.station == -1) value.station = alarm_default_source();
+    const struct nx_alarm *draft = &value;
     const char *title = nx_label(NXL_ALARM);
     text_at(0, 0, title);
     number_at(0, (int)length(title) + 1, radio.alarm_index + 1);

@@ -4,7 +4,7 @@
 #endif
 
 enum { INPUT_STEP = 147, OUTPUT_STEP = 160, Q_BITS = 14 };
-static const int16_t kernel[INPUT_STEP][NX_RESAMPLE_TAPS] = {
+_Alignas(uint32_t) static const int16_t kernel[INPUT_STEP][NX_RESAMPLE_TAPS] = {
 #include "resample_kernel.inc"
 };
 
@@ -27,23 +27,28 @@ static void filter(const int16_t *tap, const int16_t *history, int16_t *output)
 {
     int32_t left = 0, right = 0;
 #if defined(__ARM_FEATURE_DSP) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    /* Each aligned history word holds one stereo frame. ARM926 can
-     * accumulate either signed halfword directly without unpacking it. */
-    const unsigned char *aligned = __builtin_assume_aligned(history, 4);
-    for (unsigned k = 0; k < NX_RESAMPLE_TAPS; k += 4) {
-#ifdef __clang__
-#pragma clang loop unroll(full)
-#endif
-        for (unsigned j = 0; j < 4; ++j) {
-            uint32_t pair;
-            __builtin_memcpy(&pair, aligned + 4 * (k + j), sizeof pair);
-            int coeff = tap[k + j];
-            __asm__("smlabb %[left], %[coeff], %[pair], %[left]\n\t"
-                    "smlabt %[right], %[coeff], %[pair], %[right]"
-                    : [left] "+&r" (left), [right] "+&r" (right)
-                    : [coeff] "r" (coeff), [pair] "r" (pair));
-        }
-    }
+    /* A coefficient word holds two taps and a history word holds one
+     * stereo frame. Load four taps at a time and accumulate in tap order. */
+    _Static_assert(NX_RESAMPLE_TAPS % 4 == 0, "ARM filter needs groups of four taps");
+    unsigned groups = NX_RESAMPLE_TAPS / 4;
+    __asm__(
+        "1:\n\t"
+        "ldmia %[coefficients]!, {r0, r1}\n\t"
+        "ldmia %[frames]!, {r2-r5}\n\t"
+        "smlabb %[left], r0, r2, %[left]\n\t"
+        "smlabt %[right], r0, r2, %[right]\n\t"
+        "smlatb %[left], r0, r3, %[left]\n\t"
+        "smlatt %[right], r0, r3, %[right]\n\t"
+        "smlabb %[left], r1, r4, %[left]\n\t"
+        "smlabt %[right], r1, r4, %[right]\n\t"
+        "smlatb %[left], r1, r5, %[left]\n\t"
+        "smlatt %[right], r1, r5, %[right]\n\t"
+        "subs %[groups], %[groups], #1\n\t"
+        "bne 1b"
+        : [left] "+&r" (left), [right] "+&r" (right), [groups] "+&r" (groups),
+          [coefficients] "+&r" (tap), [frames] "+&r" (history)
+        :
+        : "r0", "r1", "r2", "r3", "r4", "r5", "cc", "memory");
 #else
     for (unsigned k = 0; k < NX_RESAMPLE_TAPS; ++k) {
         left += (int32_t)tap[k] * history[2 * k];

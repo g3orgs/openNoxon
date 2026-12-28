@@ -493,14 +493,39 @@ static struct result simulate(size_t length, enum scenario scenario)
     return result;
 }
 
-static void check_receive_at(uint32_t time, enum nx_wlan_receive expected)
+static enum nx_wlan_receive receive_at(uint32_t time)
 {
-    enum nx_wlan_receive observed = expected == NX_WLAN_RX_NORMAL ? NX_WLAN_RX_LIMITED : NX_WLAN_RX_NORMAL;
+    enum nx_wlan_receive observed = (enum nx_wlan_receive)-1;
     now = time;
     wlan_receive_probe = &observed;
     service_wifi(&radio);
     wlan_receive_probe = NULL;
-    assert(observed == expected);
+    return observed;
+}
+
+static void check_receive_at(uint32_t time, enum nx_wlan_receive expected)
+{
+    assert(receive_at(time) == expected);
+}
+
+static void check_aac_receive_intake(uint32_t start)
+{
+    /* A 4 KiB paced TCP burst occupies three FIFO events. Include one
+     * event for other traffic, which also counts against the RX budget. */
+    static const unsigned payload[] = {1460, 0, 1460, 1176};
+    unsigned events = 0, accepted = 0;
+    for (unsigned elapsed = 0; elapsed < 4000; elapsed += 20) {
+        unsigned offered = 4 * (elapsed / 160 + 1);
+        enum nx_wlan_receive mode = receive_at(start + elapsed);
+        if (mode == NX_WLAN_RX_DEFERRED) continue;
+        assert(mode == NX_WLAN_RX_LIMITED);
+        unsigned end = events + 2;
+        if (end > offered) end = offered;
+        while (events < end) accepted += payload[events++ % 4];
+    }
+    if (accepted != 25u * 4096u)
+        fprintf(stderr, "AAC receive intake: accepted %u of %u bytes\n", accepted, 25u * 4096u);
+    assert(accepted == 25u * 4096u);
 }
 
 static void check_receive_pacing(void)
@@ -544,6 +569,30 @@ static void check_receive_pacing(void)
     assert(sink->write(NULL, silence, 1));
     check_receive_at(start + 102u, NX_WLAN_RX_NORMAL);
     sink->stop(NULL);
+
+    if (codec == NX_CODEC_MP3) return;
+    const uint32_t ample = start + 113u;
+    compressed.target = 128u * 1024u;
+    compressed.size = input_reserve;
+    check_receive_at(ample, NX_WLAN_RX_LIMITED);
+    if (codec == NX_CODEC_AAC) check_aac_receive_intake(ample);
+    else check_receive_at(ample + 1u, NX_WLAN_RX_LIMITED);
+
+    const uint32_t edge = ample + 4000u;
+    compressed.size = compressed.target - 1;
+    check_receive_at(edge, NX_WLAN_RX_LIMITED);
+    check_receive_at(edge + 1u, NX_WLAN_RX_LIMITED);
+    ++compressed.size;
+    check_receive_at(edge + 2u, NX_WLAN_RX_LIMITED);
+    check_receive_at(edge + 3u, NX_WLAN_RX_DEFERRED);
+    --compressed.size;
+    check_receive_at(edge + 4u, NX_WLAN_RX_LIMITED);
+    ++compressed.size;
+    check_receive_at(edge + 5u, NX_WLAN_RX_LIMITED);
+    --compressed.size;
+    compressed.eof = true;
+    check_receive_at(edge + 6u, NX_WLAN_RX_DEFERRED);
+    check_receive_at(edge + 105u, NX_WLAN_RX_LIMITED);
 }
 
 int main(int argc, char **argv)

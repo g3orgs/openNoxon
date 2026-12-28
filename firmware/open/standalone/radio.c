@@ -935,15 +935,17 @@ static void service_wifi(struct standalone_radio *r)
     /* With compressed data in reserve, give the decoder more turns to
      * refill the hardware PCM queue before draining another RX burst. */
     uint32_t now = nx_board_millis(NULL);
-    if (audio_priority(r)) {
-        mode = NX_WLAN_RX_LIMITED;
-        /* Bound receive bursts while the decoder rebuilds the PCM reserve.
-         * The link still handles TX and the main loop still runs TCP. */
-        if (wifi_audio_catchup(r)) {
-            if ((int32_t)(now - r->wifi_rx_at) >= 0)
-                r->wifi_rx_at = now + AUDIO_RX_INTERVAL_MS;
-            else mode = NX_WLAN_RX_DEFERRED;
-        }
+    bool refill = audio_priority(r);
+    if (refill) mode = NX_WLAN_RX_LIMITED;
+    /* A high-rate 48 kHz stream cannot refill its input reserve if we
+     * limit it to two FIFO events per 100 ms. Keep small receive batches
+     * in each turn until the start reserve has recovered. */
+    if (refill && wifi_audio_catchup(r) &&
+        (r->audio.pipeline.codec == NX_CODEC_MP3 || compressed.eof ||
+         compressed.size >= compressed.target)) {
+        if ((int32_t)(now - r->wifi_rx_at) >= 0)
+            r->wifi_rx_at = now + AUDIO_RX_INTERVAL_MS;
+        else mode = NX_WLAN_RX_DEFERRED;
     } else {
         r->wifi_rx_at = now;
     }

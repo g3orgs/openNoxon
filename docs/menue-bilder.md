@@ -27,8 +27,8 @@ Drücke **Setup** (Zahnräder) auf der Fernbedienung. Im Browser öffnet **Menü
 ## Alarme einrichten
 
 1. Drücke **Setup → Play**, um **Alarme** zu öffnen. Wähle einen der fünf Plätze und bestätige mit **Play**.
-2. Stelle den Alarm auf **An** und trage **Stunde**, **Minute**, **Quelle**, **Lautstärke**, **Helligkeit** und **Dauer** ein. Mit **→** öffnest du den jeweiligen Wert, mit **↑/↓** änderst du ihn. Unter **Quelle** wählst du einen Sender oder **Weckton**. Bei einem Sender siehst du unten den Namen zur gewählten Nummer.
-3. Scrolle nach unten auf **Übernehmen** und drücke **Play**. In der Übersicht kannst du einen konfigurierten Alarm durch langes Halten der zugehörigen Taste **1–5** umschalten.
+2. Schalte den Alarm in der ersten Zeile mit **Play** oder **→ (OK)** an oder aus. Das wirkt sofort. Öffne **Stunde**, **Minute**, **Quelle**, **Lautstärke**, **Helligkeit** oder **Dauer** mit **→** und ändere den Wert mit **↑/↓**. Unter **Quelle** wählst du einen Sender oder **Weckton**. Bei einem Sender siehst du unten den Namen zur gewählten Nummer.
+3. Das Radio übernimmt geänderte Werte beim Verlassen des Felds oder Profils oder nach zwei Sekunden Eingabepause automatisch. Stunde und Minute gibst du mit je zwei Ziffern ein. In der Übersicht kannst du einen konfigurierten Alarm durch langes Halten der zugehörigen Taste **1–5** umschalten.
 
 Im Browser findest du unter **Alarme** die Felder **Wecksignal** und **Weckdauer (Minuten)**. Speichere dort mit **Alarm übernehmen**. Der lokale Weckton funktioniert ohne Netzwerk und springt automatisch ein, wenn der gewählte Stream ausfällt. Die **Dauer** stellst du je Alarm auf **0 bis 1440 Minuten** ein. Bei **0** zeigt das Gerät **Unbegrenzt** und du beendest den Alarm von Hand.
 
@@ -36,9 +36,9 @@ Beim Navigieren bleibt die Alarmhelligkeit aktiv. **Stop** hält die Wiedergabe 
 
 ![Alarmliste mit fünf Plätzen und zwei eingeschalteten Alarmen](screenshots/display-alarme.png)
 
-| Alarmprofil · obere Felder | Alarmprofil · Helligkeit, Dauer und Übernehmen |
+| Alarmprofil · obere Felder | Alarmprofil · Helligkeit und Dauer |
 | --- | --- |
-| ![Oberer Teil des Alarmprofils mit Ein-Aus-Schalter, Uhrzeit und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil des Alarmprofils mit 20 Prozent Helligkeit, 30 Minuten Dauer und Übernehmen](screenshots/display-alarmprofil-werte.png) |
+| ![Oberer Teil von Alarm 1 mit Ein-Aus-Schalter, Uhrzeit und Lautstärke](screenshots/display-alarmprofil.png) | ![Unterer Teil von Alarm 1 mit 20 Prozent Helligkeit und 30 Minuten Dauer](screenshots/display-alarmprofil-werte.png) |
 
 ## Einstellungen
 

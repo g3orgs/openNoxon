@@ -522,7 +522,8 @@ static void home_alarms(void)
         nx_key(NX_UP);
         draw(NX_ALARM_EDIT);
         check_text(16, 2, title);
-        assert(strstr(nx_line(5), "Uebernehmen") && !ink(12) && pixel(3, 46));
+        assert(strstr(nx_line(4), "Helligkeit") && strstr(nx_line(5), "Dauer"));
+        assert(!ink(12) && pixel(3, 46));
         nx_key(NX_BACK);
         if (slot < NX_ALARM_COUNT) nx_key(NX_DOWN);
     }
