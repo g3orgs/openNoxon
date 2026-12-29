@@ -91,3 +91,9 @@ Im anschließenden 45-Sekunden-Nachtest mit aktiver Korrektur öffnete **Setup**
 | Übrige WLAN-Steuerlogik | 0,21 ms | 0 |
 
 Die Frame-Verarbeitung umfasst die WPA2-Verarbeitung empfangener Frames und die Vorbereitung ausgehender Frames. In welchem Schritt darin die Pausen entstehen, bleibt offen. Beim Start erreichte TLS rund 344 ms. Während der Wiedergabe lag TLS in diesem Nachtest unter 0,5 ms. Ein einzelner erfolgreicher Tastentest zeigt die Reaktion in diesem Messfenster. Issue #1 bleibt offen und die Untersuchung pausiert auf diesem Stand. [Nachtest mit getrennten WLAN-Phasen](https://github.com/g3orgs/openNoxon/issues/1#issuecomment-8035404592)
+
+## MP3 mit 128 kbit/s im LAN- und WLAN-Vergleich
+
+Für den Vergleich spielte das Radio dieselbe lokale MP3-Datei mit unveränderter HTTP-Sendetaktung. Auf v0.1.2 lief MP3 im LAN 193 Sekunden ohne PCM-Lücke. Am bisherigen WLAN-Zugangspunkt stockte bei einem Versuch der TCP-Empfang bereits vor der ersten Audioausgabe. Ein separater, vorübergehender Testzugangspunkt auf demselben 2,4-GHz-Kanal lief mit derselben Firmware rund 193 Sekunden ohne PCM-Lücke.
+
+Der spätere Testbuild mit manueller Zugangspunktwahl meldete am bisherigen Zugangspunkt in 193 Sekunden vier PCM-Lücken. Der komprimierte Vorpuffer war am Ende leer. Welcher Abschnitt des WLAN-Pfads die fehlenden Daten verursacht, bleibt offen. [Messwerte und Testablauf](wlan-zugangspunkte-test.md#mp3-wiedergabe)

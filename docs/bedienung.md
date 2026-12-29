@@ -85,6 +85,18 @@ Das Radio unterstützt **2,4 GHz mit WPA2-Personal (PSK, AES/CCMP)**. Der geprü
 3. Gib den WiFi-Schlüssel ein und übernimm das Feld mit **Play**. Bei der Ersteinrichtung speichert das Radio damit WiFi-Name und Schlüssel, während die Verbindung über LAN laufen kann. Prüfe anschließend **IP: DHCP** oder deine manuellen IPv4-Werte.
 4. Wähle **Verbinden**. Warte, bis die neue IP-Adresse unter **Netzwerk** erscheint. Bei fehlgeschlagener Anmeldung oder IP-Zuteilung kehrt das Radio zum LAN-Profil zurück. Prüfe in diesem Fall das LAN-Kabel, die SSID, das Kennwort und die WiFi-Einstellungen des Routers.
 
+### Im selben WLAN den Zugangspunkt wechseln
+
+Der Menüpunkt **Zugangspunkte** gehört zum Entwicklungsstand. Die aktuelle Veröffentlichung bleibt v0.1.2. [Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2)
+
+1. Stoppe die Wiedergabe und öffne bei bestehender WLAN-Verbindung **Einstellungen → Netzwerk → Zugangspunkte**. Mit **Zurück** kannst du das Menü vor der Suche verlassen, während das Radio verbunden bleibt.
+2. Bestätige **Suche starten** mit **OK**. Das Radio trennt die Verbindung für die Suche nach passenden 2,4-GHz-Zugangspunkten mit demselben WLAN-Namen. Danach meldet es sich wieder an und zeigt Kanal und BSSID an. Die BSSID ist die Funkadresse des Zugangspunkts. `*` kennzeichnet die aktive Verbindung. Steht der Auswahlpfeil auf dieser Zeile, steht im Statusfeld **Aktuell verbunden**. Mit **Zurück** verlässt du die Suche. Das Radio setzt die Wiederanmeldung fort.
+3. Wähle mit **↑ / ↓** einen anderen Eintrag und bestätige mit **OK**. Das Radio verwendet den gespeicherten Schlüssel. **Wechsel erfolgreich** erscheint, sobald das Radio über den gewählten Zugangspunkt eine IPv4-Adresse hat. Beim nächsten Start wählt das Radio den Zugangspunkt wieder automatisch.
+
+Scheitert der Wechsel oder brichst du ihn während des Verbindens mit **Zurück** ab, versucht das Radio zuerst den bisherigen Zugangspunkt. Kann es diesen nicht erreichen, sucht es im selben WLAN erneut. Scheitert auch das, verwendet es wieder das LAN-Profil. Bleibst du nach einem gescheiterten Wechsel im Menü, meldet **Altes WLAN wieder da** die erfolgreiche Rückkehr ins gespeicherte WLAN.
+
+Die Suche und der Rückfall wurden auf dem Gerät geprüft. Am zweiten gefundenen Zugangspunkt scheiterte die Anmeldung vor der IP-Zuweisung. [Geräteabnahme](wlan-zugangspunkte-test.md)
+
 ### WiFi-Schlüssel mit der Fernbedienung eingeben
 
 Drücke eine Ziffer mehrfach, um durch ihre Zeichen zu wechseln. Die nächste Ziffer oder eine kurze Pause startet das nächste Zeichen. Für **bad** drückst du **2**, **2**, wartest etwa eine Sekunde, drückst **2** für `a` und **3** für `d`.

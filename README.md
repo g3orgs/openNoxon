@@ -21,6 +21,7 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 - 🏠 **Hausautomation** · MQTT mit einstellbarem Topic-Pfad und Home Assistant Discovery.
 - 🌐 **Vier Sprachen** · Deutsch, Englisch, Spanisch und Französisch. Deutsch ist voreingestellt.
 
+Im Entwicklungsstand kannst du am Radio zwischen Zugangspunkten desselben gespeicherten WLANs wählen. Das Radio zeigt Kanal und Funkadresse an. Im Gerätetest wurden die Suche und die Rückkehr zum bisherigen Zugangspunkt geprüft. Die Anmeldung am zweiten Testzugangspunkt schlug fehl. [Bedienung](docs/bedienung.md#im-selben-wlan-den-zugangspunkt-wechseln) · [Geräteabnahme](docs/wlan-zugangspunkte-test.md)
 
 ## Bass und Höhen einstellen
 
@@ -52,7 +53,7 @@ Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift a
 
 ## Installation
 
-Unter Windows lässt sich die Installationsdatei per Doppelklick erstellen. Die Anleitung führt von den Downloads bis zum ersten Start auf dem Radio. [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
+Die aktuelle Veröffentlichung ist **v0.1.2**. Unter Windows lässt sich die Installationsdatei per Doppelklick erstellen. Die Anleitung führt von den Downloads bis zum ersten Start auf dem Radio. [Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2) · [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
 
 ## Simulator
 

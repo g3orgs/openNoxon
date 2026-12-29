@@ -147,6 +147,13 @@ Die erzeugte Datei liegt für dieses Beispiel unter
   Funkchip. Bei bestehender WLAN-Verbindung zuerst LAN übernehmen.
   Netzname und Schlüssel lassen sich am Radio und auf der lokalen
   Konfigurationsseite eingeben.
+- Der Entwicklungsstand bietet im Build mit `BOARD_WPA2=1` bei aktiver
+  WLAN-Verbindung zusätzlich **Einstellungen → Netzwerk → Zugangspunkte**.
+  Die Suche unterbricht das WLAN bei gestoppter Wiedergabe und zeigt
+  passende BSSIDs der gespeicherten SSID mit Kanal an. Der Wechsel nutzt
+  das gespeicherte Profil. Beim nächsten Start gilt die automatische
+  Zugangspunktwahl.
+  [Bedienung](../../../docs/bedienung.md#im-selben-wlan-den-zugangspunkt-wechseln)
 - `BOARD_WLAN_DIAG=1` aktiviert `W` für die PCMCIA- und D11-Prüfung.
   Mit `BOARD_WLAN_FW_DIR` lädt `Z` nach STOP den Mikrocode
   und prüft seine Versionsmeldung. `N` sucht auf den 2,4-GHz-Kanälen
@@ -381,6 +388,22 @@ MP3-Daten über das Messintervall, `lan=0 wifi=4` und fehlerfreie
 AV-Zähler seit dem Start der Wiedergabe. Die Ausgabe enthält nur
 Messwerte. Wenn sich die erste PHY-Meldung mit der Statuszeile
 überschneidet, wiederholt der Monitor die Abfrage einmal.
+
+### Manuelle WLAN-Zugangspunktwahl über J1 prüfen
+
+Stoppe die Wiedergabe mit `x`. `V` meldet bei aktivem WLAN und gestopptem
+Player `player=0 test=0 lan=0 wifi=4`. Öffne **Zugangspunkte** mit `e`,
+Enter, `s`, `s`, Enter. `?` liest die acht LCD-Zeilen. Erst ein weiteres
+Enter bestätigt **Suche starten**. Mit `w` und `s` bewegst du die Auswahl,
+mit Enter bestätigst du sie und mit `a` gehst du zurück. Nach dem Wechsel
+bestätigen die markierte BSSID und die IPv4-Zuweisung den tatsächlich
+verbundenen Zugangspunkt. `J` meldet den Funkkanal.
+
+Der Testbuild `openNoxon-test-manual-ap` fand zwei Zugangspunkte und
+kehrte nach fehlgeschlagenen Wechseln zur zuvor genutzten BSSID zurück.
+Die Anmeldung am zweiten Zugangspunkt brach vor der IP-Zuweisung ab.
+Der lokale MP3-Dauerlauf mit 128 kbit/s auf dem ursprünglichen
+Zugangspunkt hatte in rund 193 Sekunden vier PCM-Lücken. [Geräteabnahme](../../../docs/wlan-zugangspunkte-test.md)
 
 ### Zifferneingabe über J1
 
