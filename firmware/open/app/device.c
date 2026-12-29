@@ -87,6 +87,11 @@ int nx_device_step(struct nx_device *device) {
             if (ports->scan_wlan) ports->scan_wlan(context, request);
             else nx_wlan_scan_result(request, 0, 0, 0);
             break;
+        case NX_SCAN_WLAN_APS:
+        case NX_SELECT_WLAN_AP:
+            if (ports->wlan_ap) ports->wlan_ap(context, request, action == NX_SELECT_WLAN_AP);
+            else nx_wlan_ap_result(request, NX_WLAN_AP_FAILED, 0, 0);
+            break;
         }
     }
     redraw(device);

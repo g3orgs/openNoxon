@@ -20,6 +20,20 @@ void nx_board_wlan_entropy_cancel(void);
  * it needs and must not enter the board WLAN driver recursively. */
 bool nx_board_wlan_find(bool (*accept)(void *, const uint8_t *, size_t, unsigned), void *context);
 
+/* Enumerate the passive scan before the network list merges equal SSIDs.
+ * The callback runs synchronously and must not enter the driver. Its frame
+ * pointer is valid only for the duration of the callback. */
+bool nx_board_wlan_visit_access_points(void (*visit)(void *, const uint8_t *, size_t, unsigned),
+                                       void *context);
+
+enum nx_board_wlan_find_result {
+    NX_BOARD_WLAN_FIND_ERROR = -1, NX_BOARD_WLAN_NOT_FOUND, NX_BOARD_WLAN_FOUND,
+};
+/* Search only the requested channel, or the whole band for zero. This does
+ * not change the station's preferred channel. */
+enum nx_board_wlan_find_result nx_board_wlan_find_on_channel(
+    unsigned channel, bool (*accept)(void *, const uint8_t *, size_t, unsigned), void *context);
+
 /* Visit a single channel, then restore the active station before returning.
  * The scheduler calls these in order, interleaving service on the home channel.
  * -1: defer for TX/RX, 0: restart with standalone scan, 1: slice complete. */

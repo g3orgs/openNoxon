@@ -780,6 +780,87 @@ static void wlan_scan_flow(void)
     assert(nx_poll() == NX_NONE);
 }
 
+static void wlan_access_point_selection(void)
+{
+    static const struct nx_wlan_access_point aps[] = {
+        {{0x02, 0x12, 0x34, 0x56, 0x78, 0xab}, 6, 1},
+        {{0x02, 0x12, 0x34, 0x56, 0x78, 0xac}, 6, 0},
+    };
+    unsigned char baseline[NX_SNAPSHOT_BYTES], saved[NX_SNAPSHOT_BYTES];
+    init();
+    nx_enable_wlan_assistant(1);
+    nx_enable_wlan_ap_selection(1);
+    assert(nx_apply_network(NX_WLAN, 1, "Heimnetz", "Testschluessel", "", "", "", ""));
+    unsigned wlan = action(NX_APPLY_NETWORK, NX_WLAN);
+    action(NX_SAVE, 0);
+    nx_key(NX_SETTINGS_KEY);
+    nx_key(NX_OK);
+    shows(3, "WiFi-Name"); /* Selection only becomes available on the connected profile. */
+    nx_network_result_for(wlan, NX_NET_UP, "192.0.2.43");
+    int size = nx_config_snapshot(baseline, sizeof baseline);
+    assert(size > 0);
+
+    nx_key(NX_STATIONS_KEY);
+    nx_key(NX_PLAY);
+    nx_player_result_for(action(NX_OPEN_STREAM, 0), NX_PLAYING);
+    nx_key(NX_SETTINGS_KEY);
+    nx_key(NX_OK);
+    nx_key(NX_DOWN);
+    nx_key(NX_DOWN);
+    shows(3, "> Zugangspunkte");
+    nx_key(NX_OK);
+    assert(nx_page() == NX_WLAN_AP_MENU && nx_poll() == NX_NONE);
+    shows(6, "WLAN kurz getrennt");
+    nx_key(NX_OK);
+    shows(6, "Bitte erst Stop");
+    assert(nx_poll() == NX_NONE);
+    nx_key(NX_STOP);
+    action(NX_STOP_STREAM, 0);
+    nx_key(NX_OK);
+    unsigned cancelled = action(NX_SCAN_WLAN_APS, 0);
+    assert(nx_wlan_ap_pending(cancelled) && !nx_wlan_ap_target(cancelled));
+    shows(7, "< Abbrechen");
+    nx_key(NX_BACK);
+    assert(!nx_wlan_ap_pending(cancelled) && nx_page() == NX_NETWORK_MENU);
+    nx_wlan_ap_result(cancelled, NX_WLAN_AP_LIST, aps, 2);
+
+    nx_key(NX_OK);
+    nx_key(NX_OK);
+    unsigned scan = action(NX_SCAN_WLAN_APS, 0);
+    nx_wlan_ap_result(scan, NX_WLAN_AP_LIST, aps, 2);
+    shows(1, ">06 02:12:34:56:78:AB");
+    shows(2, " 06 02:12:34:56:78:AC");
+    shows(6, "Aktuell verbunden");
+    nx_key(NX_OK);
+    assert(nx_poll() == NX_NONE);
+
+    nx_key(NX_DOWN);
+    nx_key(NX_OK);
+    unsigned change = action(NX_SELECT_WLAN_AP, 0);
+    const struct nx_wlan_access_point *target = nx_wlan_ap_target(change);
+    assert(target && target->channel == 6 && !memcmp(target->bssid, aps[1].bssid, 6));
+    nx_key(NX_UP);
+    assert(nx_wlan_ap_target(change) == target);
+    struct nx_wlan_access_point actual = aps[0];
+    actual.channel = 11;
+    nx_wlan_ap_result(change, NX_WLAN_AP_RESTORED, &actual, 1);
+    shows(1, "*11 02:12:34:56:78:AB");
+    shows(6, "Altes WLAN wieder da");
+    nx_key(NX_OK);
+    change = action(NX_SELECT_WLAN_AP, 0);
+    nx_wlan_ap_result(change, NX_WLAN_AP_CONNECTED, NULL, 0);
+    shows(6, "Wechsel erfolgreich");
+    nx_key(NX_UP);
+    shows(2, "*06 02:12:34:56:78:AC");
+    nx_key(NX_OK);
+    change = action(NX_SELECT_WLAN_AP, 0);
+    nx_key(NX_BACK);
+    nx_wlan_ap_result(change, NX_WLAN_AP_CONNECTED, NULL, 0);
+    assert(!nx_wlan_ap_pending(change) && nx_page() == NX_NETWORK_MENU);
+    assert(nx_poll() == NX_NONE && nx_network_status() == NX_NET_UP);
+    assert(nx_config_snapshot(saved, sizeof saved) == size && !memcmp(saved, baseline, (unsigned)size));
+}
+
 static void enter_ipv4(int field, const char *address)
 {
     nx_key(NX_DOWN);
@@ -1756,6 +1837,7 @@ int main(void)
     wlan_without_driver();
     wlan_with_driver();
     wlan_scan_flow();
+    wlan_access_point_selection();
     wlan_scan_with_static_ip();
     discard_hidden_wlan_draft();
     playback_shortcut_discards_wlan_draft();

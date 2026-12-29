@@ -1,6 +1,7 @@
 #include "wlan_link.h"
 #include "board.h"
 #include "board_wlan.h"
+#include "../ui/noxon_ui.h"
 #include <string.h>
 #ifdef NX_BOARD_IR_DIAG
 #include "board_keys.h"
@@ -38,13 +39,15 @@ struct beacon_match {
     struct nx_wpa2_ap *ap;
     const char *ssid;
     const uint8_t *exclude;
+    const uint8_t *wanted;
 };
 
 static bool select_ap(void *context, const uint8_t *frame, size_t size, unsigned channel)
 {
     struct beacon_match *match = context;
     if (!nx_wpa2_beacon(match->ap, match->ssid, frame, size, channel)) return false;
-    return !match->exclude || memcmp(match->ap->bssid, match->exclude, 6) != 0;
+    return (!match->exclude || memcmp(match->ap->bssid, match->exclude, 6) != 0) &&
+           (!match->wanted || memcmp(match->ap->bssid, match->wanted, 6) == 0);
 }
 
 static bool reached(uint32_t now, uint32_t deadline)
@@ -83,6 +86,61 @@ bool nx_wlan_link_find(const char *ssid, const uint8_t exclude[6], struct nx_wpa
     memset(ap, 0, sizeof *ap);
     nx_board_log("WLAN: kein passender WPA2-CCMP-Zugangspunkt\r\n");
     return false;
+}
+
+struct access_point_scan {
+    const char *ssid;
+    struct nx_wlan_access_point *aps;
+    unsigned capacity, count;
+};
+
+static void collect_ap(void *context, const uint8_t *frame, size_t size, unsigned channel)
+{
+    struct access_point_scan *scan = context;
+    struct nx_wpa2_ap candidate;
+    if (scan->count == scan->capacity ||
+        !nx_wpa2_beacon(&candidate, scan->ssid, frame, size, channel)) return;
+    for (unsigned i = 0; i < scan->count; ++i)
+        if (!memcmp(scan->aps[i].bssid, candidate.bssid, sizeof candidate.bssid)) return;
+    struct nx_wlan_access_point *ap = &scan->aps[scan->count++];
+    memcpy(ap->bssid, candidate.bssid, sizeof ap->bssid);
+    ap->channel = candidate.channel;
+    ap->current = 0;
+}
+
+unsigned nx_wlan_link_scan_aps(const char *ssid, struct nx_wlan_access_point *aps, unsigned capacity)
+{
+    if (wlan.active || !ssid || !ssid[0] || !aps || !capacity) return 0;
+    struct access_point_scan scan = {.ssid = ssid, .aps = aps, .capacity = capacity};
+    if (nx_board_wlan_visit_access_points(collect_ap, &scan)) return scan.count;
+    memset(aps, 0, scan.count * sizeof *aps);
+    return 0;
+}
+
+bool nx_wlan_link_find_ap(const char *ssid, const struct nx_wlan_access_point *target,
+                          struct nx_wpa2_ap *ap)
+{
+    static const uint8_t zero_bssid[6];
+    if (wlan.active || !ssid || !ssid[0] || !target || !ap ||
+        target->channel > NX_WLAN_SCAN_CHANNELS || (target->bssid[0] & 1u) ||
+        !memcmp(target->bssid, zero_bssid, sizeof target->bssid)) return false;
+    struct beacon_match match = {.ssid = ssid, .wanted = target->bssid, .ap = ap};
+    enum nx_board_wlan_find_result found = nx_board_wlan_find_on_channel(target->channel,
+                                                                        select_ap, &match);
+    if (found == NX_BOARD_WLAN_NOT_FOUND && target->channel)
+        found = nx_board_wlan_find_on_channel(0, select_ap, &match);
+    if (found == NX_BOARD_WLAN_FOUND) return true;
+    memset(ap, 0, sizeof *ap);
+    return false;
+}
+
+bool nx_wlan_link_current_ap(struct nx_wlan_access_point *out)
+{
+    if (!out || !wlan.up) return false;
+    memcpy(out->bssid, wlan.wpa.ap.bssid, sizeof out->bssid);
+    out->channel = wlan.wpa.ap.channel;
+    out->current = 1;
+    return true;
 }
 
 bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8_t snonce[32])

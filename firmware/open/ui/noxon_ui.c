@@ -6,7 +6,7 @@
 enum { STORED_PRESETS_V1 = 5, LIST_ROWS = 5, EDIT_COLUMNS = 20 };
 enum { TAP_MS = 1000 };
 /* NX_SSID through NX_DNS occupy the six IDs after MODE_ROW. */
-enum { MODE_ROW = 0, DHCP_ROW = NX_DNS + 1, APPLY_ROW, SCAN_ROW, NETWORK_FIELDS };
+enum { MODE_ROW = 0, DHCP_ROW = NX_DNS + 1, APPLY_ROW, SCAN_ROW, AP_ROW, NETWORK_FIELDS };
 enum { NX_SAVER_DEFAULT_BRIGHTNESS = 100 };
 enum { PLAYBACK_SLOT, VOLUME_SLOT, TONE_SLOT, LIGHT_SLOT, NETWORK_SLOT, SAVE_SLOT, UPDATE_SLOT, SCAN_SLOT, SLOTS };
 enum wlan_capability { WLAN_LEGACY, WLAN_UNAVAILABLE, WLAN_AVAILABLE, WLAN_SCAN_ONLY };
@@ -69,6 +69,13 @@ struct radio {
         int count;
         enum nx_label_id failure;
     } scan;
+    struct {
+        struct nx_wlan_access_point entries[NX_WLAN_AP_MAX];
+        unsigned request;
+        int count;
+        enum nx_action operation;
+        enum nx_label_id notice;
+    } ap;
     struct action pending[SLOTS], action;
     unsigned next_id, network_request, stream_request, key_count;
     int page, row, station, active_station, playing, network;
@@ -81,6 +88,7 @@ struct radio {
     int draft_requires_psk;
     enum light_capability light;
     enum wlan_capability wlan;
+    int wlan_ap_available;
     enum nx_label_id message;
     int language;
     char ip[16], edit[65], lines[NX_ROWS][NX_COLUMNS + 1];
@@ -297,6 +305,19 @@ int nx_wlan_scan_available(void)
     return radio.wlan == WLAN_AVAILABLE || radio.wlan == WLAN_SCAN_ONLY;
 }
 
+static int wlan_ap_available(void)
+{
+    return radio.wlan_ap_available && radio.wlan == WLAN_AVAILABLE &&
+           radio.config.net.mode == NX_WLAN && radio.network == NX_NET_UP &&
+           radio.config.net.ssid[0] && radio.config.net.psk[0];
+}
+
+void nx_enable_wlan_ap_selection(int available)
+{
+    radio.wlan_ap_available = available != 0;
+    if (!available && radio.page == NX_WLAN_AP_MENU) page(NX_NETWORK_MENU);
+}
+
 static int take_previous_wlan(void)
 {
     if (radio.previous_wlan.mode != NX_WLAN) return 0;
@@ -314,7 +335,7 @@ void nx_enable_wlan_assistant(int available)
         radio.config.net.dhcp = 1;
         request_network();
     }
-    if (!available && (radio.page == NX_WLAN_SCAN ||
+    if (!available && (radio.page == NX_WLAN_SCAN || radio.page == NX_WLAN_AP_MENU ||
                        (radio.draft.mode == NX_WLAN &&
                         (radio.page == NX_NETWORK_MENU || radio.page == NX_EDIT)))) {
         byte_clear(radio.edit, sizeof radio.edit);
@@ -1029,7 +1050,8 @@ int nx_apply_network(int mode, int dhcp, const char *ssid, const char *psk,
         return 0;
     }
     use_network(&next);
-    if (radio.page == NX_NETWORK_MENU || radio.page == NX_EDIT || radio.page == NX_WLAN_SCAN) {
+    if (radio.page == NX_NETWORK_MENU || radio.page == NX_EDIT || radio.page == NX_WLAN_SCAN ||
+        radio.page == NX_WLAN_AP_MENU) {
         byte_clear(radio.edit, sizeof radio.edit);
         byte_copy(&radio.draft, &next, sizeof next);
         radio.draft_requires_psk = 0;
@@ -1093,6 +1115,70 @@ void nx_wlan_scan_result(unsigned request, int success, const struct nx_wlan_net
     }
 }
 
+int nx_wlan_ap_pending(unsigned request)
+{
+    return request && request == radio.ap.request && radio.page == NX_WLAN_AP_MENU;
+}
+
+const struct nx_wlan_access_point *nx_wlan_ap_target(unsigned request)
+{
+    if (!nx_wlan_ap_pending(request) || radio.ap.operation != NX_SELECT_WLAN_AP ||
+        radio.row >= radio.ap.count) return 0;
+    return &radio.ap.entries[radio.row];
+}
+
+void nx_wlan_ap_result(unsigned request, enum nx_wlan_ap_status status,
+                       const struct nx_wlan_access_point *aps, unsigned count)
+{
+    if (!nx_wlan_ap_pending(request)) return;
+    int selecting = radio.ap.operation == NX_SELECT_WLAN_AP;
+    if ((selecting && status == NX_WLAN_AP_LIST) ||
+        (!selecting && (status == NX_WLAN_AP_CONNECTED || status == NX_WLAN_AP_RESTORED))) return;
+    radio.ap.request = 0;
+    switch (status) {
+    case NX_WLAN_AP_LIST:
+        radio.ap.notice = NXL_AP_NONE_FOUND;
+        if (count && !aps) {
+            radio.ap.notice = NXL_SCAN_FAILED;
+            break;
+        }
+        if (count > NX_WLAN_AP_MAX) count = NX_WLAN_AP_MAX;
+        for (unsigned i = 0; i < count; ++i) {
+            if (!aps[i].channel || aps[i].channel > 14) continue;
+            if (aps[i].current) radio.row = radio.ap.count;
+            radio.ap.entries[radio.ap.count++] = aps[i];
+        }
+        if (radio.ap.count) radio.ap.notice = NXL_NONE;
+        break;
+    case NX_WLAN_AP_STOP_FIRST:
+        radio.ap.notice = NXL_STOP_FIRST;
+        break;
+    case NX_WLAN_AP_FAILED:
+        radio.ap.notice = selecting ? NXL_AP_SWITCH_FAILED : NXL_SCAN_FAILED;
+        if (!wlan_ap_available()) {
+            radio.ap.count = 0;
+            radio.row = 0;
+        }
+        break;
+    case NX_WLAN_AP_CONNECTED:
+    case NX_WLAN_AP_RESTORED:
+        for (int i = 0; i < radio.ap.count; ++i) {
+            struct nx_wlan_access_point *entry = &radio.ap.entries[i];
+            if (count && aps) {
+                unsigned byte = 0;
+                while (byte < sizeof entry->bssid && entry->bssid[byte] == aps[0].bssid[byte]) ++byte;
+                entry->current = byte == sizeof entry->bssid;
+                if (entry->current && aps[0].channel && aps[0].channel <= 14)
+                    entry->channel = aps[0].channel;
+            } else if (status == NX_WLAN_AP_CONNECTED) {
+                entry->current = i == radio.row;
+            }
+        }
+        radio.ap.notice = status == NX_WLAN_AP_CONNECTED ? NXL_AP_CONNECTED : NXL_AP_RESTORED;
+        break;
+    }
+}
+
 void nx_player_result_for(unsigned request, int state)
 {
     if (!request || request != radio.stream_request || state < NX_STOPPED ||
@@ -1146,7 +1232,11 @@ static int network_fields(int fields[NETWORK_FIELDS])
     int count = 0;
     fields[count++] = MODE_ROW;
     int wireless = wlan_menu();
-    if (wireless) fields[count++] = SCAN_ROW;
+    if (wireless) {
+        fields[count++] = SCAN_ROW;
+        if (wlan_ap_available() && same_text(radio.draft.ssid, radio.config.net.ssid))
+            fields[count++] = AP_ROW;
+    }
     else fields[count++] = DHCP_ROW;
     if (radio.draft.mode == NX_WLAN) {
         fields[count++] = NX_SSID;
@@ -1180,6 +1270,10 @@ static void page(int next)
         radio.scan.failure = 0;
         radio.pending[SCAN_SLOT].kind = NX_NONE;
     }
+    if (radio.page == NX_WLAN_AP_MENU && next != NX_WLAN_AP_MENU) {
+        byte_clear(&radio.ap, sizeof radio.ap);
+        radio.pending[SCAN_SLOT].kind = NX_NONE;
+    }
     radio.page = next;
     radio.row = 0;
     radio.tone_adjust = 0;
@@ -1194,8 +1288,9 @@ static void page(int next)
 
 static void open_clock_view(void)
 {
-    radio.clock_return_page = radio.page == NX_WLAN_SCAN ? NX_NETWORK_MENU : radio.page;
-    radio.clock_return_row = radio.page == NX_WLAN_SCAN ? 0 : radio.row;
+    int wlan_page = radio.page == NX_WLAN_SCAN || radio.page == NX_WLAN_AP_MENU;
+    radio.clock_return_page = wlan_page ? NX_NETWORK_MENU : radio.page;
+    radio.clock_return_row = wlan_page ? 0 : radio.row;
     page(NX_CLOCK_INFO);
 }
 
@@ -1462,7 +1557,7 @@ static void start_wlan_scan(void)
 
 int nx_wlan_start_scan(void)
 {
-    if (!nx_wlan_scan_available() || radio.page == NX_EDIT || radio.page == NX_STANDBY ||
+    if (!nx_wlan_scan_available() || radio.page == NX_EDIT || radio.page == NX_STANDBY || radio.ap.request ||
         (radio.wlan == WLAN_SCAN_ONLY && active_playback())) return 0;
     if (radio.scan.request) return 1;
     if (radio.page != NX_WLAN_SCAN) {
@@ -1496,10 +1591,33 @@ static void wlan_scan_key(int key)
     }
 }
 
+static void wlan_ap_key(int key)
+{
+    if (radio.ap.request || !wlan_ap_available()) return;
+    if (key == NX_UP || key == NX_DOWN) {
+        radio.row = move(radio.row, radio.ap.count + 1, key);
+        radio.ap.notice = NXL_NONE;
+    } else if (key == NX_OK || key == NX_RIGHT) {
+        int scanning = radio.row == radio.ap.count;
+        if (!scanning && radio.ap.entries[radio.row].current) {
+            radio.ap.notice = NXL_AP_CURRENT;
+            return;
+        }
+        if (active_playback()) {
+            radio.ap.notice = NXL_STOP_FIRST;
+            return;
+        }
+        if (scanning) radio.row = radio.ap.count = 0;
+        radio.ap.operation = scanning ? NX_SCAN_WLAN_APS : NX_SELECT_WLAN_AP;
+        radio.ap.request = queue(SCAN_SLOT, radio.ap.operation, 0);
+    }
+}
+
 static void network_key(int key)
 {
     int fields[NETWORK_FIELDS];
     int count = network_fields(fields);
+    if (radio.row >= count) radio.row = count - 1;
     if (key == NX_UP || key == NX_DOWN) {
         radio.row = move(radio.row, count, key);
     } else if (key == NX_OK || key == NX_RIGHT) {
@@ -1508,6 +1626,9 @@ static void network_key(int key)
             if (radio.wlan == WLAN_SCAN_ONLY && active_playback())
                 radio.message = NXL_STOP_FIRST;
             else start_wlan_scan();
+        } else if (field == AP_ROW) {
+            page(NX_WLAN_AP_MENU);
+            radio.ap.notice = NXL_AP_BRIEF;
         } else if (field == MODE_ROW) {
             if (radio.draft.mode == NX_LAN && radio.wlan == WLAN_UNAVAILABLE)
                 radio.message = NXL_NO_DRIVER;
@@ -1550,6 +1671,9 @@ static void cancel_current(void)
         break;
     case NX_WLAN_SCAN:
         return_from_scan(SCAN_ROW);
+        break;
+    case NX_WLAN_AP_MENU:
+        return_from_scan(AP_ROW);
         break;
     case NX_CLOCK_MENU:
     case NX_TONE_MENU:
@@ -1894,7 +2018,7 @@ void nx_key(int key)
         }
     }
     if (key == NX_HOME || key == NX_PLAYER_KEY || key == NX_STATIONS_KEY || key == NX_SETTINGS_KEY) {
-        if (radio.page == NX_NETWORK_MENU || radio.page == NX_WLAN_SCAN)
+        if (radio.page == NX_NETWORK_MENU || radio.page == NX_WLAN_SCAN || radio.page == NX_WLAN_AP_MENU)
             byte_clear(&radio.draft, sizeof radio.draft);
         int target = NX_MENU;
         if (key == NX_PLAYER_KEY) target = NX_NOW_PLAYING;
@@ -2052,6 +2176,9 @@ void nx_key(int key)
     case NX_WLAN_SCAN:
         wlan_scan_key(key);
         break;
+    case NX_WLAN_AP_MENU:
+        wlan_ap_key(key);
+        break;
     case NX_BRIGHTNESS_MENU: {
         int step = nx_brightness_is_discrete() ? 50 : 10;
         if (key == NX_UP || key == NX_RIGHT) {
@@ -2170,26 +2297,30 @@ static void render_network(void)
 {
     int fields[NETWORK_FIELDS];
     int count = network_fields(fields);
-    int start = list_start(radio.row);
+    int current = radio.row < count ? radio.row : count - 1;
+    int start = list_start(current);
     text_at(0, 0, nx_label(NXL_NETWORK));
     for (int i = start; i < count && i < start + LIST_ROWS; ++i) {
         int row = i - start + 1;
         switch (fields[i]) {
         case SCAN_ROW:
-            selection(row, i == radio.row, nx_label(NXL_SCAN));
+            selection(row, i == current, nx_label(NXL_SCAN));
+            break;
+        case AP_ROW:
+            selection(row, i == current, nx_label(NXL_AP_LIST));
             break;
         case MODE_ROW:
-            selection(row, i == radio.row, nx_label(radio.draft.mode == NX_LAN ? NXL_MODE_LAN : NXL_MODE_WLAN));
+            selection(row, i == current, nx_label(radio.draft.mode == NX_LAN ? NXL_MODE_LAN : NXL_MODE_WLAN));
             break;
         case DHCP_ROW:
-            selection(row, i == radio.row, radio.draft.dhcp ? "IP: DHCP" : nx_label(NXL_STATIC_IP));
+            selection(row, i == current, radio.draft.dhcp ? "IP: DHCP" : nx_label(NXL_STATIC_IP));
             break;
         case APPLY_ROW:
-            selection(row, i == radio.row, nx_label(!wlan_menu() ? NXL_APPLY :
+            selection(row, i == current, nx_label(!wlan_menu() ? NXL_APPLY :
                       radio.wlan == WLAN_SCAN_ONLY ? NXL_STAGE : NXL_CONNECT));
             break;
         default:
-            selection(row, i == radio.row, field_label(fields[i]));
+            selection(row, i == current, field_label(fields[i]));
             break;
         }
     }
@@ -2222,6 +2353,42 @@ static void render_wlan_scan(void)
     else if (radio.row < radio.scan.count)
         text_at(6, 0, nx_label(radio.scan.networks[radio.row].secured ? NXL_SECURED : NXL_OPEN_NETWORK));
     text_at(7, 0, nx_label(NXL_SELECT_BACK));
+}
+
+static void render_wlan_access_points(void)
+{
+    text_at(0, 0, nx_label(NXL_AP_LIST));
+    if (radio.ap.request) {
+        text_at(2, 0, nx_label(radio.ap.operation == NX_SELECT_WLAN_AP ? NXL_CONNECTING : NXL_SCANNING));
+        text_at(3, 0, nx_label(NXL_AP_BRIEF));
+        text_at(7, 0, nx_label(NXL_AP_CANCEL));
+        return;
+    }
+
+    static const char hex[] = "0123456789ABCDEF";
+    int count = radio.ap.count;
+    int start = list_start(radio.row);
+    for (int i = start; i < count && i < start + LIST_ROWS; ++i) {
+        const struct nx_wlan_access_point *entry = &radio.ap.entries[i];
+        char line[] = " 00 00:00:00:00:00:00";
+        if (i == radio.row) line[0] = '>';
+        else if (entry->current) line[0] = '*';
+        line[1] = '0' + entry->channel / 10;
+        line[2] = '0' + entry->channel % 10;
+        for (unsigned j = 0; j < sizeof entry->bssid; ++j) {
+            line[4 + 3 * j] = hex[entry->bssid[j] >> 4];
+            line[5 + 3 * j] = hex[entry->bssid[j] & 15];
+        }
+        text_at(i - start + 1, 0, line);
+    }
+    int available = wlan_ap_available();
+    if (available && count < start + LIST_ROWS)
+        selection(count - start + 1, radio.row == count, nx_label(count ? NXL_RESCAN : NXL_AP_SCAN));
+    enum nx_label_id notice = radio.ap.notice;
+    if (!notice && radio.row < count)
+        notice = radio.ap.entries[radio.row].current ? NXL_AP_CURRENT : NXL_AP_CHANNEL;
+    text_at(6, 0, nx_label(notice));
+    text_at(7, 0, nx_label(available ? NXL_SELECT_BACK : NXL_BACK));
 }
 
 static void render_editor(int local)
@@ -2556,6 +2723,9 @@ static void render(int local)
         break;
     case NX_WLAN_SCAN:
         render_wlan_scan();
+        break;
+    case NX_WLAN_AP_MENU:
+        render_wlan_access_points();
         break;
     case NX_EDIT:
         render_editor(local);

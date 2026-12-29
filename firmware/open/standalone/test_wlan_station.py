@@ -3,7 +3,8 @@
 
 from argparse import ArgumentParser
 from pathlib import Path
-from struct import iter_unpack, unpack_from
+from struct import iter_unpack, pack, unpack_from
+from zlib import crc32
 
 from test_bcm4318_start import AHB_COUNTER, CORE_RESET, DMA_RX, IRQ, MACCTL, PSM_RUN, TMSLOW, StartCard, image_asset
 from test_boot import ENTRY, UART, load_symbols
@@ -181,11 +182,14 @@ class Radio:
         self.work = self.end - 8192
 
     def call(self, name, *args):
+        return self.call_symbol("nx_board_wlan_" + name, *args)
+
+    def call_symbol(self, name, *args):
         self.vm.reg_write(UC_ARM_REG_SP, self.end - 16)
         self.vm.reg_write(UC_ARM_REG_LR, self.end)
         for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2), args):
             self.vm.reg_write(reg, value)
-        self.vm.emu_start(self.symbols["nx_board_wlan_" + name], self.end, count=3_000_000)
+        self.vm.emu_start(self.symbols[name], self.end, count=3_000_000)
         assert self.vm.reg_read(UC_ARM_REG_PC) == self.end
         return self.vm.reg_read(UC_ARM_REG_R0)
 
@@ -365,6 +369,46 @@ def verify_candidate(build, symbols, pinned=0, rf_init=False):
     assert card.config == card.initial and card.word(TMSLOW) & CORE_RESET
 
 
+def access_point_beacon(ssid, bssid, corrupt=False):
+    # WPA2-PSK/CCMP beacon in the same BCM4318 RX record used by a passive scan.
+    rsn = bytes.fromhex("30140100000fac040100000fac040100000fac020000")
+    payload = (bytes.fromhex("80000000ffffffffffff") + bssid + bssid + bytes(10) +
+               pack("<HH", 100, 0x11) + bytes((0, len(ssid))) + ssid +
+               bytes.fromhex("010482848b96030106") + rsn)
+    wire = bytes.fromhex("0a0000000000") + payload + pack("<I", crc32(payload) ^ int(corrupt))
+    header = pack("<10H", len(wire), 0, 0, 60, 0, 0, 0, 0, 0, (12 + 5 * (6 - 1)) << 3 | 2)
+    return list(iter_unpack("<I", header + wire + bytes(-len(wire) % 4)))
+
+
+def verify_same_channel_access_points(build, symbols):
+    ssid = b"Shared test network"
+    first = AP
+    second = bytes.fromhex("021112131416")
+    corrupted = bytes.fromhex("021112131417")
+
+    class SameChannelCard(StationCard):
+        def write_d11(self, reg, value):
+            previous = len(self.resumed)
+            super().write_d11(reg, value)
+            if len(self.resumed) != previous and self.resumed[-1] == 6:
+                self.frames[:] = [access_point_beacon(ssid, first),
+                                  access_point_beacon(ssid, first),
+                                  access_point_beacon(ssid, corrupted, corrupt=True),
+                                  access_point_beacon(ssid, second)]
+
+    card = SameChannelCard(rf_init=True, candidate_scan=True)
+    radio = Radio(build, symbols, card)
+    assert radio.call("set_station_channel", 1) == 1
+    radio.vm.mem_write(radio.work, ssid + b"\0")
+    entries = radio.work + 64
+    assert radio.call_symbol("nx_wlan_link_scan_aps", radio.work, entries, 3) == 2, bytes(card.uart)
+    result = bytes(radio.vm.mem_read(entries, 16))
+    # nx_wlan_access_point is six BSSID bytes followed by channel and current.
+    assert {result[:8], result[8:]} == {first + bytes((6, 0)), second + bytes((6, 0))}
+    assert card.resumed == list(range(1, 14)) and not card.frames
+    assert card.config == card.initial and card.word(TMSLOW) & CORE_RESET
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
@@ -379,8 +423,9 @@ def main():
     verify_candidate(args.build, symbols)
     verify_candidate(args.build, symbols, pinned=6)
     verify_candidate(args.build, symbols, pinned=6, rf_init=True)
+    verify_same_channel_access_points(args.build, symbols)
     mode = "linked scan slices" if args.live_scan else "LAN-only scanning"
-    print(f"ARM926 WLAN station: B6, SPROM, PIO, delayed ACK, cold retry, {mode} passed")
+    print(f"ARM926 WLAN station: B6, SPROM, PIO, delayed ACK, cold retry, {mode}, same-channel APs passed")
 
 
 if __name__ == "__main__":

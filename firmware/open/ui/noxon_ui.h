@@ -17,14 +17,16 @@ enum nx_keycode {
 };
 enum nx_action {
     NX_NONE, NX_OPEN_STREAM, NX_STOP_STREAM, NX_SET_VOLUME, NX_SET_BRIGHTNESS,
-    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN, NX_OPEN_TONE, NX_SET_TONE
+    NX_APPLY_NETWORK, NX_SAVE, NX_OPEN_UPDATE, NX_SCAN_WLAN, NX_OPEN_TONE, NX_SET_TONE,
+    NX_SCAN_WLAN_APS, NX_SELECT_WLAN_AP
 };
 enum nx_page {
     NX_MENU, NX_STATIONS, NX_NOW_PLAYING, NX_SETTINGS, NX_NETWORK_MENU,
     NX_BRIGHTNESS_MENU, NX_KEY_TEST, NX_UPDATE_MENU, NX_EDIT,
     NX_WLAN_SCAN = 10, /* Keep page IDs stable for the simulator and diagnostic clients. */
     NX_LANGUAGE_MENU, NX_CLOCK_MENU, NX_FAVORITES_VIEW, NX_CLOCK_INFO,
-    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18, NX_STANDBY, NX_TONE_MENU
+    NX_ALARMS, NX_ALARM_EDIT, NX_ABOUT, NX_SAVER_MENU = 18, NX_STANDBY, NX_TONE_MENU,
+    NX_WLAN_AP_MENU
 };
 enum nx_language_id { NX_LANG_DE, NX_LANG_EN, NX_LANG_ES, NX_LANG_FR, NX_LANGUAGE_COUNT };
 enum nx_network_mode { NX_LAN, NX_WLAN };
@@ -81,11 +83,21 @@ enum nx_mqtt_control_result nx_mqtt_control(enum nx_mqtt_action action, int pres
                                            int volume_percent, int brightness, int muted);
 enum { NX_ROWS = 8, NX_COLUMNS = 21, NX_SETTINGS_BYTES = 192 };
 enum { NX_SNAPSHOT_BYTES = 4096, NX_WLAN_SEED_BYTES = 32 };
-enum { NX_WLAN_SCAN_MAX = 16 };
+enum { NX_WLAN_SCAN_MAX = 16, NX_WLAN_AP_MAX = 16 };
 
 struct nx_wlan_network {
     char ssid[33];
     int secured;
+};
+
+struct nx_wlan_access_point {
+    uint8_t bssid[6];
+    uint8_t channel, current;
+};
+
+enum nx_wlan_ap_status {
+    NX_WLAN_AP_LIST, NX_WLAN_AP_STOP_FIRST, NX_WLAN_AP_FAILED,
+    NX_WLAN_AP_CONNECTED, NX_WLAN_AP_RESTORED
 };
 
 void nx_init(void);
@@ -94,6 +106,8 @@ void nx_init(void);
 void nx_enable_wlan_assistant(int available);
 /* Enable passive scan and profile staging while LAN remains active. */
 void nx_enable_wlan_scan_only(void);
+/* Expose manual access point selection for the connected WLAN profile. */
+void nx_enable_wlan_ap_selection(int available);
 /* Select the NOXON board's three fixed backlight levels after settings load. */
 void nx_use_discrete_brightness(void);
 void nx_use_fine_brightness(void);
@@ -145,6 +159,13 @@ void nx_wlan_scan_result(unsigned request, int success, const struct nx_wlan_net
                          unsigned count);
 /* The hardware scanner cannot borrow the radio during playback or a WLAN link. */
 void nx_wlan_scan_busy(unsigned request, int playing);
+/* A pending request ends when the user leaves the access point page. A scan
+ * result is supplied only after rejoining the prior WLAN connection. */
+int nx_wlan_ap_pending(unsigned request);
+void nx_wlan_ap_result(unsigned request, enum nx_wlan_ap_status status,
+                       const struct nx_wlan_access_point *aps, unsigned count);
+/* Copy the selected access point before leaving the UI action callback. */
+const struct nx_wlan_access_point *nx_wlan_ap_target(unsigned request);
 void nx_player_result(int state);
 void nx_player_result_for(unsigned request, int state);
 int nx_network_mode(void);

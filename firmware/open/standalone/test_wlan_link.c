@@ -3,6 +3,7 @@
 #include "board.h"
 #include "board_wlan.h"
 #include "wlan_link.h"
+#include "../ui/noxon_ui.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +22,8 @@ static uint16_t air_sequence;
 static unsigned starts, stops, queued, delivered;
 static unsigned drop_count;
 static bool active, pending, blocked, io_error, second_visible;
+static unsigned alternate_channel = 6, search_channels[2], search_count;
+static bool search_error, scan_error;
 static enum { BUSY, ACK, NO_ACK } completion;
 
 static size_t decode(uint8_t *dst, const char *hex)
@@ -38,11 +41,20 @@ uint32_t nx_board_millis(void *context) { (void)context; return now; }
 void nx_board_service(void) {}
 void nx_board_log(const char *text) { (void)text; }
 
+static size_t beacon(const uint8_t bssid[6], unsigned channel)
+{
+    size_t len = decode(rx, "80000000ffffffffffff0200000000010200000000010000000000000000000064003104"
+                            "000449454545010482848b9603010630140100000fac040100000fac040100000fac020000");
+    memcpy(rx + 10, bssid, 6);
+    memcpy(rx + 16, bssid, 6);
+    rx[50] = (uint8_t)channel; /* DS Parameter Set channel. */
+    return len;
+}
+
 bool nx_board_wlan_find(bool (*accept)(void *, const uint8_t *, size_t, unsigned), void *context)
 {
     assert(!active);
-    size_t len = decode(rx, "80000000ffffffffffff0200000000010200000000010000000000000000000064003104"
-                            "000449454545010482848b9603010630140100000fac040100000fac040100000fac020000");
+    size_t len = beacon(ap, 6);
     if (accept(context, rx, len, 6)) return true;
     assert(!accept(context, rx, len, 6)); /* a second beacon from the same AP */
     rx[15] = rx[21] = alternate[5];
@@ -51,6 +63,36 @@ bool nx_board_wlan_find(bool (*accept)(void *, const uint8_t *, size_t, unsigned
     assert(!accept(context, rx, len, 6)); /* wrong SSID */
     rx[38] = 'I';
     return second_visible && accept(context, rx, len, 6);
+}
+
+bool nx_board_wlan_visit_access_points(void (*visit)(void *, const uint8_t *, size_t, unsigned),
+                                       void *context)
+{
+    assert(!active);
+    size_t len = beacon(ap, 6);
+    visit(context, rx, len, 6);
+    visit(context, rx, len, 6);
+    len = beacon(alternate, alternate_channel);
+    visit(context, rx, len - 22, alternate_channel); /* no RSN */
+    rx[38] = 'Z';
+    visit(context, rx, len, alternate_channel); /* wrong SSID */
+    rx[38] = 'I';
+    visit(context, rx, len, alternate_channel);
+    return !scan_error;
+}
+
+enum nx_board_wlan_find_result nx_board_wlan_find_on_channel(
+    unsigned channel, bool (*accept)(void *, const uint8_t *, size_t, unsigned), void *context)
+{
+    assert(!active && search_count < sizeof search_channels / sizeof search_channels[0]);
+    search_channels[search_count++] = channel;
+    if (search_error) return NX_BOARD_WLAN_FIND_ERROR;
+    if ((!channel || channel == 6) && accept(context, rx, beacon(ap, 6), 6))
+        return NX_BOARD_WLAN_FOUND;
+    if ((!channel || channel == alternate_channel) &&
+        accept(context, rx, beacon(alternate, alternate_channel), alternate_channel))
+        return NX_BOARD_WLAN_FOUND;
+    return NX_BOARD_WLAN_NOT_FOUND;
 }
 
 bool nx_board_wlan_link_start(unsigned channel, const uint8_t bssid[6], uint8_t station[6])
@@ -224,6 +266,55 @@ static void open_link(void)
     completion = ACK;
     assert(nx_wlan_link_step(ethernet, NX_WLAN_RX_NORMAL) == NX_WLAN_LINK_UP);
     assert(!pending && !nx_wlan_link_stats().queued);
+}
+
+static void check_manual_selection(void)
+{
+    struct nx_wlan_access_point choices[3] = {0}, current;
+    struct nx_wpa2_ap candidate;
+    assert(!nx_wlan_link_current_ap(&current));
+    assert(nx_wlan_link_scan_aps("IEEE", choices, 3) == 2);
+    assert(!memcmp(choices[0].bssid, ap, 6) && choices[0].channel == 6 && !choices[0].current);
+    assert(!memcmp(choices[1].bssid, alternate, 6) && choices[1].channel == 6 && !choices[1].current);
+    assert(nx_wlan_link_scan_aps("IEEE", choices, 1) == 1);
+    assert(!nx_wlan_link_scan_aps("Other", choices, 3));
+
+    search_count = 0;
+    assert(nx_wlan_link_find_ap("IEEE", &choices[1], &candidate));
+    assert(search_count == 1 && search_channels[0] == 6);
+    assert(!memcmp(candidate.bssid, alternate, 6) && candidate.channel == 6);
+
+    alternate_channel = 11;
+    search_count = 0;
+    assert(nx_wlan_link_find_ap("IEEE", &choices[1], &candidate));
+    assert(search_count == 2 && search_channels[0] == 6 && search_channels[1] == 0);
+    assert(!memcmp(candidate.bssid, alternate, 6) && candidate.channel == 11);
+    alternate_channel = 6;
+
+    search_count = 0;
+    search_error = true;
+    assert(!nx_wlan_link_find_ap("IEEE", &choices[1], &candidate));
+    assert(search_count == 1 && !candidate.channel);
+    search_error = false;
+
+    search_count = 0;
+    struct nx_wlan_access_point missing = {.bssid = {2, 0, 0, 0, 0, 0xfe}, .channel = 6};
+    assert(!nx_wlan_link_find_ap("IEEE", &missing, &candidate));
+    assert(search_count == 2 && !candidate.channel);
+
+    scan_error = true;
+    assert(!nx_wlan_link_scan_aps("IEEE", choices, 3));
+    assert(!choices[0].channel && !choices[1].channel);
+    scan_error = false;
+
+    open_link();
+    assert(nx_wlan_link_current_ap(&current));
+    assert(current.current && current.channel == 6 && !memcmp(current.bssid, ap, 6));
+    assert(!nx_wlan_link_scan_aps("IEEE", choices, 3));
+    assert(!nx_wlan_link_find_ap("IEEE", &current, &candidate));
+    assert(nx_wlan_link_current_ap(&current));
+    nx_wlan_link_close();
+    assert(!nx_wlan_link_current_ap(&current));
 }
 
 static void check_queue(void)
@@ -452,9 +543,10 @@ int main(void)
     check_burst();
     check_queued_timeout();
     check_late_data_status();
+    check_manual_selection();
     connected();
     connected(); /* teardown leaves no stale acknowledgement or RX state */
     same_channel_fallback();
-    puts("WLAN scheduler: TX order, M4 gating, retry, rollover, timeouts, deauth, restart and station MAC passed");
+    puts("WLAN scheduler: TX order, retry, timeouts, recovery and manual AP selection passed");
     return 0;
 }

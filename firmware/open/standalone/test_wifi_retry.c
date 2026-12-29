@@ -12,8 +12,10 @@ static const struct nx_board board = {.mac = {2,0,0,0,0,1}};
 static const uint8_t station[6] = {2,0,0,0,0,2};
 static const uint8_t bssid[2][6] = {{2,0,0,0,0,3}, {2,0,0,0,0,4}};
 static const uint8_t stored[32] = {1,2,3}, zero[32] = {0};
-static uint8_t nonces[3][32], successors[3][32];
+static uint8_t nonces[4][32], successors[4][32];
 static unsigned scans, candidates, opens, saves, failed_save, leases, request;
+static unsigned ap_scans, connected_ap;
+static bool original_ap_missing, selected_ap_missing;
 static bool linked, wireless, active;
 static enum nx_wlan_link_state step;
 static uint32_t now;
@@ -81,7 +83,7 @@ void nx_net_configure(unsigned id, int dhcp, const struct nx_net_ipv4 *settings)
 static int save(void *context, const uint8_t data[NX_SNAPSHOT_BYTES], unsigned size)
 {
     (void)context;
-    assert(data && size == 2048 && saves < 3 && scans == saves + 1);
+    assert(data && size == 2048 && saves < 4 && scans == saves + 1);
     assert(nx_wlan_get_seed(successors[saves]));
     return ++saves != failed_save;
 }
@@ -95,6 +97,7 @@ bool nx_wlan_link_find(const char *ssid, const uint8_t exclude[6], struct nx_wpa
         assert(!exclude && wireless && !linked && scans == opens && opens < 3);
         unsigned index = !strcmp(ssid, other.ssid);
         assert(index || !strcmp(ssid, "IEEE"));
+        if (original_ap_missing) index = 1;
         memcpy(ap->bssid, bssid[index], 6);
         ++scans;
         return true;
@@ -116,11 +119,46 @@ bool nx_wlan_link_find(const char *ssid, const uint8_t exclude[6], struct nx_wpa
     return ++scans <= candidates;
 }
 
+bool nx_wlan_link_current_ap(struct nx_wlan_access_point *ap)
+{
+    if (!active) return false;
+    memcpy(ap->bssid, bssid[connected_ap], 6);
+    ap->channel = 6;
+    ap->current = 1;
+    return true;
+}
+
+unsigned nx_wlan_link_scan_aps(const char *ssid, struct nx_wlan_access_point *aps, unsigned capacity)
+{
+    assert(!active && !linked && !strcmp(ssid, "IEEE") && capacity >= 2);
+    ++ap_scans;
+    for (unsigned i = 0; i < 2; ++i) {
+        memcpy(aps[i].bssid, bssid[i], 6);
+        aps[i].channel = 6;
+        aps[i].current = 0;
+    }
+    return 2;
+}
+
+bool nx_wlan_link_find_ap(const char *ssid, const struct nx_wlan_access_point *target,
+                         struct nx_wpa2_ap *ap)
+{
+    assert(!active && !linked && !strcmp(ssid, "IEEE") && target->channel == 6);
+    bool selecting = radio.wlan_ap.phase == AP_JOIN_SELECTED;
+    assert(!memcmp(target->bssid, bssid[selecting], 6));
+    if (selecting ? selected_ap_missing : original_ap_missing) return false;
+    ++scans;
+    *ap = (struct nx_wpa2_ap){.rates = {130,132,139,150,12}, .rate_count = 5, .channel = 6};
+    memcpy(ap->bssid, target->bssid, 6);
+    return true;
+}
+
 bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8_t snonce[32])
 {
-    assert(!active && opens < 3 && scans == opens + 1);
+    assert(!active && opens < 4 && scans == opens + 1);
     bool replacement = !strcmp(nx_config_text(NX_SSID), other.ssid);
-    unsigned index = replacement || (radio.wifi_second && !retry_same);
+    unsigned index = replacement || (radio.wifi_second && !retry_same) || original_ap_missing ||
+                     radio.wlan_ap.phase == AP_JOIN_SELECTED;
     assert(index < 2 && !memcmp(ap->bssid, bssid[index], 6));
     assert(!strcmp(psk, replacement ? "adgjmptw" : "password"));
     assert(!radio.settings_ready || saves == scans);
@@ -128,6 +166,7 @@ bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8
     for (unsigned i = 0; i < opens; ++i) assert(memcmp(snonce, nonces[i], 32));
     memcpy(nonces[opens++], snonce, 32);
     active = true;
+    connected_ap = index;
     return true;
 }
 
@@ -148,6 +187,8 @@ static void dispatch(void)
     while ((action = nx_poll())) {
         if (action == NX_APPLY_NETWORK) configure(&radio, nx_action_id());
         if (action == NX_SCAN_WLAN) queue_wlan_scan(&radio, nx_action_id());
+        if (action == NX_SCAN_WLAN_APS || action == NX_SELECT_WLAN_AP)
+            queue_access_point(&radio, nx_action_id(), action == NX_SELECT_WLAN_AP);
     }
 }
 
@@ -162,6 +203,8 @@ static void begin(unsigned count, bool browser, bool storage)
     radio.settings_ready = storage;
     candidates = count;
     scans = opens = saves = failed_save = leases = 0;
+    ap_scans = connected_ap = 0;
+    original_ap_missing = selected_ap_missing = false;
     slices = cold_scans = polls = rx = 0;
     slice_result = 1;
     active = wireless = retry_same = false;
@@ -225,6 +268,86 @@ static void check_live(void)
     assert(radio.wifi == WIFI_READY && active && wireless && linked && !radio.lan_selected);
     assert(nx_network_status() == NX_NET_UP && nx_network_mode() == NX_WLAN);
     assert(!radio.wlan_request && !cold_scans && opens == 1 && leases == 1 && saves == 1);
+}
+
+static void open_access_points(void)
+{
+    begin(2, false, true);
+    join_current();
+    nx_enable_wlan_ap_selection(1);
+    nx_key(NX_SETTINGS_KEY);
+    nx_key(NX_OK);
+    nx_key(NX_DOWN);
+    nx_key(NX_DOWN);
+    nx_key(NX_OK);
+    assert(nx_page() == NX_WLAN_AP_MENU);
+    nx_key(NX_OK);
+    dispatch();
+    assert(radio.wlan_ap.phase == AP_QUEUE_SCAN);
+}
+
+static void test_access_points(void)
+{
+    open_access_points();
+    nx_key(NX_BACK);
+    service_wifi(&radio);
+    check_live();
+    assert(!ap_scans);
+
+    open_access_points();
+    radio.player_request = 1;
+    service_wifi(&radio);
+    check_live();
+    assert(!ap_scans && radio.wlan_ap.phase == AP_IDLE);
+
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        open_access_points();
+        unsigned scan_request = radio.wlan_ap.request;
+        service_wifi(&radio);
+        assert(ap_scans == 1 && !linked && radio.wifi == WIFI_ASSOCIATE &&
+               radio.wlan_ap.phase == AP_REJOIN_SCAN && nx_wlan_ap_pending(scan_request));
+        service_wifi(&radio);
+        network_status(&radio, request, NX_NET_UP, "192.0.2.1");
+        assert(!nx_wlan_ap_pending(scan_request) && radio.wlan_ap.phase == AP_IDLE &&
+               radio.wifi == WIFI_READY && connected_ap == 0);
+
+        nx_key(NX_DOWN);
+        nx_key(NX_OK);
+        dispatch();
+        assert(radio.wlan_ap.phase == AP_QUEUE_SWITCH);
+        selected_ap_missing = scenario == 1;
+        service_wifi(&radio);
+        if (scenario == 2) {
+            step = NX_WLAN_LINK_ERROR;
+            service_wifi(&radio);
+        } else if (scenario == 3) {
+            nx_key(NX_BACK);
+        } else if (scenario == 4) {
+            dhcp_timeout();
+        }
+        if (scenario && scenario != 3)
+            assert(radio.wlan_ap.phase == AP_RESTORE && !linked);
+        if (scenario) {
+            service_wifi(&radio);
+            assert(radio.wifi == WIFI_ASSOCIATE && connected_ap == 0);
+        }
+        step = NX_WLAN_LINK_UP;
+        service_wifi(&radio);
+        assert(radio.wifi == WIFI_ADDRESS);
+        network_status(&radio, request, NX_NET_UP, "192.0.2.1");
+        assert(radio.wifi == WIFI_READY && radio.wlan_ap.phase == AP_IDLE);
+        assert(connected_ap == (scenario == 0) && scans == saves && saves == opens);
+        assert(nx_network_mode() == NX_WLAN && !strcmp(nx_config_text(NX_SSID), "IEEE") &&
+               !strcmp(nx_wifi_key(), "password") && radio.wifi_config == request);
+    }
+
+    open_access_points();
+    original_ap_missing = true;
+    unsigned scan_request = radio.wlan_ap.request;
+    service_wifi(&radio);
+    assert(radio.wlan_ap.phase == AP_REJOIN_ANY_SCAN && !linked);
+    join_current();
+    assert(connected_ap == 1 && radio.wlan_ap.phase == AP_IDLE && !nx_wlan_ap_pending(scan_request));
 }
 
 #ifdef NX_LIVE_SCAN
@@ -439,6 +562,8 @@ int main(void)
     dispatch();
     assert(opens == 1 && !nx_wlan_get_seed(NULL));
     check_lan(); /* explicit cancellation wipes the unused branch */
+    test_access_points();
+    puts("WLAN radio: same-SSID scan, exact switch, cancellation and rollback passed");
 #ifdef NX_LIVE_SCAN
     test_live_scan();
     puts("WLAN radio: live scan, cancel, busy, cold recovery, WLAN rollback, DHCP and LAN restore passed");

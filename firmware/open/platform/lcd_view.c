@@ -520,7 +520,8 @@ static void clock_row(uint8_t *f, int row, const char *s)
 static const uint8_t *network_icon(const char *s)
 {
     if (begins(s, nx_label(NXL_SCAN))) return search;
-    if (begins(s, nx_label(NXL_MODE_WLAN)) || begins(s, nx_label(NXL_SSID))) return antenna;
+    if (begins(s, nx_label(NXL_MODE_WLAN)) || begins(s, nx_label(NXL_SSID)) ||
+        begins(s, nx_label(NXL_AP_LIST))) return antenna;
     if (begins(s, nx_label(NXL_PSK))) return locked;
     if (begins(s, nx_label(NXL_CONNECT)) || begins(s, nx_label(NXL_APPLY)) ||
         begins(s, nx_label(NXL_STAGE))) return done;
@@ -747,6 +748,17 @@ void nx_lcd_draw_ui_time(uint8_t *frame, const char *(*line)(int row), const cha
             if (row == 7 && !footer_status) center(frame, 56, s);
         } else if (page == NX_NETWORK_MENU || page == NX_WLAN_SCAN) {
             networks(frame, page, row, s);
+        } else if (page == NX_WLAN_AP_MENU) {
+            if (row <= 5 && length(s)) {
+                unsigned y = 6 + 8 * row;
+                text(frame, 1, y, s);
+                if (*s == '>') strip(frame, 0, y, NX_LCD_WIDTH, 0xff);
+            }
+            if (row == 6 && length(s)) {
+                footer_status = true;
+                footer(frame, s);
+            }
+            if (row == 7 && !footer_status) footer(frame, s);
         } else if (page == NX_EDIT) {
             editor(frame, row, s);
         } else if (page == NX_BRIGHTNESS_MENU) {

@@ -423,6 +423,7 @@ struct scan_counts {
 
 struct scan_target {
     bool (*accept)(void *, const uint8_t *, size_t, unsigned);
+    void (*visit)(void *, const uint8_t *, size_t, unsigned);
     void *context;
     unsigned channel;
     bool found;
@@ -467,10 +468,13 @@ static bool scan_channel(const struct nx_d11_io *io, struct nx_d11_pio_rx *rx, u
             unsigned rx_channel = frame.channel ? frame.channel : channel;
             if (nx_wlan_scan_feed(scan, frame.mpdu, frame.length, rx_channel, 0))
                 ++counts->accepted;
-            if (target && (!target->channel || target->channel == rx_channel) &&
-                target->accept(target->context, frame.mpdu, frame.length, rx_channel)) {
-                target->found = true;
-                break;
+            if (target && (!target->channel || target->channel == rx_channel)) {
+                if (target->visit)
+                    target->visit(target->context, frame.mpdu, frame.length, rx_channel);
+                else if (target->accept(target->context, frame.mpdu, frame.length, rx_channel)) {
+                    target->found = true;
+                    break;
+                }
             }
         }
         if (target && target->found) break;
@@ -652,7 +656,7 @@ static bool run_scan(unsigned request, struct scan_target *target)
             nx_board_log("WLAN candidate OEM RF setup failed\r\n");
         else if (!configure_rx_antenna(&io)) nx_board_log("WLAN RX antenna setup failed\r\n");
         else ready = scan_pass(&io, &rx, mac, &scan, &counts, target);
-        if (ready && !rf_init && (target ? !target->found : !scan.count)) {
+        if (ready && !rf_init && (target && target->accept ? !target->found : !scan.count)) {
             if (nx_bcm4318_read_sprom(&card, wait_us, &sprom)) {
                 uint16_t boardflags = sprom.words[0x72 / 2];
                 nx_board_log("WLAN OEM RX fallback\r\n");
@@ -699,6 +703,22 @@ bool nx_board_wlan_find(bool (*accept)(void *, const uint8_t *, size_t, unsigned
     nx_board_log("WLAN: Suche auf allen Kanaelen\r\n");
     target.channel = 0;
     return run_scan(0, &target) && target.found;
+}
+
+bool nx_board_wlan_visit_access_points(void (*visit)(void *, const uint8_t *, size_t, unsigned),
+                                       void *context)
+{
+    struct scan_target target = {.visit = visit, .context = context};
+    return visit && run_scan(0, &target);
+}
+
+enum nx_board_wlan_find_result nx_board_wlan_find_on_channel(
+    unsigned channel, bool (*accept)(void *, const uint8_t *, size_t, unsigned), void *context)
+{
+    if (!accept || channel > LAST_CHANNEL) return NX_BOARD_WLAN_FIND_ERROR;
+    struct scan_target target = {.accept = accept, .context = context, .channel = channel};
+    if (!run_scan(0, &target)) return NX_BOARD_WLAN_FIND_ERROR;
+    return target.found ? NX_BOARD_WLAN_FOUND : NX_BOARD_WLAN_NOT_FOUND;
 }
 
 static struct {

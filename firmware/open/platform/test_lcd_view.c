@@ -657,6 +657,33 @@ static void screensaver_alarm_minute(void)
     assert(nx_poll() == NX_OPEN_STREAM && nx_action_value() == 5);
 }
 
+static void wlan_access_point_graphics(void)
+{
+    static const struct nx_wlan_access_point aps[] = {
+        {{0x02, 0x12, 0x34, 0x56, 0x78, 0xab}, 6, 1},
+        {{0x02, 0x12, 0x34, 0x56, 0x78, 0xac}, 11, 0},
+    };
+    nx_init();
+    nx_enable_wlan_assistant(1);
+    nx_enable_wlan_ap_selection(1);
+    assert(nx_apply_network(NX_WLAN, 1, "Heimnetz", "Testschluessel", "", "", "", ""));
+    while (nx_poll()) {}
+    nx_network_result(NX_NET_UP, "192.0.2.43");
+    nx_key(NX_SETTINGS_KEY);
+    nx_key(NX_OK);
+    nx_key(NX_DOWN);
+    nx_key(NX_DOWN);
+    nx_key(NX_OK);
+    nx_key(NX_OK);
+    assert(nx_poll() == NX_SCAN_WLAN_APS);
+    draw(NX_WLAN_AP_MENU);
+    check_text(1, 30, "WLAN kurz getrennt");
+    nx_wlan_ap_result(nx_action_id(), NX_WLAN_AP_LIST, aps, 2);
+    draw(NX_WLAN_AP_MENU);
+    check_text(1, 22, " 11 02:12:34:56:78:AC");
+    assert(pixel(0, 14) && !pixel(0, 22));
+}
+
 int main(void)
 {
     memset(&screen, 0xa5, sizeof screen);
@@ -681,6 +708,7 @@ int main(void)
     wifi_buffer_and_address();
     standby_lcd();
     screensaver_alarm_minute();
+    wlan_access_point_graphics();
     puts("LCD graphics: favorites, radio clock, playback, brightness, keys, maintenance, network, WiFi scan, masking, languages, About and row service OK");
     return 0;
 }

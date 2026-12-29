@@ -228,6 +228,25 @@ bool nx_wlan_link_find(const char *ssid, const uint8_t exclude[6], struct nx_wpa
     (void)ssid; (void)exclude; (void)ap;
     return false;
 }
+unsigned nx_wlan_link_scan_aps(const char *ssid, struct nx_wlan_access_point *aps, unsigned capacity)
+{
+    (void)ssid; (void)aps; (void)capacity;
+    assert(!"unexpected access point scan");
+    return 0;
+}
+bool nx_wlan_link_find_ap(const char *ssid, const struct nx_wlan_access_point *target,
+                         struct nx_wpa2_ap *ap)
+{
+    (void)ssid; (void)target; (void)ap;
+    assert(!"unexpected access point search");
+    return false;
+}
+bool nx_wlan_link_current_ap(struct nx_wlan_access_point *ap)
+{
+    (void)ap;
+    assert(!"unexpected access point query");
+    return false;
+}
 bool nx_wlan_link_open(const struct nx_wpa2_ap *ap, const char *psk, const uint8_t snonce[32])
 {
     (void)ap; (void)psk; (void)snonce;

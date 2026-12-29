@@ -21,6 +21,10 @@ extern const char nx_web_page_start[], nx_web_page_end[];
 #include "mp3_buffer.h"
 #include <string.h>
 enum wifi_phase { WIFI_IDLE, WIFI_PREPARE, WIFI_ASSOCIATE, WIFI_ADDRESS, WIFI_READY };
+enum access_point_phase {
+    AP_IDLE, AP_QUEUE_SCAN, AP_QUEUE_SWITCH, AP_REJOIN_SCAN,
+    AP_JOIN_SELECTED, AP_RESTORE, AP_REJOIN_ANY, AP_REJOIN_ANY_SCAN
+};
 enum { AUDIO_RX_INTERVAL_MS = 100 };
 #endif
 #ifdef NX_BOARD_TLS
@@ -118,6 +122,11 @@ struct standalone_radio {
     bool wifi_unicast_dhcp, wifi_basic_rates, wifi_second, wifi_fresh;
     bool wifi_cck, wifi_retry_address, stream_uses_wlan;
     unsigned rate_profile, buffer_profile;
+    struct {
+        enum access_point_phase phase;
+        unsigned request, count;
+        struct nx_wlan_access_point original, target, list[NX_WLAN_AP_MAX];
+    } wlan_ap;
 #if defined(NX_BOARD_AUDIO) && defined(__arm__)
     uint64_t wifi_ticks, net_ticks, audio_ticks;
 #endif
@@ -268,6 +277,41 @@ static void report_wlan(enum nx_web_wlan_state state)
 #else
     (void)state;
 #endif
+}
+
+static void finish_access_point(struct standalone_radio *r, enum nx_wlan_ap_status status)
+{
+    unsigned request = r->wlan_ap.request;
+    if (!request) return;
+    r->wlan_ap.phase = AP_IDLE;
+    r->wlan_ap.request = 0;
+    if (status == NX_WLAN_AP_LIST) {
+        nx_wlan_ap_result(request, status, r->wlan_ap.list, r->wlan_ap.count);
+    } else {
+        struct nx_wlan_access_point current;
+        bool have_current = (status == NX_WLAN_AP_CONNECTED || status == NX_WLAN_AP_RESTORED) &&
+                            nx_wlan_link_current_ap(&current);
+        nx_wlan_ap_result(request, status, have_current ? &current : NULL, have_current);
+    }
+    r->ui_pending = true;
+}
+
+static void queue_access_point(void *context, unsigned request, int select)
+{
+    struct standalone_radio *r = context;
+    if (!nx_wlan_ap_pending(request)) return;
+    if (r->wlan_ap.phase != AP_IDLE) {
+        nx_wlan_ap_result(request, NX_WLAN_AP_FAILED, NULL, 0);
+        r->ui_pending = true;
+        return;
+    }
+    if (select) {
+        const struct nx_wlan_access_point *target = nx_wlan_ap_target(request);
+        if (!target) return;
+        r->wlan_ap.target = *target;
+    }
+    r->wlan_ap.request = request;
+    r->wlan_ap.phase = select ? AP_QUEUE_SWITCH : AP_QUEUE_SCAN;
 }
 #endif
 
@@ -460,6 +504,7 @@ static void configure(void *context, unsigned request)
         return;
     }
 #ifdef NX_BOARD_WPA2
+    finish_access_point(r, NX_WLAN_AP_FAILED);
     reset_candidates(r);
 #ifdef NX_LIVE_SCAN
     r->scan_guard = false;
@@ -733,6 +778,37 @@ static void maintenance(void *context, const char *address)
     nx_board_log("Firmware-Wiederherstellung: Bootloader\r\n");
 }
 
+#ifdef NX_BOARD_WPA2
+static void access_point_connected(struct standalone_radio *r)
+{
+    switch (r->wlan_ap.phase) {
+    case AP_REJOIN_ANY_SCAN:
+    case AP_REJOIN_SCAN: {
+        struct nx_wlan_access_point current;
+        if (nx_wlan_link_current_ap(&current)) {
+            unsigned index = 0;
+            while (index < r->wlan_ap.count && memcmp(r->wlan_ap.list[index].bssid, current.bssid, 6))
+                ++index;
+            if (index == NX_WLAN_AP_MAX) --index;
+            if (index == r->wlan_ap.count) ++r->wlan_ap.count;
+            current.current = 1;
+            r->wlan_ap.list[index] = current;
+        }
+        finish_access_point(r, NX_WLAN_AP_LIST);
+        break;
+    }
+    case AP_JOIN_SELECTED:
+        finish_access_point(r, NX_WLAN_AP_CONNECTED);
+        break;
+    case AP_RESTORE:
+    case AP_REJOIN_ANY:
+        finish_access_point(r, NX_WLAN_AP_RESTORED);
+        break;
+    default: break;
+    }
+}
+#endif
+
 static void network_status(void *context, unsigned request, int state, const char *address)
 {
     struct standalone_radio *r = context;
@@ -747,6 +823,7 @@ static void network_status(void *context, unsigned request, int state, const cha
             r->wifi = WIFI_READY;
             reset_candidates(r);
             report_wlan(NX_WEB_WLAN_CONNECTED);
+            access_point_connected(r);
         }
 #endif
     }
@@ -804,6 +881,10 @@ static bool station_rates(struct standalone_radio *r, struct nx_wpa2_ap *ap)
 static bool find_candidate(struct standalone_radio *r, struct nx_wpa2_ap *ap)
 {
     const char *ssid = nx_config_text(NX_SSID);
+    if (r->wlan_ap.phase == AP_JOIN_SELECTED)
+        return nx_wlan_link_find_ap(ssid, &r->wlan_ap.target, ap);
+    if (r->wlan_ap.phase == AP_REJOIN_SCAN || r->wlan_ap.phase == AP_RESTORE)
+        return nx_wlan_link_find_ap(ssid, &r->wlan_ap.original, ap);
     if (nx_wlan_link_find(ssid, r->wifi_second ? r->wifi_first : NULL, ap)) return true;
     /* A pinned channel may contain a single AP. If it already completed
      * WPA2, let it compete again after a pre-lease link failure. The fresh
@@ -853,8 +934,72 @@ static enum wpa_start_result wpa_start(struct standalone_radio *r)
     return result;
 }
 
+static void reconnect_access_point(struct standalone_radio *r, enum access_point_phase phase)
+{
+    nx_net_link(0);
+    nx_wlan_link_close();
+#ifdef NX_LIVE_SCAN
+    r->scan_guard = false;
+#endif
+    reset_candidates(r);
+    r->wlan_ap.phase = phase;
+    r->wifi = WIFI_PREPARE;
+    nx_device_net(r->wifi_config, NX_NET_CONNECTING, "");
+    report_wlan(NX_WEB_WLAN_CONNECTING);
+    r->ui_pending = true;
+}
+
+static void service_access_point(struct standalone_radio *r)
+{
+    enum access_point_phase phase = r->wlan_ap.phase;
+    if (phase == AP_JOIN_SELECTED && !nx_wlan_ap_pending(r->wlan_ap.request)) {
+        reconnect_access_point(r, AP_RESTORE);
+        return;
+    }
+    if (phase != AP_QUEUE_SCAN && phase != AP_QUEUE_SWITCH) return;
+    if (!nx_wlan_ap_pending(r->wlan_ap.request)) {
+        finish_access_point(r, NX_WLAN_AP_FAILED);
+        return;
+    }
+    if (r->player_request || r->audio_token) {
+        finish_access_point(r, NX_WLAN_AP_STOP_FIRST);
+        return;
+    }
+    if (r->lan_selected || r->wifi != WIFI_READY ||
+        !nx_wlan_link_current_ap(&r->wlan_ap.original)) {
+        finish_access_point(r, NX_WLAN_AP_FAILED);
+        return;
+    }
+    if (phase == AP_QUEUE_SWITCH) {
+        if (!memcmp(r->wlan_ap.target.bssid, r->wlan_ap.original.bssid, 6)) {
+            finish_access_point(r, NX_WLAN_AP_CONNECTED);
+            return;
+        }
+        reconnect_access_point(r, AP_JOIN_SELECTED);
+        return;
+    }
+    reconnect_access_point(r, AP_REJOIN_SCAN);
+    r->wlan_ap.count = nx_wlan_link_scan_aps(nx_config_text(NX_SSID),
+                                          r->wlan_ap.list, NX_WLAN_AP_MAX);
+}
+
 static void wifi_failed(struct standalone_radio *r, enum nx_web_wlan_state reason)
 {
+    if (reason != NX_WEB_WLAN_STORAGE_FAILED) {
+        switch (r->wlan_ap.phase) {
+        case AP_JOIN_SELECTED:
+            reconnect_access_point(r, AP_RESTORE);
+            return;
+        case AP_REJOIN_SCAN:
+            reconnect_access_point(r, AP_REJOIN_ANY_SCAN);
+            return;
+        case AP_RESTORE:
+            reconnect_access_point(r, AP_REJOIN_ANY);
+            return;
+        default: break;
+        }
+    }
+    finish_access_point(r, NX_WLAN_AP_FAILED);
     if (!r->lan_selected) nx_net_link(0);
     nx_wlan_link_close();
     r->wifi = WIFI_IDLE;
@@ -872,7 +1017,8 @@ static void wifi_failed(struct standalone_radio *r, enum nx_web_wlan_state reaso
 
 static void try_next_ap(struct standalone_radio *r)
 {
-    if (r->wifi_second || r->wifi == WIFI_READY) {
+    if (r->wifi_second || r->wifi == WIFI_READY || r->wlan_ap.phase == AP_JOIN_SELECTED ||
+        r->wlan_ap.phase == AP_REJOIN_SCAN || r->wlan_ap.phase == AP_RESTORE) {
         wifi_failed(r, NX_WEB_WLAN_FAILED);
         return;
     }
@@ -922,6 +1068,7 @@ static bool audio_priority(const struct standalone_radio *r)
 
 static void service_wifi(struct standalone_radio *r)
 {
+    if (r->wlan_ap.request) service_access_point(r);
     if (r->wifi == WIFI_IDLE) return;
     if (r->wifi == WIFI_PREPARE) {
         enum wpa_start_result result = wpa_start(r);
@@ -1866,6 +2013,9 @@ void nx_standalone_main(void)
 #ifdef NX_BOARD_WLAN_FW_DIAG
         .scan_wlan = queue_wlan_scan,
 #endif
+#ifdef NX_BOARD_WPA2
+        .wlan_ap = queue_access_point,
+#endif
     };
     const struct nx_net_ops net = {
         .context = &radio, .millis = nx_board_millis, .random = nx_board_random,
@@ -1901,6 +2051,7 @@ void nx_standalone_main(void)
         nx_net_ntp_set_server(nx_clock_config()->server);
 #ifdef NX_BOARD_WPA2
     nx_enable_wlan_assistant(1);
+    nx_enable_wlan_ap_selection(1);
     radio.wifi_unicast_dhcp = true;
     nx_wpa2_set_service(nx_board_service);
 #elif defined(NX_BOARD_WLAN_FW_DIAG)
