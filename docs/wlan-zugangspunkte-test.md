@@ -1,6 +1,12 @@
 # Prüfnotiz zur manuellen WLAN-Zugangspunktwahl
 
-Am NOXON 90elf wurde `openNoxon-test-manual-ap`, Build `2026-12-28T11:00:00`, per LAN installiert. Der Bootloader bestätigte den vollständigen Upload und die Prüfsummen vor dem einmaligen Schreibvorgang. UART und Geräte-API bestätigten den neuen Build sowie die vorhandenen Sender, Alarme und WLAN-Einstellungen. Das geprüfte v0.1.2-Paket lag für die Rückkehr bereit. [Installation und Wiederherstellung](update.md)
+Am NOXON 90elf wurde `openNoxon-test-manual-ap`, Build `2026-12-28T11:00:00`, per LAN installiert. Der Bootloader bestätigte den vollständigen Upload und die Prüfsummen vor dem einmaligen Schreibvorgang. UART und Geräte-API bestätigten den neuen Build sowie die vorhandenen Sender, Alarme und WLAN-Einstellungen. Das geprüfte v0.1.2-Paket lag für die Rückkehr bereit.
+
+## Testbuild installieren
+
+Lade das passende Installationspaket für **v0.1.3-manual-ap.1** und prüfe seinen SHA-256-Wert anhand der Prüfsummen im Release. Das Kit erzeugt mit deinem TerraTec-Originalpaket 6921 lokal die bytegleiche getestete BCD und prüft deren SHA-256. [Vorabversion und Prüfsummen](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.3-manual-ap.1)
+
+Sichere die Einstellungen und folge den LAN-Update-Schritten ab Abschnitt 3 der Installationsanleitung. Prüfe vor **Ok** im Bootloader **New Firmware Date** auf **2026-12-28 11:00:00**. Nach dem Neustart zeigt **Einstellungen → About** den Build `openNoxon-test-manual-ap`. Die regulären Downloads in der Installationsanleitung gehören zum stabilen Release **v0.1.2**. [Einstellungen sichern](update.md#vor-einem-update-von-opennoxon) · [LAN-Update öffnen](update.md#3-die-update-seite-des-radios-öffnen) · [Stabiler Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2)
 
 BCD SHA-256 `b3b03b07762d0bf6818b56859bdeeb8034ae8bf32a39227f077b5f3e351c2e10`, Header-CRC `A1A054B6`, Anwendungs-CRC `BBA86A6F`.
 
@@ -27,6 +33,8 @@ Mit der vorübergehend aktivierten CCK-Diagnose bestätigte B beim automatischen
 | Früherer v0.1.2-Build, separater Testzugangspunkt auf Kanal 6 | 192,992 s | Keine PCM-Lücken. Separater Wiedergabetest ohne manuelle Zugangspunktwahl. |
 
 Auf A bestätigte TCP im Mittel 14.394 B/s. Der Sender übertrug 365.684 TCP-Nutzbytes erneut. Der komprimierte Vorpuffer war am letzten Messpunkt leer. Die CCK-Einstellung wurde anschließend zurückgesetzt. Der Testbuild blieb installiert. Das Radio war wieder mit A verbunden, die Uhransicht aktiv, der Player gestoppt und die temporäre Test-URL gelöscht. [Hintergrund zu WLAN-Audio](wlan-audio.md)
+
+Die offenen WLAN-Befunde werden in den Issues weiterverfolgt. [MP3-Aussetzer #7](https://github.com/g3orgs/openNoxon/issues/7) · [AP-Anmeldung #8](https://github.com/g3orgs/openNoxon/issues/8) · [AAC-Wiedergabe #1](https://github.com/g3orgs/openNoxon/issues/1)
 
 ## Test wiederholen
 

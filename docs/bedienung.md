@@ -87,7 +87,7 @@ Das Radio unterstützt **2,4 GHz mit WPA2-Personal (PSK, AES/CCMP)**. Der geprü
 
 ### Im selben WLAN den Zugangspunkt wechseln
 
-Der Menüpunkt **Zugangspunkte** gehört zum Entwicklungsstand. Die aktuelle Veröffentlichung bleibt v0.1.2. [Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2)
+Der Menüpunkt **Zugangspunkte** ist in der Vorabversion **v0.1.3-manual-ap.1** enthalten. Deren Installationspaket erzeugt mit deinem TerraTec-Originalpaket 6921 lokal die bytegleiche BCD des geprüften Builds `openNoxon-test-manual-ap`. Der stabile Release ist **v0.1.2**. [Vorabversion](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.3-manual-ap.1) · [Stabiler Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2)
 
 1. Stoppe die Wiedergabe und öffne bei bestehender WLAN-Verbindung **Einstellungen → Netzwerk → Zugangspunkte**. Mit **Zurück** kannst du das Menü vor der Suche verlassen, während das Radio verbunden bleibt.
 2. Bestätige **Suche starten** mit **OK**. Das Radio trennt die Verbindung für die Suche nach passenden 2,4-GHz-Zugangspunkten mit demselben WLAN-Namen. Danach meldet es sich wieder an und zeigt Kanal und BSSID an. Die BSSID ist die Funkadresse des Zugangspunkts. `*` kennzeichnet die aktive Verbindung. Steht der Auswahlpfeil auf dieser Zeile, steht im Statusfeld **Aktuell verbunden**. Mit **Zurück** verlässt du die Suche. Das Radio setzt die Wiederanmeldung fort.
