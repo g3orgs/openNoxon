@@ -1,6 +1,6 @@
 # Prüfnotiz zur manuellen WLAN-Zugangspunktwahl
 
-Am NOXON 90elf wurde `openNoxon-test-manual-ap`, Build `2026-12-28T11:00:00`, per LAN installiert. Der Bootloader bestätigte den vollständigen Upload und die Prüfsummen vor dem einmaligen Schreibvorgang. UART und Geräte-API bestätigten den neuen Build sowie die vorhandenen Sender, Alarme und WLAN-Einstellungen. Das geprüfte v0.1.2-Paket lag für die Rückkehr bereit.
+Am NOXON 90elf wurde `openNoxon-test-manual-ap`, Build `2026-12-28T11:00:00`, per LAN installiert. Der Bootloader bestätigte den vollständigen Upload und die Prüfsummen vor dem einmaligen Schreibvorgang. UART und Geräte-API bestätigten den neuen Build sowie die vorhandenen Sender, Alarme und WLAN-Einstellungen. Bei einer späteren Prüfung wurde das Radio über LAN erfolgreich auf **v0.1.2** zurückgesetzt. Sender, Alarme und Netzwerkprofile blieben erhalten. [Rückkehr zur stabilen Firmware](update.md#von-der-wlan-vorabversion-zu-v012-zurückkehren)
 
 ## Testbuild installieren
 
@@ -32,7 +32,7 @@ Mit der vorübergehend aktivierten CCK-Diagnose bestätigte B beim automatischen
 | AP-Testbuild, WLAN über B | — | Wiedergabe mangels vollständiger Verbindung nicht gestartet. |
 | Früherer v0.1.2-Build, separater Testzugangspunkt auf Kanal 6 | 192,992 s | Keine PCM-Lücken. Separater Wiedergabetest ohne manuelle Zugangspunktwahl. |
 
-Auf A bestätigte TCP im Mittel 14.394 B/s. Der Sender übertrug 365.684 TCP-Nutzbytes erneut. Der komprimierte Vorpuffer war am letzten Messpunkt leer. Die CCK-Einstellung wurde anschließend zurückgesetzt. Der Testbuild blieb installiert. Das Radio war wieder mit A verbunden, die Uhransicht aktiv, der Player gestoppt und die temporäre Test-URL gelöscht. [Hintergrund zu WLAN-Audio](wlan-audio.md)
+Auf A bestätigte TCP im Mittel 14.394 B/s. Der Sender übertrug 365.684 TCP-Nutzbytes erneut. Der komprimierte Vorpuffer war am letzten Messpunkt leer. Die CCK-Einstellung wurde anschließend zurückgesetzt. Am Ende dieser Messreihe lief noch der Testbuild. Das Radio war wieder mit A verbunden, die Uhransicht aktiv, der Player gestoppt und die temporäre Test-URL gelöscht. [Hintergrund zu WLAN-Audio](wlan-audio.md)
 
 Die offenen WLAN-Befunde werden in den Issues weiterverfolgt. [MP3-Aussetzer #7](https://github.com/g3orgs/openNoxon/issues/7) · [AP-Anmeldung #8](https://github.com/g3orgs/openNoxon/issues/8) · [AAC-Wiedergabe #1](https://github.com/g3orgs/openNoxon/issues/1)
 

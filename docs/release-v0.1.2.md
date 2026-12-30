@@ -1,6 +1,6 @@
 # openNoxon v0.1.2
 
-Für das **TerraTec NOXON 90elf V1.4** mit Bootloader **2.6856**. Der Release enthält die am Gerät geprüfte Firmware. Unter **Einstellungen → About** steht **`openNoxon-test-alarm-autosave`**. Das Build-Datum im Bootloader lautet **2026-12-27 16:51:10**.
+Die empfohlene stabile Firmware für das **TerraTec NOXON 90elf V1.4** mit Bootloader **2.6856**. Unter **Einstellungen → About** steht **`openNoxon-test-alarm-autosave`**. Das Build-Datum im Bootloader lautet **2026-12-27 16:51:10**.
 
 ## Alarme automatisch speichern
 
@@ -15,6 +15,8 @@ Der Release enthält die geprüften Änderungen an der WLAN-Empfangstaktung sowi
 ## Installation und Rückkehr
 
 Exportiere vor dem Update die Sender und Einstellungen. Entpacke das Installationspaket und lege das separat heruntergeladene TerraTec-Originalpaket 6921 als ZIP dazu. Die Installationsanleitung beschreibt den Upload über LAN und die Rückkehr zur TerraTec-Firmware. [Windows](https://github.com/g3orgs/openNoxon/releases/download/v0.1.2/openNoxon-v0.1.2-windows.zip) · [macOS und Linux](https://github.com/g3orgs/openNoxon/releases/download/v0.1.2/openNoxon-v0.1.2-install.zip) · [Installation und Rückkehr](update.md)
+
+Der Rückwechsel von **v0.1.3-manual-ap.1** über LAN wurde am Radio bestätigt. Sender, Alarme und Netzwerkprofile blieben erhalten. Im LAN-Test lief eine lokale MP3-Datei mit 128 kbit/s bei aktivem Datencache 134 Sekunden durchgehend ohne PCM-Lücken. Nach einem Neustart der Wiedergabe per Fernbedienung folgten weitere rund 60 Sekunden ohne PCM-Lücken. [Von der WLAN-Vorabversion zurückkehren](update.md#von-der-wlan-vorabversion-zu-v012-zurückkehren)
 
 | Datei | SHA-256 |
 | --- | --- |

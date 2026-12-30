@@ -1,6 +1,6 @@
 # Von der TerraTec-Firmware zu openNoxon
 
-Diese Anleitung gilt für das **TerraTec NOXON 90elf V1.4** mit Hardware-ID **13063.2** und Bootloader **2.6856**. Du brauchst einen Computer im Heimnetz und ein LAN-Kabel für das Radio.
+Diese Anleitung installiert die empfohlene stabile Firmware **v0.1.2** auf dem **TerraTec NOXON 90elf V1.4** mit Hardware-ID **13063.2** und Bootloader **2.6856**. Du brauchst einen Computer im Heimnetz und ein LAN-Kabel für das Radio.
 
 Notiere vor dem Wechsel deine Sender und Netzwerkeinstellungen. Wenn auf dem Radio bereits openNoxon läuft, stoppe die Wiedergabe, warte kurz und [exportiere deine Einstellungen und Sender](#vor-einem-update-von-opennoxon).
 
@@ -44,6 +44,12 @@ Die lokal erstellte BCD verwendet den **Dateikopf (Header)** der TerraTec-Firmwa
 ## Vor einem Update von openNoxon
 
 Öffne in der openNoxon-Weboberfläche **Geräteinfo → Einstellungen exportieren** und **Sender → CSV exportieren**. Die JSON-Datei dient als Nachschlagehilfe für die Einstellungen. Die Senderliste kannst du per CSV wieder importieren. Halte WiFi- und MQTT-Kennwörter separat bereit.
+
+## Von der WLAN-Vorabversion zu v0.1.2 zurückkehren
+
+Stoppe die Wiedergabe und exportiere die Einstellungen und Sender wie oben beschrieben. Erstelle mit den v0.1.2-Downloads aus Schritt 1 die BCD und installiere sie über LAN nach den Schritten 2 bis 4. Prüfe vor **Ok** im Bootloader **New Firmware Date** auf **2026-12-27 16:51:10**. Unter **Einstellungen → About** steht nach dem Neustart `openNoxon-test-alarm-autosave`.
+
+Dieser Rückwechsel von **v0.1.3-manual-ap.1** wurde am NOXON 90elf geprüft. Sender, Alarme und Netzwerkprofile waren nach dem Neustart vorhanden. [Release-Notes und Prüfsummen](release-v0.1.2.md)
 
 ## Wenn die Update-Seite fehlt
 

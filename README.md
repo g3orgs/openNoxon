@@ -4,6 +4,12 @@ openNoxon ist eine eigenständige Firmware von **DM1OK** für das TerraTec **NOX
 
 [Releases](https://github.com/g3orgs/openNoxon/releases) · [Handbuch](docs/bedienung.md) · [Menüs in Bildern](docs/menue-bilder.md) · [Menüplan als PDF](docs/menuestruktur.pdf) · [Installation und Wiederherstellung](docs/update.md) · [Lizenzen](docs/lizenzen.md)
 
+## Firmware für das Radio
+
+- **v0.1.2** ist der stabile und für den Alltag empfohlene Stand. Die Rückkehr von der WLAN-Vorabversion wurde am NOXON 90elf über LAN geprüft. [Stabiles Release](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2) · [Installieren oder zurückwechseln](docs/update.md)
+- **v0.1.3-manual-ap.1** erprobt die manuelle Wahl eines Zugangspunkts im gespeicherten WLAN. Suche und Rückkehr zum bisherigen Zugangspunkt funktionierten am Radio. Die Anmeldung am zweiten Testzugangspunkt scheiterte. [Vorabversion](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.3-manual-ap.1) · [Bedienung](docs/bedienung.md#im-selben-wlan-den-zugangspunkt-wechseln) · [Geräteabnahme](docs/wlan-zugangspunkte-test.md)
+- Auf **`test/ir-wlan-optimierung`** liegt der Quellcode für weniger CPU-Aufwand im Audio-Service und beim Befüllen der WLAN-Sendewarteschlange. Die ARM926-Modelltests bestanden. Die Abnahme von Fernbedienung und Wiedergabe am Radio steht aus. [Testbranch](https://github.com/g3orgs/openNoxon/tree/test/ir-wlan-optimierung)
+
 ## Das NOXON 90elf
 
 ![TerraTec NOXON 90elf mit Fernbedienung und openNoxon-Startlogo auf dem Display](docs/screenshots/noxon-90elf.png)
@@ -20,8 +26,6 @@ Das Leipziger Fußballradio 90elf startete im August 2008 und übertrug alle Spi
 - 💡 **Anzeige** · openNoxon-Startlogo, elf Stufen für die Hintergrundbeleuchtung und eine eigene Helligkeit für den Bildschirmschoner.
 - 🏠 **Hausautomation** · MQTT mit einstellbarem Topic-Pfad und Home Assistant Discovery.
 - 🌐 **Vier Sprachen** · Deutsch, Englisch, Spanisch und Französisch. Deutsch ist voreingestellt.
-
-Die Vorabversion **v0.1.3-manual-ap.1** ergänzt die manuelle Wahl eines Zugangspunkts im gespeicherten WLAN. Das Radio zeigt Kanal und BSSID an. Im Gerätetest wurden Suche und Rückkehr zum bisherigen Zugangspunkt bestätigt. Die Anmeldung am zweiten Testzugangspunkt scheiterte. Mit dem Installationspaket und deinem TerraTec-Originalpaket 6921 erzeugst du lokal die bytegleiche getestete BCD. [Vorabversion](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.3-manual-ap.1) · [Bedienung](docs/bedienung.md#im-selben-wlan-den-zugangspunkt-wechseln) · [Geräteabnahme](docs/wlan-zugangspunkte-test.md)
 
 ## Bass und Höhen einstellen
 
@@ -53,7 +57,7 @@ Die LCD-Vorschau bildet das 128 × 64 Pixel große Display mit weißer Schrift a
 
 ## Installation
 
-Die aktuelle stabile Veröffentlichung ist **v0.1.2**. Unter Windows lässt sich die Installationsdatei per Doppelklick erstellen. Die Anleitung führt von den Downloads bis zum ersten Start auf dem Radio. [Stabiler Release v0.1.2](https://github.com/g3orgs/openNoxon/releases/tag/v0.1.2) · [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
+Die Anleitung führt von den Downloads bis zum ersten Start auf dem Radio. Das Installationspaket erstellt die BCD lokal aus dem separat erhältlichen TerraTec-Paket 6921. Unter Windows genügt dafür ein Doppelklick. [Von der TerraTec-Firmware zu openNoxon](docs/update.md)
 
 ## Simulator
 
