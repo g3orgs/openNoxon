@@ -494,13 +494,20 @@ bool nx_av_test_command(int byte)
     return true;
 }
 
+/* Keep the diagnostic stack frame out of the regular hardware service path. */
+static __attribute__((noinline)) void service_active_test(enum phase phase)
+{
+    test.in_service = true;
+    if (phase == FEED) feed();
+    else tone_poll();
+    test.in_service = false;
+}
+
 void nx_av_test_realtime(void)
 {
-    if (test.in_service) return;
-    test.in_service = true;
-    if (test.phase == FEED) feed();
-    else if (test.phase == TONE) tone_poll();
-    test.in_service = false;
+    enum phase phase = test.phase;
+    if ((phase == FEED || phase == TONE) && !test.in_service)
+        service_active_test(phase);
 }
 
 void nx_av_test_poll(void)

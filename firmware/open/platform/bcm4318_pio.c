@@ -381,8 +381,20 @@ static bool write_tx(const struct nx_d11_io *io, uint32_t *ctl, const uint8_t *b
     if (!io->write32(io->context, TXCTL, *ctl) ||
         !io->write32(io->context, TXDATA, first_word)) return false;
     size_t i = 4;
-    for (; i + 4 <= length; i += 4)
-        if (!io->write32(io->context, TXDATA, little_endian(bytes + i, 4))) return false;
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (!((uintptr_t)bytes & 3u)) {
+        for (; i + 4 <= length; i += 4) {
+            uint32_t word;
+            /* Copy from byte storage without introducing an aliasing violation. */
+            __builtin_memcpy(&word, __builtin_assume_aligned(bytes + i, 4), sizeof word);
+            if (!io->write32(io->context, TXDATA, word)) return false;
+        }
+    } else
+#endif
+    {
+        for (; i + 4 <= length; i += 4)
+            if (!io->write32(io->context, TXDATA, little_endian(bytes + i, 4))) return false;
+    }
     unsigned tail = (unsigned)(length - i);
     if (!tail) return true;
     *ctl = (*ctl & ~(uint32_t)TX_LANES) | ((1u << tail) - 1);
